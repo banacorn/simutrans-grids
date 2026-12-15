@@ -89,10 +89,44 @@ function test_fixed_tiles()
 	assert_refused(12, 0, "A road or the map edge does not fit the grid block", "sloped junction")
 }
 
+// This test is the last one, because its town could grow.
+function test_refusals()
+{
+	// a building slot 8 levels above the land, with a rim that the road crosses
+	raise(30, 28, 4)
+	raise(31, 27, 4)
+	raise(32, 28, 4)
+	raise(31, 29, 4)
+	raise(31, 28, 8)
+	assert_refused(24, 24, "The land is too steep for a grid block", "tower")
+
+	// a pit: 4 levels down, then 2 more inside its rim, down to the water
+	for (local i = 0; i < 6; i++) {
+		local rim = i < 4 ? 0 : 1
+		for (local y = 14 + rim; y <= 22 - rim; y++) {
+			for (local x = 2 + rim; x <= 10 - rim; x++) {
+				local err = command_x.set_slope(player_x(1), ground(x, y), slope.all_down_slope)
+				assert_equal(err, null, "lower (" + x + "," + y + ")")
+			}
+		}
+	}
+	assert_equal(ground(6, 18).is_water(), true, "lake")
+	assert_refused(0, 12, "There is water in the way of the grid block", "lake")
+
+	raise(3, 27, 2)
+	local wealth = pl.get_current_net_wealth()
+	pl.book_cash(command_x.slope_get_price(slope.flat) - wealth)
+	assert_refused(0, 24, "Not enough money to shape the land", "money for one tile")
+	pl.book_cash(wealth)
+
+	assert_equal(command_x(tool_add_city).work(player_x(1), ground(6, 30)), null, "town")
+	assert_refused(0, 24, "Something is in the way of the grid block", "town hall")
+}
+
 function start()
 {
 	load_tool("grid_medium_mail")
 	// in 1/100 credits: enough to shape the land for every test
 	pl.book_cash(100000000000)
-	run_tests([test_uneven_roads, test_uneven_stops, test_fixed_tiles])
+	run_tests([test_uneven_roads, test_uneven_stops, test_fixed_tiles, test_refusals])
 }

@@ -5,7 +5,7 @@ MAKEOBJ := build/makeobj
 ICONS_PAK := build/grids-icons.pak
 
 .DEFAULT_GOAL := all
-.PHONY: all check test
+.PHONY: all check test install uninstall
 
 all: $(MAKEOBJ) $(ICONS_PAK)
 
@@ -34,6 +34,13 @@ check: all
 	actual="$$($(MAKEOBJ) dump $(ICONS_PAK) | sed -n 's/^\( *\)[0-9]* *\([A-Z0-9]*\)-node ([a-z]*) *[0-9]* bytes\(.*\)$$/\1\2\3/p')"; \
 	if [ "$$actual" = "$$expected" ]; then echo "ok: $(ICONS_PAK) holds the four tool icons and the menu icon"; \
 	else echo "FAIL: $(ICONS_PAK)"; echo "expected:"; echo "$$expected"; echo "actual:"; echo "$$actual"; exit 1; fi
+	@python3 -B scripts/test_menuconf.py
 
 test: all
 	scripts/test.sh
+
+install: all
+	scripts/install.sh install
+
+uninstall:
+	scripts/install.sh uninstall

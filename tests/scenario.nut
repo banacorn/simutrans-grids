@@ -107,16 +107,25 @@ function test_roads()
 	remove_block()
 }
 
-// The four stops are one station, and the temporary stops are gone.
+// For each tool, the four stops are one station, and the temporary stops are gone.
 function test_stops()
 {
-	include("grid_medium_mail")
-	assert_equal(work(pl, ground(7, 5)), null, "result")
-	local stop = " road_busstop2001medium_post "
-	assert_equal(buildings(), "(3,3)" + stop + "(9,3)" + stop + "(3,9)" + stop + "(9,9)" + stop, "buildings")
-	assert_equal(station_tiles(), "(3,3)(9,3)(3,9)(9,9)", "station tiles")
-	assert_roads(block_roads, "block with stops")
-	remove_block()
+	local tools = [
+		{ name = "grid_medium_mail", stop = "road_busstop2001medium_post", mail = true },
+		{ name = "grid_medium_pax", stop = "road_busstop2001medium", mail = false },
+		{ name = "grid_small_mail", stop = "road_busstop2001small_post", mail = true },
+		{ name = "grid_small_pax", stop = "road_busstop2001small", mail = false }
+	]
+	foreach (tool in tools) {
+		include(tool.name)
+		assert_equal(work(pl, ground(7, 5)), null, tool.name + ", result")
+		local stop = " " + tool.stop + " "
+		assert_equal(buildings(), "(3,3)" + stop + "(9,3)" + stop + "(3,9)" + stop + "(9,9)" + stop, tool.name + ", buildings")
+		assert_equal(station_tiles(), "(3,3)(9,3)(3,9)(9,9)", tool.name + ", station tiles")
+		assert_equal(halt_x.get_halt(ground(3, 3), pl).accepts_good(good_desc_x.mail), tool.mail, tool.name + ", accepts mail")
+		assert_roads(block_roads, tool.name)
+		remove_block()
+	}
 }
 
 // The roads that neighbouring blocks share are already there.

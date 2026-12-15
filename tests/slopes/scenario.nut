@@ -114,9 +114,11 @@ function test_refusals()
 	assert_refused(0, 12, "There is water in the way of the grid block", "lake")
 
 	raise(3, 27, 2)
+	// Enough for the 25 slope changes. The last 2 come after the roads and stops,
+	// which use up some of it.
 	local wealth = pl.get_current_net_wealth()
-	pl.book_cash(command_x.slope_get_price(slope.flat) - wealth)
-	assert_refused(0, 24, "Not enough money to shape the land", "money for one tile")
+	pl.book_cash(25 * command_x.slope_get_price(slope.flat) - wealth)
+	assert_refused(0, 24, "Not enough money for the grid block", "money for the land only")
 	pl.book_cash(wealth)
 
 	assert_equal(command_x(tool_add_city).work(player_x(1), ground(6, 30)), null, "town")

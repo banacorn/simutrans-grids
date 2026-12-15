@@ -563,6 +563,37 @@ function plan_block(player, ox, oy, stop)
 	}
 }
 
+// The game pauses a script that has no operations left. When it continues a script
+// that has fewer than FULL_OPS, it adds 10000.
+const FULL_OPS = 40000
+
+// The operations that build_block needs: for the roads and stops, and for each
+// slope change. It has to start with at least MIN_OPS: a script that was paused a
+// moment ago has fewer, and then something could have changed during the pause.
+const BUILD_OPS = 3500
+const CHANGE_OPS = 35
+const MIN_OPS = 10001
+
+// Save up almost 50000 operations, so that the game does not pause the script
+// while it builds.
+function wait_for_operations()
+{
+	while (get_ops_remaining() < FULL_OPS) {
+		sleep()
+	}
+	// go just below the limit, to get 10000 more
+	while (get_ops_remaining() >= FULL_OPS) {
+	}
+	sleep()
+}
+
+// Whether the block can be built without a pause.
+function has_operations(plan)
+{
+	local needed = BUILD_OPS + CHANGE_OPS * (plan.changes.len() + plan.step_changes.len())
+	return get_ops_remaining() >= max(needed, MIN_OPS)
+}
+
 // Build the block that plan_block worked out.
 // Returns null, or an error message.
 function build_block(player, plan)
@@ -646,6 +677,10 @@ function build_grid_block(player, pos, stop_names)
 	local plan = plan_block(player, ox, oy, stop)
 	if (typeof plan == "string") {
 		return plan
+	}
+	wait_for_operations()
+	if (!has_operations(plan)) {
+		return "The grid block is too much to build in one go"
 	}
 	return build_block(player, plan)
 }

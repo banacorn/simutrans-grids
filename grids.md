@@ -74,7 +74,11 @@ The tool checks all of this first. It changes nothing and says why if:
 - a fixed tile is sloped where the block needs a flat tile, is too steep for a ramp, or is in the way of a step,
 - two fixed tiles are too far apart in height for the ramps between them,
 - there is water on a road tile, or a road tile would change to the height of water that touches it, or lower,
-- there is a building, a depot, a powerline or a label on a road tile,
+- there is anything on a road tile that the tool does not know to be harmless. Trees, stones, people, cars and roads are harmless. So is a crossing with another way, or your own stop, on an ordinary road tile that the road already goes straight through,
+- there is another company's road, a side road, a sign or an overhead line where a stop goes,
+- a bridge or tunnel is too close above or below a road tile,
+- another station touches the tiles where the stops go, so that a new stop could join that one,
+- the road chosen in the road tool is not one that can be built on the ground now,
 - the land has to change, and the player does not have enough money for that and for the roads and stops. The tool counts a little more than the block can cost, because scripts cannot read every price.
 
 ## All or nothing

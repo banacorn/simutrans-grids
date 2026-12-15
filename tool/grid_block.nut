@@ -133,24 +133,155 @@ function limit_ramps(heights, ramps, sign)
 	return heights
 }
 
-// Look for things that a road, a stop or a slope change cannot share a tile with.
-// Trees are fine, and so are other ways, which the road crosses.
-// Returns null, or an error message.
-function find_obstacle(ox, oy)
+// The tiles of the block that get a stop, also those where it does not stay.
+grid_stop_tiles <- {}
+foreach (p in grid_stop_chain) {
+	grid_stop_tiles[tile_key(p[0], p[1])] <- true
+}
+
+// Those tiles and all tiles that touch them, as [x, y].
+grid_stop_surroundings <- {}
+foreach (p in grid_stop_chain) {
+	for (local y = p[1] - 1; y <= p[1] + 1; y++) {
+		for (local x = p[0] - 1; x <= p[0] + 1; x++) {
+			grid_stop_surroundings[tile_key(x, y)] <- [x, y]
+		}
+	}
+}
+
+// The objects that can be on a road tile without being in the way: always if true,
+// and only where the tool builds no stop if false. The tool that removes the
+// temporary stops would remove a sign first. Everything that is not listed is in
+// the way, so that nothing can be forgotten.
+harmless_objects <- {
+	[mo_tree] = true,
+	[mo_groundobj] = true,
+	[mo_moving_object] = true,
+	[mo_pedestrian] = true,
+	[mo_city_car] = true,
+	[mo_car] = true,
+	[mo_cloud] = true,
+	[mo_pointer] = true,
+	[mo_roadsign] = false,
+	[mo_signal] = false,
+	[mo_wayobj] = false
+}
+
+// Whether something on the road tile (x,y) of the block would keep the game from
+// building there.
+function is_in_the_way(player, tile, x, y, stop)
 {
-	foreach (p in road_tiles()) {
+	local gets_stop = tile_key(x, y) in grid_stop_tiles
+	// neither a junction nor a stop
+	local plain = !gets_stop && !is_flat_tile(x, y)
+	local along = is_vertical(x, y) ? dir.northsouth : dir.eastwest
+	local dirs = tile.get_way_dirs(wt_road)
+	foreach (object in tile.get_objects()) {
+		local type = object.get_type()
+		if (type in harmless_objects && (harmless_objects[type] || !gets_stop)) {
+			continue
+		}
+		if (type == mo_way && object.get_waytype() == wt_road) {
+			// A stop cannot be built on another company's road. Player 1 is the
+			// public player.
+			local owner = object.get_owner()
+			if (gets_stop && owner.is_valid() && owner.nr != player.nr && owner.nr != 1) {
+				return true
+			}
+			continue
+		}
+		// another way, if the road already crosses it
+		if ((type == mo_way || type == mo_crossing) && plain && dirs == along
+			&& tile.find_object(mo_crossing) != null) {
+			continue
+		}
+		// the player's own stop, if the road already goes straight through it
+		if (type == mo_building && dirs == along && tile.get_halt() != null
+			&& object.get_owner().nr == player.nr) {
+			local desc = object.get_desc()
+			local can_stay = desc.get_name() == stop.get_name() || desc.get_capacity() < stop.get_capacity()
+			if (plain || (is_permanent_stop(x, y) && can_stay)) {
+				continue
+			}
+		}
+		return true
+	}
+	// A stop cannot be built on a junction.
+	return gets_stop && (dirs & ~along) != 0
+}
+
+// Whether the four stops would not become one station. Either they are all there
+// as one station, or there is no station that a new stop could join instead.
+function has_other_station(player, ox, oy)
+{
+	local halt_at = @(x, y) square_x(ox + x, oy + y).get_ground_tile().get_halt()
+	local first = halt_at(3, 3)
+	if (first != null) {
+		foreach (p in [[9, 3], [3, 9], [9, 9]]) {
+			local halt = halt_at(p[0], p[1])
+			if (halt == null || halt.id != first.id) {
+				return true
+			}
+		}
+		return false
+	}
+	foreach (p in grid_stop_surroundings) {
+		// at any height, because the game joins stops at any height
+		if (square_x(ox + p[0], oy + p[1]).get_player_halt(player) != null) {
+			return true
+		}
+	}
+	return false
+}
+
+// Look for things that the game would not build the block with.
+// Returns null, or an error message.
+function find_obstacle(player, ox, oy, stop)
+{
+	foreach (p in grid_road_tiles) {
 		local tile = square_x(ox + p[0], oy + p[1]).get_ground_tile()
 		if (tile.is_water()) {
 			return "There is water in the way of the grid block"
 		}
-		// The tool that removes the temporary stops would remove a powerline or a
-		// label first, and leave the stop.
-		if (tile.get_depot() != null || (!tile.has_ways() && !tile.is_empty())
-			|| tile.find_object(mo_powerline) != null || tile.find_object(mo_label) != null) {
+		if (is_in_the_way(player, tile, p[0], p[1], stop)) {
 			return "Something is in the way of the grid block"
 		}
 	}
+	if (has_other_station(player, ox, oy)) {
+		return "Another station is too close to the stops of the grid block"
+	}
 	return null
+}
+
+// The heights at which a bridge or tunnel would be too close to each road tile, as
+// [x, y, lowest, highest, height of the ground]. They are a little generous, because
+// slopes take up height too.
+function clear_heights(land, step_shapes, shapes)
+{
+	local clearance = settings.get_way_height_clearance()
+	local heights = []
+	foreach (key, shape in shapes) {
+		local ground = land[key].z
+		local step = step_shapes[key].z
+		local lowest = min(ground, min(shape.z, step)) - clearance - 2
+		local highest = max(ground, max(shape.z, step)) + clearance + 1
+		heights.append([shape.x, shape.y, lowest, highest, ground])
+	}
+	return heights
+}
+
+// Whether there is a bridge or tunnel at one of the heights from clear_heights.
+function lacks_clearance(ox, oy, heights)
+{
+	foreach (h in heights) {
+		local square = square_x(ox + h[0], oy + h[1])
+		for (local z = h[2]; z <= h[3]; z++) {
+			if (z != h[4] && square.get_tile_at_height(z) != null) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // The price of the road on a tile, or 0.
@@ -204,12 +335,14 @@ function road_tiles()
 	return tiles
 }
 
+grid_road_tiles <- road_tiles()
+
 // The points whose height is fixed, as [point, height]. A point can be there twice.
 // Returns null if a fixed tile does not have a shape that the block can use.
 function fixed_points(land)
 {
 	local points = []
-	foreach (p in road_tiles()) {
+	foreach (p in grid_road_tiles) {
 		local x = p[0]
 		local y = p[1]
 		local here = land[tile_key(x, y)]
@@ -268,7 +401,7 @@ function choose_shapes(land, fixed)
 {
 	local ramps = []
 	local wanted = {}
-	foreach (p in road_tiles()) {
+	foreach (p in grid_road_tiles) {
 		local x = p[0]
 		local y = p[1]
 		local here = land[tile_key(x, y)]
@@ -299,7 +432,7 @@ function choose_shapes(land, fixed)
 	}
 
 	local shapes = {}
-	foreach (p in road_tiles()) {
+	foreach (p in grid_road_tiles) {
 		local x = p[0]
 		local y = p[1]
 		local shape
@@ -490,7 +623,7 @@ const CLEAR_TILE_COST = 200000
 // slope changes.
 function block_cost(land, stop, road, change_count, steps)
 {
-	local tiles = road_tiles()
+	local tiles = grid_road_tiles
 	// the road of a step is laid twice and removed once, 2 tiles each time
 	local road_count = tiles.len() + 4 * steps.len()
 	local removed = grid_stop_chain.len() - 4
@@ -511,7 +644,7 @@ function block_cost(land, stop, road, change_count, steps)
 // Returns a table for is_current and build_block, or an error message.
 function plan_block(player, ox, oy, stop, road)
 {
-	local err = find_obstacle(ox, oy)
+	local err = find_obstacle(player, ox, oy, stop)
 	if (err != null) {
 		return err
 	}
@@ -536,6 +669,10 @@ function plan_block(player, ox, oy, stop, road)
 	if (reaches_water(land, step_shapes) || reaches_water(land, shapes)) {
 		return "There is water in the way of the grid block"
 	}
+	local clear = clear_heights(land, step_shapes, shapes)
+	if (lacks_clearance(ox, oy, clear)) {
+		return "Something is in the way of the grid block"
+	}
 	// a copy, because plan_changes updates it
 	local planned = clone land
 	local changes = plan_changes(planned, step_shapes)
@@ -556,6 +693,7 @@ function plan_block(player, ox, oy, stop, road)
 		stop = stop,
 		road = road,
 		land = land,
+		clear = clear,
 		cost = cost,
 		// the slope changes before the roads, the pairs of tiles that are steps
 		// then, and the changes that make ramps of them
@@ -592,11 +730,32 @@ function wait_for_operations()
 	sleep()
 }
 
+// The road last built with the normal road tool.
+function default_road()
+{
+	return way_desc_x.get_default_way_desc(wt_road)
+}
+
+// Whether the game can build this stop now, and this road on the ground.
+function is_available(stop, road)
+{
+	local contains = function(list, desc) {
+		foreach (other in list) {
+			if (other.get_name() == desc.get_name()) {
+				return true
+			}
+		}
+		return false
+	}
+	return contains(building_desc_x.get_available_stations(building_desc_x.station, wt_road, good_desc_x.passenger), stop)
+		&& contains(way_desc_x.get_available_ways(wt_road, st_flat), road)
+}
+
 // Whether nothing has changed since the block was planned. This has to be quick:
 // building starts right after it, with the same saved operations.
 function is_current(player, plan)
 {
-	if (plan.cost > 0 && plan.cost > player.get_current_net_wealth()) {
+	if (!is_available(plan.stop, plan.road) || (plan.cost > 0 && plan.cost > player.get_current_net_wealth())) {
 		return false
 	}
 	foreach (old in plan.land) {
@@ -606,7 +765,8 @@ function is_current(player, plan)
 			return false
 		}
 	}
-	return find_obstacle(plan.ox, plan.oy) == null
+	return find_obstacle(player, plan.ox, plan.oy, plan.stop) == null
+		&& !lacks_clearance(plan.ox, plan.oy, plan.clear)
 }
 
 // Whether the block can be built without a pause.
@@ -698,8 +858,10 @@ function build_grid_block(player, pos, stop_names)
 		if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
 			return "The grid block does not fit on the map"
 		}
-		// the road last built with the normal road tool
-		local road = way_desc_x.get_default_way_desc(wt_road)
+		local road = default_road()
+		if (road == null || !is_available(stop, road)) {
+			return "Choose a road on the ground with the road tool first"
+		}
 		local plan = plan_block(player, ox, oy, stop, road)
 		if (typeof plan == "string") {
 			return plan

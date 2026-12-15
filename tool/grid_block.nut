@@ -153,8 +153,15 @@ function find_obstacle(ox, oy)
 	return null
 }
 
-// The height and slope of every tile of the block and of the ring around it, and
-// whether they are water or fixed. The game does not reshape a tile at the edge of the map,
+// The price of the road on a tile, or 0.
+function road_cost(tile)
+{
+	local road = tile.get_way(wt_road)
+	return road == null ? 0 : road.get_desc().get_cost()
+}
+
+// The height and slope of every tile of the block and of the ring around it, the
+// price of its road, and whether it is water or fixed. The game does not reshape a tile at the edge of the map,
 // nor one with a road straight through it.
 // ox and oy are the map coordinates of the block's tile (0,0).
 function read_land(ox, oy)
@@ -170,6 +177,7 @@ function read_land(ox, oy)
 					z = tile.z,
 					slope = tile.get_slope(),
 					water = tile.is_water(),
+					road_cost = road_cost(tile),
 					fixed = at_edge || tile.has_ways()
 				}
 			}
@@ -467,6 +475,32 @@ function pick_stop(names)
 	return null
 }
 
+// Prices in 1/100 credits that scripts cannot read. Removing a stop costs
+// cost_multiply_remove_haus in the pakset's simuconf.tab. Clearing a tile costs less
+// than this: the dearest stone in the pakset and 4 trees cost 140000.
+const REMOVE_STOP_COST = 100000
+const CLEAR_TILE_COST = 200000
+
+// The most that a block can cost, in 1/100 credits. change_count is the number of
+// slope changes.
+function block_cost(land, stop, road, change_count, steps)
+{
+	local tiles = road_tiles()
+	// the road of a step is laid twice and removed once, 2 tiles each time
+	local road_count = tiles.len() + 4 * steps.len()
+	local removed = grid_stop_chain.len() - 4
+	local cost = change_count * command_x.slope_get_price(slope.flat)
+		+ road_count * road.get_cost()
+		+ tiles.len() * CLEAR_TILE_COST
+		+ grid_stop_chain.len() * stop.get_cost()
+		+ removed * REMOVE_STOP_COST
+	// replacing a road costs the price of the dearer one
+	foreach (p in tiles) {
+		cost += land[tile_key(p[0], p[1])].road_cost
+	}
+	return cost
+}
+
 // Work out everything that building a block needs, without changing the map.
 // ox and oy are the map coordinates of the block's tile (0,0).
 // Returns a table for build_block, or an error message.
@@ -497,22 +531,27 @@ function plan_block(player, ox, oy, stop)
 	if (reaches_water(land, step_shapes) || reaches_water(land, shapes)) {
 		return "There is water in the way of the grid block"
 	}
-	local changes = plan_changes(land, step_shapes)
-	local step_changes = changes == null ? null : plan_changes(land, shapes)
+	// a copy, because plan_changes updates it
+	local planned = clone land
+	local changes = plan_changes(planned, step_shapes)
+	local step_changes = changes == null ? null : plan_changes(planned, shapes)
 	if (step_changes == null) {
 		return "The land is too steep for a grid block"
 	}
-	// both in 1/100 credits. Without changes, a player in debt can still build.
-	local cost = (changes.len() + step_changes.len()) * command_x.slope_get_price(slope.flat)
+	// the road last built with the normal road tool
+	local road = way_desc_x.get_default_way_desc(wt_road)
+	// Only slope changes need the player to have money, but some come after the
+	// roads and stops. Without changes, a player in debt can still build.
+	local change_count = changes.len() + step_changes.len()
+	local cost = change_count == 0 ? 0 : block_cost(land, stop, road, change_count, steps)
 	if (cost > 0 && cost > player.get_current_net_wealth()) {
-		return "Not enough money to shape the land"
+		return "Not enough money for the grid block"
 	}
 	return {
 		ox = ox,
 		oy = oy,
 		stop = stop,
-		// the road last built with the normal road tool
-		road = way_desc_x.get_default_way_desc(wt_road),
+		road = road,
 		// the slope changes before the roads, the pairs of tiles that are steps
 		// then, and the changes that make ramps of them
 		changes = changes,

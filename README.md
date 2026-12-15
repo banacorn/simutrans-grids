@@ -1,0 +1,54 @@
+# simutrans-grids
+
+A private Simutrans mod made of scripted tools, for Simutrans 125.0.1 from Steam on macOS, with the pak192.comic pakset. Each tool is a Squirrel script with its own toolbar button.
+
+## Layout
+
+```
+tool/<name>/tool.nut          a tool's script
+tool/<name>/description.tab   a tool's settings: title, tooltip, type, menu, icon
+icons/                        icon images and their makeobj definition (*.dat)
+scripts/                      install and test scripts
+build/                        generated files (Simutrans source, makeobj, paks); not tracked
+```
+
+## How a tool gets a button
+
+- Its `description.tab` sets `menu=grids`. Every tool with that menu shows up in the toolbar entry `scripts(grids)`.
+- Its `description.tab` sets `icon=<name>`, naming a cursor object in the repo's icon pak. Image 0 is the cursor and image 1 is the toolbar icon, 32×32 each. A tool with no icon gets no button.
+
+## Build, install and test
+
+Requirements: Simutrans and pak192.comic from Steam (app 434520), plus Apple clang, `make`, `pkg-config` and libpng to build `makeobj`.
+
+| Command | What it does |
+|---|---|
+| `make` | Fetches the Simutrans 125.0.1 source into `build/` if missing, builds `makeobj`, and compiles the icon pak. |
+| `make check` | Checks the build output and the tool files by exact comparison. |
+| `make install` | Links the tools and the icon pak into the user addons folder and adds the toolbar entry. Safe to run again. |
+| `make uninstall` | Removes the links and restores `menuconf.tab` from its backup. |
+| `make smoke` | Starts the game, checks `simu.log` that the icon pak loaded and no tool script failed, then stops the game. |
+
+### How the install works
+
+- Tools and the icon pak are **symlinked** into `~/Library/Simutrans/addons/pak192.comic/`. Edits in the repo take effect after a game restart, with no reinstall.
+- The game reads that folder only when you start pak192.comic with **"load with addons"**.
+- The toolbar entry `scripts(grids)` is appended to the Steam copy of `pak192.comic/config/menuconf.tab`, because the game reads that file only from the pakset folder. The original is kept as `menuconf.tab.grids-backup`. A Steam update can reset the file: run `make install` again.
+- The game writes some files (logs, `squirrel_types_ai.awk`) into each tool folder, which means into the repo.
+
+### Starting the game outside Steam
+
+The test scripts start the game binary directly, which needs two things Steam normally provides:
+
+- `DYLD_LIBRARY_PATH` pointing at `~/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS`. The game's SDL2 is `sdl2-compat`, which loads Steam's `libSDL3.dylib`.
+- `SteamAppId=434520` and `SteamGameId=434520`, or the game crashes when it unlocks an achievement.
+
+## Workflow
+
+- `master` holds the shared setup. Each feature is built on its own branch.
+- Each branch's plan is in `.git/plans/<branch>.md`. Git doesn't track that file, so it stays on this machine.
+
+## Paths
+
+- Game: `~/Library/Application Support/Steam/steamapps/common/Simutrans`
+- User folder (settings, saves, `simu.log`, addons): `~/Library/Simutrans`

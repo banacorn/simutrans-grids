@@ -16,6 +16,14 @@ grid_stop_chain <- [
 	[5, 9], [4, 9], [3, 9], [7, 9], [8, 9], [9, 9]
 ]
 
+// The stops that do not stay stand on pairs of tiles. (4,6) has no stop, but the
+// stop on (5,6) needs a road that leads somewhere.
+grid_pairs <- [
+	[[4, 3], [5, 3]], [[7, 3], [8, 3]],
+	[[6, 4], [6, 5]], [[4, 6], [5, 6]], [[6, 7], [6, 8]],
+	[[4, 9], [5, 9]], [[7, 9], [8, 9]]
+]
+
 // The stops that stay. The others only join them into one station.
 function is_permanent_stop(x, y)
 {
@@ -200,6 +208,70 @@ function choose_shapes(land)
 	return shapes
 }
 
+// The pairs that will not be two flat tiles at the same height. Stops cannot be
+// built on ramps, so these pairs are steps first: flat, with cliffs around them.
+function find_steps(shapes)
+{
+	return grid_pairs.filter(function(index, pair) {
+		local a = shapes[tile_key(pair[0][0], pair[0][1])]
+		local b = shapes[tile_key(pair[1][0], pair[1][1])]
+		return a.z != b.z || a.slope != slope.flat || b.slope != slope.flat
+	})
+}
+
+// The shapes of the tiles while the steps are there.
+function add_steps(shapes, steps)
+{
+	local result = clone shapes
+	foreach (pair in steps) {
+		local a = shapes[tile_key(pair[0][0], pair[0][1])]
+		local b = shapes[tile_key(pair[1][0], pair[1][1])]
+		local z = a.z < b.z ? a.z : b.z
+		foreach (p in pair) {
+			result[tile_key(p[0], p[1])] = { x = p[0], y = p[1], z = z, slope = slope.flat }
+		}
+	}
+	return result
+}
+
+// The first and last tile of every piece of road. A step is a piece of its own,
+// because its road cannot climb the cliffs at its ends. With no steps, the pieces
+// are the whole roads.
+function road_pieces(steps)
+{
+	local step_of = {}
+	foreach (i, pair in steps) {
+		foreach (p in pair) {
+			step_of[tile_key(p[0], p[1])] <- i
+		}
+	}
+	local pieces = []
+	local add_road = function(tile_at) {
+		local step_at = function(i) {
+			local key = tile_key(tile_at(i)[0], tile_at(i)[1])
+			return key in step_of ? step_of[key] : null
+		}
+		local start = 0
+		for (local i = 1; i <= GRID_STEP + 1; i++) {
+			if (i <= GRID_STEP && step_at(i) == step_at(i - 1)) {
+				continue
+			}
+			// a junction between two steps is also part of the road that crosses
+			if (i - 1 > start) {
+				pieces.append([tile_at(start), tile_at(i - 1)])
+			}
+			start = i
+		}
+	}
+	foreach (x in grid_road_xs) {
+		add_road(@(i) [x, i])
+	}
+	foreach (y in grid_road_ys) {
+		add_road(@(i) [i, y])
+	}
+	return pieces
+}
+
 // List the slope changes that give the tiles these shapes, without making them.
 // Each is [x, y, slope]. Every tile changes by one step at a time, so that it does
 // not get too far ahead of its neighbours. land is updated to the result.
@@ -300,33 +372,38 @@ function build_grid_block(player, pos, stop_names)
 	// The game does not reshape a tile with a road straight through it, so the
 	// land comes first.
 	local land = read_land(ox, oy)
-	local changes = plan_changes(land, choose_shapes(land))
-	if (changes == null) {
+	local shapes = choose_shapes(land)
+	local steps = find_steps(shapes)
+	local changes = plan_changes(land, add_steps(shapes, steps))
+	local step_changes = changes == null ? null : plan_changes(land, shapes)
+	if (step_changes == null) {
 		return "The land is too steep for a grid block"
 	}
-	local land_err = change_land(player, ox, oy, changes)
-	if (land_err != null) {
-		return land_err
+	local err = change_land(player, ox, oy, changes)
+	if (err != null) {
+		return err
 	}
 
 	// the road last built with the normal road tool
 	local road = way_desc_x.get_default_way_desc(wt_road)
-
-	foreach (x in grid_road_xs) {
-		local err = command_x.build_road(player, tile(x, 0), tile(x, GRID_STEP), road, true, true)
-		if (err != null) {
-			return err
+	local build_roads = function(pieces) {
+		foreach (piece in pieces) {
+			local start = tile(piece[0][0], piece[0][1])
+			local end = tile(piece[1][0], piece[1][1])
+			local err = command_x.build_road(player, start, end, road, true, true)
+			if (err != null) {
+				return err
+			}
 		}
+		return null
 	}
-	foreach (y in grid_road_ys) {
-		local err = command_x.build_road(player, tile(0, y), tile(GRID_STEP, y), road, true, true)
-		if (err != null) {
-			return err
-		}
+	err = build_roads(road_pieces(steps))
+	if (err != null) {
+		return err
 	}
 
 	foreach (p in grid_stop_chain) {
-		local err = command_x.build_station(player, tile(p[0], p[1]), stop)
+		err = command_x.build_station(player, tile(p[0], p[1]), stop)
 		if (err != null) {
 			return err
 		}
@@ -336,10 +413,28 @@ function build_grid_block(player, pos, stop_names)
 		if (is_permanent_stop(p[0], p[1])) {
 			continue
 		}
-		local err = remover.work(player, tile(p[0], p[1]))
+		err = remover.work(player, tile(p[0], p[1]))
 		if (err != null) {
 			return err
 		}
 	}
-	return null
+	if (steps.len() == 0) {
+		return null
+	}
+
+	// The stops are joined, so the steps can become ramps.
+	local way_remover = command_x(tool_remove_way)
+	foreach (pair in steps) {
+		local start = tile(pair[0][0], pair[0][1])
+		local end = tile(pair[1][0], pair[1][1])
+		err = way_remover.work(player, start, end, "" + wt_road)
+		if (err != null) {
+			return err
+		}
+	}
+	err = change_land(player, ox, oy, step_changes)
+	if (err != null) {
+		return err
+	}
+	return build_roads(road_pieces([]))
 }

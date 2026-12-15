@@ -22,6 +22,251 @@ function is_permanent_stop(x, y)
 	return (x == 3 || x == 9) && (y == 3 || y == 9)
 }
 
+// The game refuses to set a tile's slope if the tile then differs by more levels
+// than this from a tile to the north, east, south or west.
+const MAX_CLIFF = 4
+
+function is_road_tile(x, y)
+{
+	return x % 6 == 0 || y % 3 == 0
+}
+
+// Junctions, corners and stops have to be flat. Every other road tile can be a
+// ramp.
+function is_flat_tile(x, y)
+{
+	return (x % 6 == 0 && y % 3 == 0) || is_permanent_stop(x, y)
+}
+
+// Whether the road on a tile that is not a junction runs from north to south.
+function is_vertical(x, y)
+{
+	return x % 6 == 0
+}
+
+// The key of a tile of the block, or of the ring of tiles around it.
+function tile_key(x, y)
+{
+	return (y + 1) * (GRID_STEP + 3) + x + 1
+}
+
+// Roads climb between points. A point is a flat tile, or the edge between two
+// ramps. Its coordinates are twice those of the tiles, so that an edge has an odd
+// one.
+function point_key(x2, y2)
+{
+	return y2 * (2 * GRID_STEP + 1) + x2
+}
+
+// The points at the two ends of a ramp tile, north or west first.
+function ramp_ends(x, y)
+{
+	local dx = is_vertical(x, y) ? 0 : 1
+	local dy = 1 - dx
+	local end = function(side) {
+		if (is_flat_tile(x + side * dx, y + side * dy)) {
+			return point_key(2 * (x + side * dx), 2 * (y + side * dy))
+		}
+		return point_key(2 * x + side * dx, 2 * y + side * dy)
+	}
+	return [end(-1), end(1)]
+}
+
+// The heights of a tile at the two ends of its road, north or west first. An edge
+// that is not level counts as its middle, rounded down.
+function edge_heights(land, vertical)
+{
+	// the slope holds the height of each corner as a digit in base 3
+	local sw = land.slope % 3
+	local se = land.slope / 3 % 3
+	local ne = land.slope / 9 % 3
+	local nw = land.slope / 27
+	if (vertical) {
+		return [land.z + (nw + ne) / 2, land.z + (sw + se) / 2]
+	}
+	return [land.z + (nw + sw) / 2, land.z + (ne + se) / 2]
+}
+
+// The shape of a tile whose road has these heights at its two ends.
+function ramp_shape(heights, vertical)
+{
+	local first = heights[0]
+	local second = heights[1]
+	if (first == second) {
+		return { z = first, slope = slope.flat }
+	}
+	if (first > second) {
+		return { z = second, slope = dir.to_slope(vertical ? dir.north : dir.west) }
+	}
+	return { z = first, slope = dir.to_slope(vertical ? dir.south : dir.east) }
+}
+
+// Limit the heights of the points so that no ramp climbs more than one level.
+// With sign 1, points that are too high come down. With sign -1, points that are
+// too low go up.
+function limit_ramps(heights, ramps, sign)
+{
+	local changed = true
+	while (changed) {
+		changed = false
+		foreach (ends in ramps) {
+			for (local i = 0; i < 2; i++) {
+				local limit = heights[ends[1 - i]] + sign
+				if ((heights[ends[i]] - limit) * sign > 0) {
+					heights[ends[i]] = limit
+					changed = true
+				}
+			}
+		}
+	}
+	return heights
+}
+
+// The height and slope of every tile of the block and of the ring around it.
+// ox and oy are the map coordinates of the block's tile (0,0).
+function read_land(ox, oy)
+{
+	local land = {}
+	for (local y = -1; y <= GRID_STEP + 1; y++) {
+		for (local x = -1; x <= GRID_STEP + 1; x++) {
+			if (square_x(ox + x, oy + y).is_valid()) {
+				local tile = square_x(ox + x, oy + y).get_ground_tile()
+				land[tile_key(x, y)] <- { z = tile.z, slope = tile.get_slope() }
+			}
+		}
+	}
+	return land
+}
+
+function road_tiles()
+{
+	local tiles = []
+	for (local y = 0; y <= GRID_STEP; y++) {
+		for (local x = 0; x <= GRID_STEP; x++) {
+			if (is_road_tile(x, y)) {
+				tiles.append([x, y])
+			}
+		}
+	}
+	return tiles
+}
+
+// Choose the shape of every road tile: the natural land where a road can use it,
+// and otherwise as close to it as the ramps allow.
+function choose_shapes(land)
+{
+	local ramps = []
+	local wanted = {}
+	foreach (p in road_tiles()) {
+		local x = p[0]
+		local y = p[1]
+		local here = land[tile_key(x, y)]
+		if (is_flat_tile(x, y)) {
+			wanted[point_key(2 * x, 2 * y)] <- here.z
+			continue
+		}
+		local ends = ramp_ends(x, y)
+		ramps.append(ends)
+		// the edge to the next ramp: flat tiles set their own height
+		local vertical = is_vertical(x, y)
+		if (!is_flat_tile(vertical ? x : x + 1, vertical ? y + 1 : y)) {
+			wanted[ends[1]] <- edge_heights(here, vertical)[1]
+		}
+	}
+
+	// Lowering what is too high and raising what is too low both give usable
+	// ramps, and so does the middle of the two.
+	local lowered = limit_ramps(clone wanted, ramps, 1)
+	local raised = limit_ramps(clone wanted, ramps, -1)
+	local heights = {}
+	foreach (point, height in lowered) {
+		heights[point] <- (height + raised[point]) >> 1
+	}
+
+	local shapes = {}
+	foreach (p in road_tiles()) {
+		local x = p[0]
+		local y = p[1]
+		local shape
+		if (is_flat_tile(x, y)) {
+			shape = { z = heights[point_key(2 * x, 2 * y)], slope = slope.flat }
+		}
+		else {
+			local ends = ramp_ends(x, y)
+			shape = ramp_shape([heights[ends[0]], heights[ends[1]]], is_vertical(x, y))
+		}
+		shapes[tile_key(x, y)] <- { x = x, y = y, z = shape.z, slope = shape.slope }
+	}
+	return shapes
+}
+
+// List the slope changes that give the tiles these shapes, without making them.
+// Each is [x, y, slope]. Every tile changes by one step at a time, so that it does
+// not get too far ahead of its neighbours. land is updated to the result.
+// Returns null if the land is too steep.
+function plan_changes(land, shapes)
+{
+	local changes = []
+	local waiting = shapes.values()
+	while (waiting.len() > 0) {
+		local unfinished = []
+		local progress = false
+		foreach (shape in waiting) {
+			local now = land[tile_key(shape.x, shape.y)]
+			if (now.z == shape.z && now.slope == shape.slope) {
+				progress = true
+				continue
+			}
+			unfinished.append(shape)
+
+			local next = { z = shape.z, slope = shape.slope }
+			local change = shape.slope
+			if (now.z < shape.z) {
+				next = { z = now.z + 1, slope = slope.flat }
+				change = slope.all_up_slope
+			}
+			else if (now.z > shape.z) {
+				// a sloped tile first becomes flat at its own height
+				next = { z = now.slope == slope.flat ? now.z - 1 : now.z, slope = slope.flat }
+				change = slope.all_down_slope
+			}
+
+			local allowed = true
+			foreach (d in [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+				local key = tile_key(shape.x + d[0], shape.y + d[1])
+				local top = next.slope == slope.flat ? next.z : next.z + 1
+				if (key in land && abs(land[key].z - top) > MAX_CLIFF) {
+					allowed = false
+				}
+			}
+			if (allowed) {
+				land[tile_key(shape.x, shape.y)] = next
+				changes.append([shape.x, shape.y, change])
+				progress = true
+			}
+		}
+		if (!progress) {
+			return null
+		}
+		waiting = unfinished
+	}
+	return changes
+}
+
+// Make the changes that plan_changes listed.
+// Returns null, or an error message.
+function change_land(player, ox, oy, changes)
+{
+	foreach (c in changes) {
+		local tile = square_x(ox + c[0], oy + c[1]).get_ground_tile()
+		local err = command_x.set_slope(player, tile, c[2])
+		if (err != null) {
+			return err
+		}
+	}
+	return null
+}
+
 // The first of the named bus stops that can be built now, or null.
 function pick_stop(names)
 {
@@ -51,6 +296,18 @@ function build_grid_block(player, pos, stop_names)
 		return "The grid block does not fit on the map"
 	}
 	local tile = @(x, y) square_x(ox + x, oy + y).get_ground_tile()
+
+	// The game does not reshape a tile with a road straight through it, so the
+	// land comes first.
+	local land = read_land(ox, oy)
+	local changes = plan_changes(land, choose_shapes(land))
+	if (changes == null) {
+		return "The land is too steep for a grid block"
+	}
+	local land_err = change_land(player, ox, oy, changes)
+	if (land_err != null) {
+		return land_err
+	}
 
 	// the road last built with the normal road tool
 	local road = way_desc_x.get_default_way_desc(wt_road)

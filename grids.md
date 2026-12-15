@@ -66,12 +66,13 @@ Temporary stops need flat tiles too, but they stand where the ramps go. They joi
 
 A pair that is flat in the end anyway needs no step. On flat land there are none.
 
-If the ramps would leave a cliff of more than 4 levels, which the game does not allow, the tool says that the land is too steep and changes nothing.
+The game does not reshape the edge of the map or a tile with a road. Those tiles stay as they are, and the other heights are chosen to fit them.
 
-The game does not reshape the edge of the map or a tile with a road. Those tiles stay as they are, and the other heights are chosen to fit them. The tool changes nothing and says why if:
+The tool checks all of this first. It changes nothing and says why if:
 
-- one of them is sloped where the block needs a flat tile, or is too steep for a ramp,
-- one of them is in the way of a step,
-- two of them are too far apart in height for the ramps between them.
-
-The tool assumes that the land is empty, apart from the roads shared with neighbouring blocks. It does not check for town halls or other obstacles.
+- the ramps would leave a cliff of more than 4 levels, which the game does not allow,
+- a fixed tile is sloped where the block needs a flat tile, is too steep for a ramp, or is in the way of a step,
+- two fixed tiles are too far apart in height for the ramps between them,
+- there is water on a road tile, or a road tile would change to the height of water that touches it, or lower,
+- there is a building, a depot, a powerline or a label on a road tile,
+- the player does not have enough money to shape the land. The price of the roads and stops is not checked.

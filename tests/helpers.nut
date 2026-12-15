@@ -156,6 +156,21 @@ function assert_block(left, top, land, what)
 	assert_equal(station_tiles(left + 3, top + 3), stops, what + ", station tiles")
 }
 
+// The tool refuses to build the block at (left,top), and changes nothing in it.
+function assert_refused(left, top, message, what)
+{
+	local state = function() {
+		local all = buildings()
+		for (local y = 0; y <= 12; y++) {
+			all += land_row(left, top + y) + " " + block_road_row(left, top, y) + " "
+		}
+		return all
+	}
+	local before = state()
+	assert_equal(work(pl, ground(left + 1, top + 1)), message, what + ", result")
+	assert_equal(state(), before, what + ", land, roads and buildings")
+}
+
 // Remove a group of blocks that starts at (0,0).
 function remove_blocks(columns, rows)
 {

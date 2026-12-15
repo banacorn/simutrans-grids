@@ -467,23 +467,11 @@ function pick_stop(names)
 	return null
 }
 
-// Build the block that the tile at pos belongs to, with the first available of
-// the named bus stops.
-// Returns null, or an error message.
-function build_grid_block(player, pos, stop_names)
+// Work out everything that building a block needs, without changing the map.
+// ox and oy are the map coordinates of the block's tile (0,0).
+// Returns a table for build_block, or an error message.
+function plan_block(player, ox, oy, stop)
 {
-	local stop = pick_stop(stop_names)
-	if (stop == null) {
-		return "No such bus stop is available yet"
-	}
-	local ox = pos.x / GRID_STEP * GRID_STEP
-	local oy = pos.y / GRID_STEP * GRID_STEP
-	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
-		return "The grid block does not fit on the map"
-	}
-	local tile = @(x, y) square_x(ox + x, oy + y).get_ground_tile()
-
-	// Once a tile has its road, it is fixed, so the land comes first.
 	local err = find_obstacle(ox, oy)
 	if (err != null) {
 		return err
@@ -519,31 +507,54 @@ function build_grid_block(player, pos, stop_names)
 	if (cost > 0 && cost > player.get_current_net_wealth()) {
 		return "Not enough money to shape the land"
 	}
-	err = change_land(player, ox, oy, changes)
-	if (err != null) {
-		return err
+	return {
+		ox = ox,
+		oy = oy,
+		stop = stop,
+		// the road last built with the normal road tool
+		road = way_desc_x.get_default_way_desc(wt_road),
+		// the slope changes before the roads, the pairs of tiles that are steps
+		// then, and the changes that make ramps of them
+		changes = changes,
+		steps = steps,
+		step_changes = step_changes,
+		// the roads while the steps are there, and the whole roads
+		pieces = road_pieces(steps),
+		roads = road_pieces([])
 	}
+}
 
-	// the road last built with the normal road tool
-	local road = way_desc_x.get_default_way_desc(wt_road)
+// Build the block that plan_block worked out.
+// Returns null, or an error message.
+function build_block(player, plan)
+{
+	local ox = plan.ox
+	local oy = plan.oy
+	local tile = @(x, y) square_x(ox + x, oy + y).get_ground_tile()
 	local build_roads = function(pieces) {
 		foreach (piece in pieces) {
 			local start = tile(piece[0][0], piece[0][1])
 			local end = tile(piece[1][0], piece[1][1])
-			local err = command_x.build_road(player, start, end, road, true, true)
+			local err = command_x.build_road(player, start, end, plan.road, true, true)
 			if (err != null) {
 				return err
 			}
 		}
 		return null
 	}
-	err = build_roads(road_pieces(steps))
+
+	// Once a tile has its road, it is fixed, so the land comes first.
+	local err = change_land(player, ox, oy, plan.changes)
+	if (err != null) {
+		return err
+	}
+	err = build_roads(plan.pieces)
 	if (err != null) {
 		return err
 	}
 
 	foreach (p in grid_stop_chain) {
-		err = command_x.build_station(player, tile(p[0], p[1]), stop)
+		err = command_x.build_station(player, tile(p[0], p[1]), plan.stop)
 		if (err != null) {
 			return err
 		}
@@ -558,13 +569,13 @@ function build_grid_block(player, pos, stop_names)
 			return err
 		}
 	}
-	if (steps.len() == 0) {
+	if (plan.steps.len() == 0) {
 		return null
 	}
 
 	// The stops are joined, so the steps can become ramps.
 	local way_remover = command_x(tool_remove_way)
-	foreach (pair in steps) {
+	foreach (pair in plan.steps) {
 		local start = tile(pair[0][0], pair[0][1])
 		local end = tile(pair[1][0], pair[1][1])
 		err = way_remover.work(player, start, end, "" + wt_road)
@@ -572,9 +583,30 @@ function build_grid_block(player, pos, stop_names)
 			return err
 		}
 	}
-	err = change_land(player, ox, oy, step_changes)
+	err = change_land(player, ox, oy, plan.step_changes)
 	if (err != null) {
 		return err
 	}
-	return build_roads(road_pieces([]))
+	return build_roads(plan.roads)
+}
+
+// Build the block that the tile at pos belongs to, with the first available of
+// the named bus stops.
+// Returns null, or an error message.
+function build_grid_block(player, pos, stop_names)
+{
+	local stop = pick_stop(stop_names)
+	if (stop == null) {
+		return "No such bus stop is available yet"
+	}
+	local ox = pos.x / GRID_STEP * GRID_STEP
+	local oy = pos.y / GRID_STEP * GRID_STEP
+	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
+		return "The grid block does not fit on the map"
+	}
+	local plan = plan_block(player, ox, oy, stop)
+	if (typeof plan == "string") {
+		return plan
+	}
+	return build_block(player, plan)
 }

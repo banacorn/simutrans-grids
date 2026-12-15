@@ -166,10 +166,20 @@ function test_obstacles()
 	assert_refused(12, 24, IN_THE_WAY, "bridge")
 }
 
+// A city car is on a road tile where a temporary stop goes.
+function test_city_car()
+{
+	build_way(pl, road(), 24, 27, 36, 27)
+	assert_equal(command_x(tool_add_citycar).work(pl, ground(28, 27)), null, "add the city car")
+	assert_equal(ground(28, 27).find_object(mo_city_car) != null, true, "the city car is there")
+	assert_equal(work(pl, ground(25, 25)), null, "city car, result")
+	assert_block(24, 24, array(13, flat), "city car")
+}
+
 function start()
 {
 	load_tool("grid_medium_mail")
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
-	run_tests([test_one_go, test_changed_land, test_obstacles])
+	run_tests([test_one_go, test_changed_land, test_obstacles, test_city_car])
 }

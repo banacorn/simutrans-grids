@@ -75,4 +75,4 @@ The tool checks all of this first. It changes nothing and says why if:
 - two fixed tiles are too far apart in height for the ramps between them,
 - there is water on a road tile, or a road tile would change to the height of water that touches it, or lower,
 - there is a building, a depot, a powerline or a label on a road tile,
-- the player does not have enough money to shape the land. The price of the roads and stops is not checked.
+- the land has to change, and the player does not have enough money for that and for the roads and stops. The tool counts a little more than the block can cost, because scripts cannot read every price.

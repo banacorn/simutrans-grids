@@ -133,8 +133,28 @@ function limit_ramps(heights, ramps, sign)
 	return heights
 }
 
+// Look for things that a road, a stop or a slope change cannot share a tile with.
+// Trees are fine, and so are other ways, which the road crosses.
+// Returns null, or an error message.
+function find_obstacle(ox, oy)
+{
+	foreach (p in road_tiles()) {
+		local tile = square_x(ox + p[0], oy + p[1]).get_ground_tile()
+		if (tile.is_water()) {
+			return "There is water in the way of the grid block"
+		}
+		// The tool that removes the temporary stops would remove a powerline or a
+		// label first, and leave the stop.
+		if (tile.get_depot() != null || (!tile.has_ways() && !tile.is_empty())
+			|| tile.find_object(mo_powerline) != null || tile.find_object(mo_label) != null) {
+			return "Something is in the way of the grid block"
+		}
+	}
+	return null
+}
+
 // The height and slope of every tile of the block and of the ring around it, and
-// whether they are fixed. The game does not reshape a tile at the edge of the map,
+// whether they are water or fixed. The game does not reshape a tile at the edge of the map,
 // nor one with a road straight through it.
 // ox and oy are the map coordinates of the block's tile (0,0).
 function read_land(ox, oy)
@@ -146,7 +166,12 @@ function read_land(ox, oy)
 			if (square_x(ox + x, oy + y).is_valid()) {
 				local tile = square_x(ox + x, oy + y).get_ground_tile()
 				local at_edge = tile.x == 0 || tile.y == 0 || tile.x == size.x - 1 || tile.y == size.y - 1
-				land[tile_key(x, y)] <- { z = tile.z, slope = tile.get_slope(), fixed = at_edge || tile.has_ways() }
+				land[tile_key(x, y)] <- {
+					z = tile.z,
+					slope = tile.get_slope(),
+					water = tile.is_water(),
+					fixed = at_edge || tile.has_ways()
+				}
 			}
 		}
 	}
@@ -341,6 +366,26 @@ function road_pieces(steps)
 	return pieces
 }
 
+// Whether a tile would change to a shape at or below water that touches it. A flat
+// tile at the height of the water can become water.
+function reaches_water(land, shapes)
+{
+	foreach (key, shape in shapes) {
+		if (land[key].z == shape.z && land[key].slope == shape.slope) {
+			continue
+		}
+		for (local y = shape.y - 1; y <= shape.y + 1; y++) {
+			for (local x = shape.x - 1; x <= shape.x + 1; x++) {
+				local near = tile_key(x, y)
+				if (near in land && land[near].water && shape.z <= land[near].z) {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
 // List the slope changes that give the tiles these shapes, without making them.
 // Each is [x, y, slope]. Every tile changes by one step at a time, so that it does
 // not get too far ahead of its neighbours. land is updated to the result.
@@ -439,6 +484,10 @@ function build_grid_block(player, pos, stop_names)
 	local tile = @(x, y) square_x(ox + x, oy + y).get_ground_tile()
 
 	// Once a tile has its road, it is fixed, so the land comes first.
+	local err = find_obstacle(ox, oy)
+	if (err != null) {
+		return err
+	}
 	local land = read_land(ox, oy)
 	local fixed = fixed_points(land)
 	if (fixed == null) {
@@ -456,12 +505,21 @@ function build_grid_block(player, pos, stop_names)
 			}
 		}
 	}
-	local changes = plan_changes(land, add_steps(shapes, steps))
+	local step_shapes = add_steps(shapes, steps)
+	if (reaches_water(land, step_shapes) || reaches_water(land, shapes)) {
+		return "There is water in the way of the grid block"
+	}
+	local changes = plan_changes(land, step_shapes)
 	local step_changes = changes == null ? null : plan_changes(land, shapes)
 	if (step_changes == null) {
 		return "The land is too steep for a grid block"
 	}
-	local err = change_land(player, ox, oy, changes)
+	// both in 1/100 credits. Without changes, a player in debt can still build.
+	local cost = (changes.len() + step_changes.len()) * command_x.slope_get_price(slope.flat)
+	if (cost > 0 && cost > player.get_current_net_wealth()) {
+		return "Not enough money to shape the land"
+	}
+	err = change_land(player, ox, oy, changes)
 	if (err != null) {
 		return err
 	}

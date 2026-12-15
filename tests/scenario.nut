@@ -63,6 +63,29 @@ block_roads <- [
 
 no_roads <- array(MAP_SIZE, "................")
 
+// All buildings on the map, row by row.
+function buildings()
+{
+	local list = ""
+	for (local y = 0; y < MAP_SIZE; y++) {
+		for (local x = 0; x < MAP_SIZE; x++) {
+			local building = ground(x, y).find_object(mo_building)
+			if (building != null) {
+				list += "(" + x + "," + y + ") " + building.get_desc().get_name() + " "
+			}
+		}
+	}
+	return list
+}
+
+// The tiles of the station at (3,3), row by row.
+function station_tiles()
+{
+	local tiles = halt_x.get_halt(ground(3, 3), pl).get_tile_list()
+	tiles.sort(@(a, b) a.y != b.y ? a.y <=> b.y : a.x <=> b.x)
+	return tiles.reduce(@(list, tile) list + "(" + tile.x + "," + tile.y + ")", "")
+}
+
 function remove_block()
 {
 	local remover = command_x(tool_remove_way)
@@ -73,6 +96,7 @@ function remove_block()
 		assert_equal(remover.work(pl, ground(0, y), ground(12, y), "" + wt_road), null, "remove road y = " + y)
 	}
 	assert_roads(no_roads, "after removing the block")
+	assert_equal(buildings(), "", "buildings after removing the block")
 }
 
 function test_roads()
@@ -80,6 +104,18 @@ function test_roads()
 	include("grid_medium_mail")
 	assert_equal(work(pl, ground(7, 5)), null, "result")
 	assert_roads(block_roads, "one block")
+	remove_block()
+}
+
+// The four stops are one station, and the temporary stops are gone.
+function test_stops()
+{
+	include("grid_medium_mail")
+	assert_equal(work(pl, ground(7, 5)), null, "result")
+	local stop = " road_busstop2001medium_post "
+	assert_equal(buildings(), "(3,3)" + stop + "(9,3)" + stop + "(3,9)" + stop + "(9,9)" + stop, "buildings")
+	assert_equal(station_tiles(), "(3,3)(9,3)(3,9)(9,9)", "station tiles")
+	assert_roads(block_roads, "block with stops")
 	remove_block()
 }
 
@@ -104,7 +140,7 @@ function test_block_off_the_map()
 
 function start()
 {
-	foreach (test in [test_roads, test_shared_roads, test_block_off_the_map]) {
+	foreach (test in [test_roads, test_stops, test_shared_roads, test_block_off_the_map]) {
 		print("test: " + test.getinfos().name)
 		test()
 	}

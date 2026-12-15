@@ -6,7 +6,8 @@
 #   test.sh <program> <game folder>  run them in another build of the game, with
 #                                    the pakset and base data in that folder.
 #                                    make test uses a build without graphics,
-#                                    which opens no window
+#                                    which opens no window. This also checks the
+#                                    toolbars of the installed mod
 #
 # The game gets its own user folder, build/test-user, so your settings, saves and
 # addons are not touched.
@@ -39,31 +40,30 @@ stop_game() {
 }
 trap stop_game EXIT
 
-# run_scenario <name>: returns 0 if all its tests passed
-run_scenario() {
-	local name="$1" log="$REPO/build/test-$1.log" alive
-	# Start clean: no files, settings or log from an earlier run.
+# clean_start <log>: no files, settings or log from an earlier run
+clean_start() {
 	rm -rf "$USER_DIR" || return 1
-	mkdir -p "$SCENARIOS/$name" || return 1
-	: > "$log" || return 1
-
-	# The scenarios include "../helpers" and the tools "../grid_block", so both go
-	# next to the scenario folder.
-	cp "$REPO/tool/grid_block.nut" "$REPO/tests/helpers.nut" "$SCENARIOS/" || return 1
-	cp "$REPO/tests/$name"/* "$REPO/build/simutrans-src/tests/empty-16x16.sve" "$SCENARIOS/$name/" || return 1
-	for tool in "$REPO"/tool/*/tool.nut; do
-		cp "$tool" "$SCENARIOS/$name/$(basename "$(dirname "$tool")").nut" || return 1
-	done
+	mkdir -p "$USER_DIR" || return 1
+	: > "$1" || return 1
 	# Without a font the game opens its font selector and waits for a click.
-	echo 'fontname = font/Prop-Latin1.bdf' > "$USER_DIR/simuconf.tab" || return 1
+	echo 'fontname = font/Prop-Latin1.bdf' > "$USER_DIR/simuconf.tab"
+}
 
+# start_game <log> <argument>...: start the game in the background
+start_game() {
+	local log="$1"
+	shift
 	# Steam normally provides libSDL3.dylib and the app id for its game (see
 	# README.md). Other builds ignore them.
 	DYLD_LIBRARY_PATH="$STEAM/Steam.AppBundle/Steam/Contents/MacOS" SteamAppId=434520 SteamGameId=434520 \
 		"$PROGRAM" -set_basedir "$GAME/" -set_userdir "$USER_DIR/" \
-		-objects pak192.comic/ -addons -lang en -nosound -nomidi -scenario "$name" -debug 2 >/dev/null 2>"$log" &
+		-objects pak192.comic/ -addons -lang en -nosound -nomidi "$@" >/dev/null 2>"$log" &
 	PID=$!
+}
 
+# wait_for <name> <log> <text>: returns 0 once the text is in the log
+wait_for() {
+	local name="$1" log="$2" text="$3" alive
 	for ((i = 0; i < TIMEOUT; i++)); do
 		sleep 1
 		alive=1
@@ -73,10 +73,7 @@ run_scenario() {
 			grep -E 'Script: |Could not load scenario' "$log"
 			return 1
 		fi
-		if grep -q 'All grid tests passed\.' "$log"; then
-			echo "ok: $name"
-			return 0
-		fi
+		grep -qF "$text" "$log" && return 0
 		if [ "$alive" -eq 0 ]; then
 			echo "FAIL: $name: the game exited before the tests finished"
 			tail -n 20 "$log"
@@ -88,6 +85,89 @@ run_scenario() {
 	return 1
 }
 
+# run_scenario <name>: returns 0 if all its tests passed
+run_scenario() {
+	local name="$1" log="$REPO/build/test-$1.log"
+	clean_start "$log" || return 1
+	mkdir -p "$SCENARIOS/$name" || return 1
+
+	# The scenarios include "../helpers" and the tools "../grid_block", so both go
+	# next to the scenario folder.
+	cp "$REPO/tool/grid_block.nut" "$REPO/tests/helpers.nut" "$SCENARIOS/" || return 1
+	cp "$REPO/tests/$name"/* "$REPO/build/simutrans-src/tests/empty-16x16.sve" "$SCENARIOS/$name/" || return 1
+	for tool in "$REPO"/tool/*/tool.nut; do
+		cp "$tool" "$SCENARIOS/$name/$(basename "$(dirname "$tool")").nut" || return 1
+	done
+
+	start_game "$log" -scenario "$name" -debug 2
+	wait_for "$name" "$log" 'All grid tests passed.' || return 1
+	echo "ok: $name"
+}
+
+# install_grids install|uninstall: run the installer on the game folder
+install_grids() {
+	GRIDS_ADDONS="$USER_DIR/addons/pak192.comic" GRIDS_MENUCONF="$GAME/pak192.comic/config/menuconf.tab" \
+		"$REPO/scripts/install.sh" "$1" >/dev/null
+}
+
+# count_buttons <log> <create|update> <toolbar>: how many buttons the game put in
+# the toolbar, the first time it logged that. The main toolbar has an empty name.
+count_buttons() {
+	awk -v start="$2 toolbar $3" '
+		/toolbar_t::update\(\):.*(create|update) toolbar / {
+			if (found) exit
+			sub(/^.*toolbar_t::update\(\):[ \t]*/, "")
+			found = ($0 == start)
+		}
+		found && /tool_selector_t::add_tool\(\):.*at position / { count++ }
+		END { print count + 0 }' "$1"
+}
+
+# run_toolbar: install the mod, start the game, and compare the toolbars that it
+# builds. It needs a build with MSG_LEVEL 4, which the Steam game is not.
+run_toolbar() {
+	local log="$REPO/build/test-toolbar.log" expected actual result=0
+	clean_start "$log" || return 1
+	mkdir -p "$USER_DIR/save" || return 1
+	cp "$REPO/build/simutrans-src/tests/empty-16x16.sve" "$USER_DIR/save/" || return 1
+
+	# The game fills every toolbar twice. Only the second time ("update") does the
+	# main toolbar have the buttons that open the other toolbars.
+	if install_grids install; then
+		start_game "$log" -load empty-16x16 -debug 4
+		wait_for toolbar "$log" 'update toolbar Last used tools' || result=1
+		stop_game
+	else
+		echo "FAIL: toolbar: could not install the mod"
+		result=1
+	fi
+	install_grids uninstall || return 1
+	[ "$result" -eq 0 ] || return 1
+
+	# The first toolbar is the main one, which has no name. With a missing menu icon
+	# the game still builds Grids, but the main toolbar has one button less.
+	expected="$(printf '%s\n' 'toolbars:' '' VIEW SLOPETOOLS ROADTOOLS TRAMTOOLS RAILTOOLS NARROWGAUGE \
+		SHIPTOOLS AIRTOOLS SCHWEBEBAHN MAGLEVTOOLS BUILDINGS SPECIALTOOLS ABRISSTOOLS LISTTOOLS EDITTOOLS \
+		Grids SLOPETOOLSEXTRA TRACKS_TRACK SIGNALS_TRACK SIGNALS_NG 'Last used tools' \
+		'buttons in Grids: 4' 'buttons in the main toolbar: 36')"
+	actual="$(echo 'toolbars:'
+		sed -n 's/^.*toolbar_t::update():[[:space:]]*create toolbar //p' "$log"
+		echo "buttons in Grids: $(count_buttons "$log" create Grids)"
+		echo "buttons in the main toolbar: $(count_buttons "$log" update '')")"
+	if [ "$actual" != "$expected" ]; then
+		echo "FAIL: toolbar"
+		echo "expected:"
+		echo "$expected"
+		echo "actual:"
+		echo "$actual"
+		return 1
+	fi
+	echo "ok: toolbar"
+}
+
+if [ $# -gt 0 ]; then
+	run_toolbar || exit 1
+fi
 for folder in "$REPO"/tests/*/; do
 	run_scenario "$(basename "$folder")" || exit 1
 	stop_game

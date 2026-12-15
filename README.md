@@ -30,7 +30,7 @@ Requirements: Apple clang, `make`, `pkg-config` and libpng to build `makeobj` an
 | `make check` | Checks the build output, the toolbar script and the installer by exact comparison. The installer runs on a temporary folder. |
 | `make install` | Links the tools and the icon pak into the user addons folder and adds the Grids toolbar. Safe to run again. |
 | `make uninstall` | Removes the links and restores `menuconf.tab` from its backup. |
-| `make test` | Runs each scenario in `tests/` in the game, with a separate user folder in `build/`, then stops the game. It uses a build of Simutrans 125.0.1 without graphics, so no window opens, and its own game folder, `build/game`, so it does not need Steam. The first run builds the game and downloads pak192.comic 0.7.2 (162 MB). |
+| `make test` | Installs the mod into a test copy of the game and checks the toolbars that the game builds. Then runs each scenario in `tests/` in the game, with a separate user folder in `build/`, then stops the game. It uses a build of Simutrans 125.0.1 without graphics, so no window opens, and its own game folder, `build/game`, so it does not need Steam. The first run builds the game and downloads pak192.comic 0.7.2 (162 MB). |
 | `make test-steam` | Runs the same scenarios in the Steam game. A game window opens for a few seconds per scenario. |
 
 ### How the install works

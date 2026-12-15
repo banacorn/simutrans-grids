@@ -26,9 +26,11 @@ $(MAKEOBJ): | $(SRC)
 # The game without graphics, for the tests. It builds next to makeobj with its own
 # config and folder. OSTYPE is linux because mac needs OSX/osx.mk, which the
 # source does not have. revision.h is written here because make 3.81 cannot parse
-# the line in the source's Makefile that writes it.
-$(GAME): | $(SRC)
-	printf '%s\n' 'BACKEND = posix' 'OSTYPE = linux' 'OPTIMISE = 1' 'MULTI_THREAD = 1' \
+# the line in the source's Makefile that writes it. MSG_LEVEL 4 makes the game log
+# every toolbar button, which the toolbar test counts. A change in this Makefile
+# rebuilds the game, because the config may have changed.
+$(GAME): Makefile | $(SRC)
+	printf '%s\n' 'BACKEND = posix' 'OSTYPE = linux' 'OPTIMISE = 1' 'MULTI_THREAD = 1' 'MSG_LEVEL = 4' \
 		'CFLAGS += $$(shell pkg-config --cflags libpng)' \
 		'CXXFLAGS += $$(shell pkg-config --cflags libpng)' \
 		'LDFLAGS += $$(shell pkg-config --libs-only-L libpng)' > $(SRC)/config.headless

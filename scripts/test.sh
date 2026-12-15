@@ -29,11 +29,20 @@ trap stop_game EXIT
 # run_scenario <name>: returns 0 if all its tests passed
 run_scenario() {
 	local name="$1" log="$REPO/build/test-$1.log" alive
-	mkdir -p "$SCENARIOS/$name"
+	# Start clean: no files, settings or log from an earlier run.
+	rm -rf "$USER_DIR" || return 1
+	mkdir -p "$SCENARIOS/$name" || return 1
+	: > "$log" || return 1
+
+	# The scenarios include "../helpers" and the tools "../grid_block", so both go
+	# next to the scenario folder.
+	cp "$REPO/tool/grid_block.nut" "$REPO/tests/helpers.nut" "$SCENARIOS/" || return 1
 	cp "$REPO/tests/$name"/* "$REPO/build/simutrans-src/tests/empty-16x16.sve" "$SCENARIOS/$name/" || return 1
 	for tool in "$REPO"/tool/*/tool.nut; do
 		cp "$tool" "$SCENARIOS/$name/$(basename "$(dirname "$tool")").nut" || return 1
 	done
+	# Without a font the game opens its font selector and waits for a click.
+	echo 'fontname = font/Prop-Latin1.bdf' > "$USER_DIR/simuconf.tab" || return 1
 
 	# Steam normally provides libSDL3.dylib and the app id (see README.md).
 	DYLD_LIBRARY_PATH="$STEAM/Steam.AppBundle/Steam/Contents/MacOS" SteamAppId=434520 SteamGameId=434520 \
@@ -64,13 +73,6 @@ run_scenario() {
 	tail -n 20 "$log"
 	return 1
 }
-
-# The scenarios include "../helpers" and the tools "../grid_block", so both go
-# next to the scenario folders.
-mkdir -p "$SCENARIOS"
-cp "$REPO/tool/grid_block.nut" "$REPO/tests/helpers.nut" "$SCENARIOS/" || exit 1
-# Without a font the game opens its font selector and waits for a click.
-echo 'fontname = font/Prop-Latin1.bdf' > "$USER_DIR/simuconf.tab" || exit 1
 
 for folder in "$REPO"/tests/*/; do
 	run_scenario "$(basename "$folder")" || exit 1

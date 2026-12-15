@@ -816,9 +816,12 @@ function build_block(player, plan)
 		if (is_permanent_stop(p[0], p[1])) {
 			continue
 		}
-		err = remover.work(player, tile(p[0], p[1]))
-		if (err != null) {
-			return err
+		// The tool removes one thing at a time, and a city car before the stop.
+		while (tile(p[0], p[1]).find_object(mo_building) != null) {
+			err = remover.work(player, tile(p[0], p[1]))
+			if (err != null) {
+				return err
+			}
 		}
 	}
 	if (plan.steps.len() == 0) {

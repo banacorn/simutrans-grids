@@ -4,6 +4,8 @@ SRC := build/simutrans-src
 MAKEOBJ := build/makeobj
 ICONS_PAK := build/grids-icons.pak
 GAME := build/simutrans
+GAME_DIR := build/game
+PAKSET_URL := https://github.com/Flemmbrav/Pak192.Comic/releases/download/V0.7.2/pak192-comic.zip
 
 .DEFAULT_GOAL := all
 .PHONY: all check test test-steam install uninstall
@@ -34,6 +36,17 @@ $(GAME): | $(SRC)
 	$(MAKE) -C $(SRC) CFG=headless -j$$(getconf _NPROCESSORS_ONLN)
 	cp $(SRC)/build/headless/sim $(GAME)
 
+# The game folder for the tests: the base data from the source, and the pakset. It
+# is put together under another name, so a broken download leaves no half of it.
+$(GAME_DIR): | $(SRC)
+	rm -rf build/game.part
+	mkdir -p build/game.part
+	curl -fL -o build/pak192-comic.zip $(PAKSET_URL)
+	cp -R $(SRC)/simutrans/. build/game.part/
+	unzip -q build/pak192-comic.zip -d build/game.part
+	rm build/pak192-comic.zip
+	mv build/game.part $(GAME_DIR)
+
 $(ICONS_PAK): icons/grids-icons.dat icons/grids.png $(MAKEOBJ)
 	$(MAKEOBJ) pak32 $@ icons/grids-icons.dat
 
@@ -51,8 +64,8 @@ check: all
 	@python3 -B scripts/test_menuconf.py
 	@python3 -B scripts/test_install.py
 
-test: all $(GAME)
-	scripts/test.sh $(GAME)
+test: all $(GAME) | $(GAME_DIR)
+	scripts/test.sh $(GAME) $(GAME_DIR)
 
 test-steam: all
 	scripts/test.sh

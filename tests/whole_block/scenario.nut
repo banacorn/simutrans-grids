@@ -12,6 +12,9 @@ scenario.short_description = "Grid tool tests: whole block"
 scenario.author = "grids"
 scenario.version = "1"
 
+// a row of flat land, as land_row writes it
+flat <- "0.0.0.0.0.0.0.0.0.0.0.0.0."
+
 // The game does not pause the script while it builds a block.
 function test_one_go()
 {
@@ -38,10 +41,30 @@ function test_one_go()
 	assert_equal(pauses, 0, "one go, pauses")
 }
 
+// The land changes after the tool has planned the block.
+function test_changed_land()
+{
+	local wait = wait_for_operations
+	local waits = 0
+	wait_for_operations = function() {
+		wait()
+		if (waits++ == 0) {
+			raise(13, 3, 1)
+		}
+	}
+	assert_equal(work(pl, ground(13, 1)), null, "changed land, result")
+	wait_for_operations = wait
+	assert_equal(waits, 2, "changed land, plans")
+
+	local land = array(13, flat)
+	land[3] = "0.0e0w0.0.0.0.0.0.0.0.0.0."
+	assert_block(12, 0, land, "changed land")
+}
+
 function start()
 {
 	load_tool("grid_medium_mail")
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
-	run_tests([test_one_go])
+	run_tests([test_one_go, test_changed_land])
 }

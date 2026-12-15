@@ -39,7 +39,7 @@ function test_neighbours()
 		"(3,21)", "(9,21)", "(15,21)", "(21,21)"
 	]
 	foreach (tool in tools) {
-		include(tool.name)
+		load_tool(tool.name)
 		// (12,12) is the corner that all four blocks share. It belongs to the
 		// block to the right and below.
 		foreach (pos in [[1, 1], [13, 1], [1, 13], [12, 12]]) {

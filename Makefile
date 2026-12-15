@@ -1,0 +1,26 @@
+SIMUTRANS_TAG := 125.0.1
+SIMUTRANS_REPO := https://github.com/simutrans/simutrans.git
+SRC := build/simutrans-src
+MAKEOBJ := build/makeobj
+
+.DEFAULT_GOAL := all
+.PHONY: all check
+
+all: $(MAKEOBJ)
+
+$(SRC):
+	mkdir -p build
+	git clone --depth 1 --branch $(SIMUTRANS_TAG) $(SIMUTRANS_REPO) $(SRC)
+
+# makeobj's own Makefile adds the libpng include path to CFLAGS only, but the
+# .cc files are compiled with CXXFLAGS.
+$(MAKEOBJ): | $(SRC)
+	printf '%s\n' 'OSTYPE = mac' 'OPTIMISE = 1' 'CXXFLAGS += $$(shell pkg-config --cflags libpng)' > $(SRC)/config.default
+	$(MAKE) -C $(SRC)/src/makeobj
+	cp $(SRC)/build/default/makeobj/makeobj $(MAKEOBJ)
+
+check: all
+	@expected="Makeobj version $$(sed -n 's/^#define MAKEOBJ_VERSION "\(.*\)"$$/\1/p' $(SRC)/src/simutrans/simversion.h) for Simutrans $(SIMUTRANS_TAG) and higher"; \
+	actual="$$($(MAKEOBJ) | head -n 1)"; \
+	if [ "$$actual" = "$$expected" ]; then echo "ok: makeobj version"; \
+	else echo "FAIL: makeobj version"; echo "  expected: $$expected"; echo "  actual:   $$actual"; exit 1; fi

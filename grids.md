@@ -76,3 +76,15 @@ The tool checks all of this first. It changes nothing and says why if:
 - there is water on a road tile, or a road tile would change to the height of water that touches it, or lower,
 - there is a building, a depot, a powerline or a label on a road tile,
 - the land has to change, and the player does not have enough money for that and for the roads and stops. The tool counts a little more than the block can cost, because scripts cannot read every price.
+
+## All or nothing
+
+The tool builds a whole block or changes nothing.
+
+1. Plan the block: choose the heights, list the slope changes and the pieces of road, and check everything above.
+2. Wait a moment. The game pauses a script when it has used up its operations, but a script can save some up while it sleeps.
+3. Build the block with the saved operations, without a pause.
+
+If the saved operations are not enough for the block, the tool says so and changes nothing. While the tool plans or waits, choosing another tool stops it, and nothing has changed yet.
+
+The game can still refuse a part of the block for a reason that the tool does not check. Then the tool stops with the game's message, and the block is not finished.

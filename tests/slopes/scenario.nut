@@ -27,10 +27,27 @@ function test_uneven_roads()
 	assert_block(12, 12, land, "uneven roads")
 }
 
+// The junction (30,15) is one level above the stop (33,15), so there are ramps
+// where the temporary stops go.
+function test_uneven_stops()
+{
+	raise(27, 15, 1)
+	raise(28, 15, 1)
+	raise(29, 15, 1)
+	raise(30, 15, 2)
+	assert_equal(work(pl, ground(25, 13)), null, "uneven stops, result")
+
+	local land = array(13, flat)
+	land[2] = "0.0.0.0.0.0.0s0.0.0.0.0.0."
+	land[3] = "0.0.0e1.1.1.1.0w0.0.0.0.0."
+	land[4] = "0.0.0.0.0.0.0n0.0.0.0.0.0."
+	assert_block(24, 12, land, "uneven stops")
+}
+
 function start()
 {
 	load_tool("grid_medium_mail")
 	// in 1/100 credits: enough to shape the land for every test
 	pl.book_cash(100000000000)
-	run_tests([test_uneven_roads])
+	run_tests([test_uneven_roads, test_uneven_stops])
 }

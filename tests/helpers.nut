@@ -6,6 +6,15 @@
 
 pl <- player_x(0)
 
+// Include a tool's script. The game pauses a test that runs for long, but it
+// cannot pause an include, which fails if the test has few operations left.
+// After sleep() the test has its full number of operations again.
+function load_tool(name)
+{
+	sleep()
+	include(name)
+}
+
 function assert_equal(actual, expected, what)
 {
 	if (actual != expected) {

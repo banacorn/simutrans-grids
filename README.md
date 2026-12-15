@@ -33,6 +33,8 @@ Requirements: Apple clang, `make`, `pkg-config` and libpng to build `makeobj` an
 | `make test` | Installs the mod into a test copy of the game and checks the toolbars that the game builds. Then runs each scenario in `tests/` in the game, with a separate user folder in `build/`, then stops the game. It uses a build of Simutrans 125.0.1 without graphics, so no window opens, and its own game folder, `build/game`, so it does not need Steam. The first run builds the game and downloads pak192.comic 0.7.2 (162 MB). |
 | `make test-steam` | Runs the same scenarios in the Steam game. A game window opens for a few seconds per scenario. |
 
+GitHub runs `make check` and `make test` on every push (`.github/workflows/test.yml`).
+
 ### How the install works
 
 - Tools and the icon pak are **symlinked** into `~/Library/Simutrans/addons/pak192.comic/`. Edits in the repo take effect after a game restart, with no reinstall.

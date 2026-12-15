@@ -83,7 +83,8 @@ The tool builds a whole block or changes nothing.
 
 1. Plan the block: choose the heights, list the slope changes and the pieces of road, and check everything above.
 2. Wait a moment. The game pauses a script when it has used up its operations, but a script can save some up while it sleeps.
-3. Build the block with the saved operations, without a pause.
+3. Check that the land, the roads and the money are still as planned. If not, start again with step 1.
+4. Build the block with the saved operations, without a pause.
 
 If the saved operations are not enough for the block, the tool says so and changes nothing. While the tool plans or waits, choosing another tool stops it, and nothing has changed yet.
 

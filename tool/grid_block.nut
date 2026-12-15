@@ -160,9 +160,9 @@ function road_cost(tile)
 	return road == null ? 0 : road.get_desc().get_cost()
 }
 
-// The height and slope of every tile of the block and of the ring around it, the
-// price of its road, and whether it is water or fixed. The game does not reshape a tile at the edge of the map,
-// nor one with a road straight through it.
+// Every tile of the block and of the ring around it: its height and slope, the price
+// of its road, and whether it is water or fixed. The game does not reshape a tile at
+// the edge of the map, nor one with a road straight through it.
 // ox and oy are the map coordinates of the block's tile (0,0).
 function read_land(ox, oy)
 {
@@ -171,14 +171,19 @@ function read_land(ox, oy)
 	for (local y = -1; y <= GRID_STEP + 1; y++) {
 		for (local x = -1; x <= GRID_STEP + 1; x++) {
 			if (square_x(ox + x, oy + y).is_valid()) {
-				local tile = square_x(ox + x, oy + y).get_ground_tile()
+				local square = square_x(ox + x, oy + y)
+				local tile = square.get_ground_tile()
+				// Read once: the game can pause the script in between.
+				local has_ways = tile.has_ways()
 				local at_edge = tile.x == 0 || tile.y == 0 || tile.x == size.x - 1 || tile.y == size.y - 1
 				land[tile_key(x, y)] <- {
 					z = tile.z,
 					slope = tile.get_slope(),
 					water = tile.is_water(),
+					has_ways = has_ways,
 					road_cost = road_cost(tile),
-					fixed = at_edge || tile.has_ways()
+					square = square,
+					fixed = at_edge || has_ways
 				}
 			}
 		}
@@ -503,8 +508,8 @@ function block_cost(land, stop, road, change_count, steps)
 
 // Work out everything that building a block needs, without changing the map.
 // ox and oy are the map coordinates of the block's tile (0,0).
-// Returns a table for build_block, or an error message.
-function plan_block(player, ox, oy, stop)
+// Returns a table for is_current and build_block, or an error message.
+function plan_block(player, ox, oy, stop, road)
 {
 	local err = find_obstacle(ox, oy)
 	if (err != null) {
@@ -538,8 +543,6 @@ function plan_block(player, ox, oy, stop)
 	if (step_changes == null) {
 		return "The land is too steep for a grid block"
 	}
-	// the road last built with the normal road tool
-	local road = way_desc_x.get_default_way_desc(wt_road)
 	// Only slope changes need the player to have money, but some come after the
 	// roads and stops. Without changes, a player in debt can still build.
 	local change_count = changes.len() + step_changes.len()
@@ -552,6 +555,8 @@ function plan_block(player, ox, oy, stop)
 		oy = oy,
 		stop = stop,
 		road = road,
+		land = land,
+		cost = cost,
 		// the slope changes before the roads, the pairs of tiles that are steps
 		// then, and the changes that make ramps of them
 		changes = changes,
@@ -585,6 +590,23 @@ function wait_for_operations()
 	while (get_ops_remaining() >= FULL_OPS) {
 	}
 	sleep()
+}
+
+// Whether nothing has changed since the block was planned. This has to be quick:
+// building starts right after it, with the same saved operations.
+function is_current(player, plan)
+{
+	if (plan.cost > 0 && plan.cost > player.get_current_net_wealth()) {
+		return false
+	}
+	foreach (old in plan.land) {
+		local tile = old.square.get_ground_tile()
+		if (tile.z != old.z || tile.get_slope() != old.slope || tile.is_water() != old.water
+			|| tile.has_ways() != old.has_ways || (old.has_ways && road_cost(tile) != old.road_cost)) {
+			return false
+		}
+	}
+	return find_obstacle(plan.ox, plan.oy) == null
 }
 
 // Whether the block can be built without a pause.
@@ -665,22 +687,30 @@ function build_block(player, plan)
 // Returns null, or an error message.
 function build_grid_block(player, pos, stop_names)
 {
-	local stop = pick_stop(stop_names)
-	if (stop == null) {
-		return "No such bus stop is available yet"
-	}
 	local ox = pos.x / GRID_STEP * GRID_STEP
 	local oy = pos.y / GRID_STEP * GRID_STEP
-	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
-		return "The grid block does not fit on the map"
+	// If something changes while the tool plans and waits, it plans again.
+	while (true) {
+		local stop = pick_stop(stop_names)
+		if (stop == null) {
+			return "No such bus stop is available yet"
+		}
+		if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
+			return "The grid block does not fit on the map"
+		}
+		// the road last built with the normal road tool
+		local road = way_desc_x.get_default_way_desc(wt_road)
+		local plan = plan_block(player, ox, oy, stop, road)
+		if (typeof plan == "string") {
+			return plan
+		}
+		wait_for_operations()
+		if (!is_current(player, plan)) {
+			continue
+		}
+		if (!has_operations(plan)) {
+			return "The grid block is too much to build in one go"
+		}
+		return build_block(player, plan)
 	}
-	local plan = plan_block(player, ox, oy, stop)
-	if (typeof plan == "string") {
-		return plan
-	}
-	wait_for_operations()
-	if (!has_operations(plan)) {
-		return "The grid block is too much to build in one go"
-	}
-	return build_block(player, plan)
 }

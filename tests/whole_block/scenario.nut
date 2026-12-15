@@ -15,6 +15,36 @@ scenario.version = "1"
 // a row of flat land, as land_row writes it
 flat <- "0.0.0.0.0.0.0.0.0.0.0.0.0."
 
+const IN_THE_WAY = "Something is in the way of the grid block"
+
+function road()
+{
+	return way_desc_x.get_default_way_desc(wt_road)
+}
+
+// The slowest railway, because a faster one cannot cross the road.
+function rail()
+{
+	local slowest = null
+	foreach (way in way_desc_x.get_available_ways(wt_rail, st_flat)) {
+		if (slowest == null || way.get_topspeed() < slowest.get_topspeed()) {
+			slowest = way
+		}
+	}
+	return slowest
+}
+
+function build_way(player, way, x1, y1, x2, y2)
+{
+	assert_equal(command_x.build_way(player, ground(x1, y1), ground(x2, y2), way, true), null, "build way")
+}
+
+function remove_road(x1, y1, x2, y2)
+{
+	local err = command_x(tool_remove_way).work(pl, ground(x1, y1), ground(x2, y2), "" + wt_road)
+	assert_equal(err, null, "remove road")
+}
+
 // The game does not pause the script while it builds a block.
 function test_one_go()
 {
@@ -61,10 +91,85 @@ function test_changed_land()
 	assert_block(12, 0, land, "changed land")
 }
 
+// Things that are in the way, and some that are not.
+function test_obstacles()
+{
+	// The road tool can have a road chosen that is not on the ground.
+	local chosen = "default_road" in getroottable() ? default_road : null
+	::default_road <- @() rail()
+	assert_refused(24, 0, "Choose a road on the ground with the road tool first", "not a road")
+	::default_road <- chosen
+
+	// a crossing that is there already
+	build_way(pl, road(), 24, 1, 24, 3)
+	build_way(pl, rail(), 23, 2, 25, 2)
+	assert_equal(work(pl, ground(25, 1)), null, "crossing, result")
+	assert_block(24, 0, array(13, flat), "crossing")
+
+	build_way(pl, rail(), 4, 14, 4, 16)
+	assert_refused(0, 12, IN_THE_WAY, "railway under a stop")
+
+	build_way(player_x(1), road(), 15, 15, 17, 15)
+	load_tool("grid_small_mail")
+	assert_equal(work(pl, ground(13, 13)), null, "public road, result")
+	assert_block(12, 12, array(13, flat), "public road")
+
+	// better stops for a block that is there already
+	load_tool("grid_medium_mail")
+	assert_equal(work(pl, ground(13, 13)), null, "better stops, result")
+	assert_block(12, 12, array(13, flat), "better stops")
+	local stop = ground(15, 15).find_object(mo_building).get_desc().get_name()
+	assert_equal(stop, "road_busstop1845medium_post", "better stops, name")
+
+	world.create_player(2, 1)
+	player_x(2).book_cash(100000000)
+	build_way(player_x(2), road(), 27, 15, 29, 15)
+	assert_refused(24, 12, IN_THE_WAY, "road of another company")
+
+	local better = building_desc_x("road_busstop1845medium")
+	build_way(pl, road(), 3, 27, 5, 27)
+	assert_equal(command_x.build_station(pl, ground(4, 27), better), null, "build the better stop")
+	load_tool("grid_small_pax")
+	assert_refused(0, 24, IN_THE_WAY, "better stop where a temporary one goes")
+	load_tool("grid_medium_mail")
+
+	local sign = sign_desc_x.get_available_signs(wt_road)[0]
+	build_way(pl, road(), 27, 33, 29, 33)
+	assert_equal(command_x.build_sign_at(pl, ground(28, 33), sign), null, "build the sign")
+	assert_refused(24, 24, IN_THE_WAY, "sign where a temporary stop goes")
+	remove_road(27, 33, 29, 33)
+
+	build_way(pl, road(), 28, 26, 28, 27)
+	assert_refused(24, 24, IN_THE_WAY, "side road where a temporary stop goes")
+	remove_road(28, 26, 28, 27)
+
+	build_way(pl, road(), 28, 28, 29, 28)
+	assert_equal(command_x.build_station(pl, ground(28, 28), better), null, "build the close station")
+	assert_refused(24, 24, "Another station is too close to the stops of the grid block", "close station")
+	assert_equal(command_x(tool_remover).work(pl, ground(28, 28)), null, "remove the close station")
+	remove_road(28, 28, 29, 28)
+
+	// a stop on a road tile that touches none of the block's stops
+	build_way(pl, road(), 24, 30, 28, 30)
+	assert_equal(command_x.build_station(pl, ground(27, 30), better), null, "build the distant stop")
+	assert_equal(find_obstacle(pl, 24, 24, better), null, "distant stop")
+	assert_equal(command_x(tool_remover).work(pl, ground(27, 30)), null, "remove the distant stop")
+	remove_road(24, 30, 28, 30)
+
+	// a bridge one level above (18,28), which would become a ramp
+	raise(18, 27, 1)
+	build_way(pl, road(), 16, 28, 17, 28)
+	build_way(pl, road(), 19, 28, 20, 28)
+	local bridge = bridge_desc_x.get_available_bridges(wt_road)[0]
+	assert_equal(command_x.build_bridge(pl, ground(17, 28), ground(19, 28), bridge), null, "build the bridge")
+	assert_equal(square_x(18, 28).get_tile_at_height(1).is_bridge(), true, "the bridge is there")
+	assert_refused(12, 24, IN_THE_WAY, "bridge")
+}
+
 function start()
 {
 	load_tool("grid_medium_mail")
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
-	run_tests([test_one_go, test_changed_land])
+	run_tests([test_one_go, test_changed_land, test_obstacles])
 }

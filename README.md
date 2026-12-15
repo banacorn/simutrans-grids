@@ -10,7 +10,8 @@ tool/<name>/tool.nut          a tool's script
 tool/<name>/description.tab   a tool's settings: title, tooltip, type, menu, icon
 icons/                        icon images and their makeobj definition (*.dat)
 scripts/                      install and test scripts
-tests/                        the in-game test scenario
+tests/<name>/scenario.nut     an in-game test scenario, with its own map
+tests/helpers.nut             the helpers that the scenarios share
 build/                        generated files (Simutrans source, makeobj, paks); not tracked
 ```
 
@@ -29,7 +30,7 @@ Requirements: Simutrans and pak192.comic from Steam (app 434520), plus Apple cla
 | `make check` | Checks the build output, the toolbar script and the installer by exact comparison. The installer runs on a temporary folder. |
 | `make install` | Links the tools and the icon pak into the user addons folder and adds the Grids toolbar. Safe to run again. |
 | `make uninstall` | Removes the links and restores `menuconf.tab` from its backup. |
-| `make test` | Runs the tools in the game on an empty test map, with a separate user folder in `build/`, then stops the game. A game window opens for a few seconds. |
+| `make test` | Runs each scenario in `tests/` in the game, with a separate user folder in `build/`, then stops the game. A game window opens for a few seconds per scenario. |
 
 ### How the install works
 

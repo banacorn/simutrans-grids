@@ -35,6 +35,7 @@ check: all
 	if [ "$$actual" = "$$expected" ]; then echo "ok: $(ICONS_PAK) holds the four tool icons and the menu icon"; \
 	else echo "FAIL: $(ICONS_PAK)"; echo "expected:"; echo "$$expected"; echo "actual:"; echo "$$actual"; exit 1; fi
 	@python3 -B scripts/test_menuconf.py
+	@python3 -B scripts/test_install.py
 
 test: all
 	scripts/test.sh

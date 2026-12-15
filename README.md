@@ -26,7 +26,7 @@ Requirements: Simutrans and pak192.comic from Steam (app 434520), plus Apple cla
 | Command | What it does |
 |---|---|
 | `make` | Fetches the Simutrans 125.0.1 source into `build/` if missing, builds `makeobj`, and compiles the icon pak. |
-| `make check` | Checks the build output and the toolbar script by exact comparison. |
+| `make check` | Checks the build output, the toolbar script and the installer by exact comparison. The installer runs on a temporary folder. |
 | `make install` | Links the tools and the icon pak into the user addons folder and adds the Grids toolbar. Safe to run again. |
 | `make uninstall` | Removes the links and restores `menuconf.tab` from its backup. |
 | `make test` | Runs the tools in the game on an empty test map, with a separate user folder in `build/`, then stops the game. A game window opens for a few seconds. |

@@ -9,8 +9,9 @@
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-ADDONS="$HOME/Library/Simutrans/addons/pak192.comic"
-MENUCONF="$HOME/Library/Application Support/Steam/steamapps/common/Simutrans/pak192.comic/config/menuconf.tab"
+# the tests point these two at a temporary folder
+ADDONS="${GRIDS_ADDONS:-$HOME/Library/Simutrans/addons/pak192.comic}"
+MENUCONF="${GRIDS_MENUCONF:-$HOME/Library/Application Support/Steam/steamapps/common/Simutrans/pak192.comic/config/menuconf.tab}"
 BACKUP="$MENUCONF.grids-backup"
 
 # whether menuconf.tab has our toolbar in it

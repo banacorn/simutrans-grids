@@ -34,6 +34,9 @@ function is_permanent_stop(x, y)
 // than this from a tile to the north, east, south or west.
 const MAX_CLIFF = 4
 
+// More levels than any two tiles of a map are apart.
+const NO_LIMIT = 1000
+
 function is_road_tile(x, y)
 {
 	return x % 6 == 0 || y % 3 == 0
@@ -130,16 +133,20 @@ function limit_ramps(heights, ramps, sign)
 	return heights
 }
 
-// The height and slope of every tile of the block and of the ring around it.
+// The height and slope of every tile of the block and of the ring around it, and
+// whether they are fixed. The game does not reshape a tile at the edge of the map,
+// nor one with a road straight through it.
 // ox and oy are the map coordinates of the block's tile (0,0).
 function read_land(ox, oy)
 {
 	local land = {}
+	local size = world.get_size()
 	for (local y = -1; y <= GRID_STEP + 1; y++) {
 		for (local x = -1; x <= GRID_STEP + 1; x++) {
 			if (square_x(ox + x, oy + y).is_valid()) {
 				local tile = square_x(ox + x, oy + y).get_ground_tile()
-				land[tile_key(x, y)] <- { z = tile.z, slope = tile.get_slope() }
+				local at_edge = tile.x == 0 || tile.y == 0 || tile.x == size.x - 1 || tile.y == size.y - 1
+				land[tile_key(x, y)] <- { z = tile.z, slope = tile.get_slope(), fixed = at_edge || tile.has_ways() }
 			}
 		}
 	}
@@ -159,9 +166,67 @@ function road_tiles()
 	return tiles
 }
 
+// The points whose height is fixed, as [point, height]. A point can be there twice.
+// Returns null if a fixed tile does not have a shape that the block can use.
+function fixed_points(land)
+{
+	local points = []
+	foreach (p in road_tiles()) {
+		local x = p[0]
+		local y = p[1]
+		local here = land[tile_key(x, y)]
+		if (!here.fixed) {
+			continue
+		}
+		if (is_flat_tile(x, y)) {
+			if (here.slope != slope.flat) {
+				return null
+			}
+			points.append([point_key(2 * x, 2 * y), here.z])
+			continue
+		}
+		local heights = edge_heights(here, is_vertical(x, y))
+		local shape = ramp_shape(heights, is_vertical(x, y))
+		if (abs(heights[0] - heights[1]) > 1 || shape.z != here.z || shape.slope != here.slope) {
+			return null
+		}
+		local ends = ramp_ends(x, y)
+		points.append([ends[0], heights[0]])
+		points.append([ends[1], heights[1]])
+	}
+	return points
+}
+
+// Move the wanted heights to where ramps can reach them from the fixed points.
+// Returns false if the fixed points are too far apart for that.
+function fit_to_fixed(wanted, fixed, ramps)
+{
+	local lowest = {}
+	local highest = {}
+	foreach (point, height in wanted) {
+		lowest[point] <- -NO_LIMIT
+		highest[point] <- NO_LIMIT
+	}
+	foreach (f in fixed) {
+		lowest[f[0]] = max(lowest[f[0]], f[1])
+		highest[f[0]] = min(highest[f[0]], f[1])
+	}
+	limit_ramps(lowest, ramps, -1)
+	limit_ramps(highest, ramps, 1)
+	foreach (point, height in wanted) {
+		if (lowest[point] > highest[point]) {
+			return false
+		}
+		wanted[point] = min(max(height, lowest[point]), highest[point])
+	}
+	return true
+}
+
 // Choose the shape of every road tile: the natural land where a road can use it,
-// and otherwise as close to it as the ramps allow.
-function choose_shapes(land)
+// and otherwise as close to it as the ramps allow. fixed holds the points from
+// fixed_points.
+// Returns null if the fixed points are too far apart in height.
+function choose_shapes(land, fixed)
 {
 	local ramps = []
 	local wanted = {}
@@ -180,6 +245,10 @@ function choose_shapes(land)
 		if (!is_flat_tile(vertical ? x : x + 1, vertical ? y + 1 : y)) {
 			wanted[ends[1]] <- edge_heights(here, vertical)[1]
 		}
+	}
+
+	if (!fit_to_fixed(wanted, fixed, ramps)) {
+		return null
 	}
 
 	// Lowering what is too high and raising what is too low both give usable
@@ -369,11 +438,24 @@ function build_grid_block(player, pos, stop_names)
 	}
 	local tile = @(x, y) square_x(ox + x, oy + y).get_ground_tile()
 
-	// The game does not reshape a tile with a road straight through it, so the
-	// land comes first.
+	// Once a tile has its road, it is fixed, so the land comes first.
 	local land = read_land(ox, oy)
-	local shapes = choose_shapes(land)
+	local fixed = fixed_points(land)
+	if (fixed == null) {
+		return "A road or the map edge does not fit the grid block"
+	}
+	local shapes = choose_shapes(land, fixed)
+	if (shapes == null) {
+		return "The edges of the grid block are too far apart in height"
+	}
 	local steps = find_steps(shapes)
+	foreach (pair in steps) {
+		foreach (p in pair) {
+			if (land[tile_key(p[0], p[1])].fixed) {
+				return "A road or the map edge does not fit the grid block"
+			}
+		}
+	}
 	local changes = plan_changes(land, add_steps(shapes, steps))
 	local step_changes = changes == null ? null : plan_changes(land, shapes)
 	if (step_changes == null) {

@@ -51,6 +51,21 @@ Stops can't be built on junctions, so the chain passes them diagonally.
 
 The game's merge tool is not used: it only joins stops closer than `allow_merge_distant_halt`, which is 2, and these stops are 6 tiles apart.
 
-## First version
+## Slopes
 
-The first version assumes that the land is empty and flat, apart from the roads shared with neighbouring blocks. It does not check for or handle slopes, town halls or other obstacles.
+Every stop, junction and corner needs a flat tile, 19 in a block. They can have different heights, and the road tiles between them are ramps of one level each. So two flat tiles with 2 road tiles between them can differ by 2 levels.
+
+The tool keeps the natural land wherever a road can use it, and otherwise changes the road tiles as little as the ramps allow. It never changes the building land. Where that is higher or lower than the road, there is a cliff.
+
+Temporary stops need flat tiles too, but they stand where the ramps go. They join across cliffs, so they first stand on steps: 7 pairs of flat tiles, each pair at its own height with its own piece of road. The tile (4, 6) has no stop and only gives the stop on (5, 6) a road.
+
+1. Shape the land, with steps in place of the ramps between the stops.
+2. Lay the roads. The road of a step is not connected to the others yet.
+3. Build the chain of stops and remove the temporary ones, as above.
+4. Remove the road of each step, turn the steps into ramps, and lay the roads again.
+
+A pair that is flat in the end anyway needs no step. On flat land there are none.
+
+If the ramps would leave a cliff of more than 4 levels, which the game does not allow, the tool says that the land is too steep and changes nothing.
+
+The tool assumes that the land is empty, apart from the roads shared with neighbouring blocks. It does not check for town halls or other obstacles.

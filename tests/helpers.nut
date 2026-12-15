@@ -80,6 +80,82 @@ function station_tiles(x, y)
 	return tiles.reduce(@(list, tile) list + "(" + tile.x + "," + tile.y + ")", "")
 }
 
+// Raise a tile by some levels, as the public player, who always has the money.
+function raise(x, y, levels)
+{
+	for (local i = 0; i < levels; i++) {
+		local err = command_x.set_slope(player_x(1), ground(x, y), slope.all_up_slope)
+		assert_equal(err, null, "raise (" + x + "," + y + ")")
+	}
+}
+
+// The land of one row of a block: the height of each tile, then "." if it is flat
+// or the direction in which it goes up.
+function land_row(left, y)
+{
+	local marks = { [0] = "." }
+	marks[dir.to_slope(dir.north)] <- "n"
+	marks[dir.to_slope(dir.east)] <- "e"
+	marks[dir.to_slope(dir.south)] <- "s"
+	marks[dir.to_slope(dir.west)] <- "w"
+	local row = ""
+	for (local x = left; x <= left + 12; x++) {
+		local tile = ground(x, y)
+		local slope = tile.get_slope()
+		row += tile.z + (slope in marks ? marks[slope] : "?")
+	}
+	return row
+}
+
+// The road directions of row y of the block at (left,top), as in road_row, without
+// the directions that leave the block.
+function block_road_row(left, top, y)
+{
+	local row = ""
+	for (local x = 0; x <= 12; x++) {
+		local dirs = ground(left + x, top + y).get_way_dirs(wt_road)
+		if (y == 0) {
+			dirs = dirs & ~dir.north
+		}
+		if (x == 12) {
+			dirs = dirs & ~dir.east
+		}
+		if (y == 12) {
+			dirs = dirs & ~dir.south
+		}
+		if (x == 0) {
+			dirs = dirs & ~dir.west
+		}
+		row += dirs == 0 ? "." : format("%X", dirs)
+	}
+	return row
+}
+
+// The block at (left,top) has the given land, all its roads, and its four stops
+// as one station. land holds its 13 rows, as land_row writes them.
+function assert_block(left, top, land, what)
+{
+	for (local y = 0; y <= 12; y++) {
+		assert_equal(land_row(left, top + y), land[y], what + ", land in row " + y)
+		local roads = "5.....5.....5"
+		if (y == 0) {
+			roads = "6AAAAAEAAAAAC"
+		}
+		else if (y == 12) {
+			roads = "3AAAAABAAAAA9"
+		}
+		else if (y % 3 == 0) {
+			roads = "7AAAAAFAAAAAD"
+		}
+		assert_equal(block_road_row(left, top, y), roads, what + ", roads in row " + y)
+	}
+	local stops = ""
+	foreach (p in [[3, 3], [9, 3], [3, 9], [9, 9]]) {
+		stops += "(" + (left + p[0]) + "," + (top + p[1]) + ")"
+	}
+	assert_equal(station_tiles(left + 3, top + 3), stops, what + ", station tiles")
+}
+
 // Remove a group of blocks that starts at (0,0).
 function remove_blocks(columns, rows)
 {

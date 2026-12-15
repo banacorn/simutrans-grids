@@ -2,11 +2,12 @@ SIMUTRANS_TAG := 125.0.1
 SIMUTRANS_REPO := https://github.com/simutrans/simutrans.git
 SRC := build/simutrans-src
 MAKEOBJ := build/makeobj
+ICONS_PAK := build/grids-icons.pak
 
 .DEFAULT_GOAL := all
 .PHONY: all check
 
-all: $(MAKEOBJ)
+all: $(MAKEOBJ) $(ICONS_PAK)
 
 $(SRC):
 	mkdir -p build
@@ -19,8 +20,17 @@ $(MAKEOBJ): | $(SRC)
 	$(MAKE) -C $(SRC)/src/makeobj
 	cp $(SRC)/build/default/makeobj/makeobj $(MAKEOBJ)
 
+$(ICONS_PAK): icons/grids-icons.dat icons/grids.png $(MAKEOBJ)
+	$(MAKEOBJ) pak32 $@ icons/grids-icons.dat
+
 check: all
 	@expected="Makeobj version $$(sed -n 's/^#define MAKEOBJ_VERSION "\(.*\)"$$/\1/p' $(SRC)/src/simutrans/simversion.h) for Simutrans $(SIMUTRANS_TAG) and higher"; \
 	actual="$$($(MAKEOBJ) | head -n 1)"; \
 	if [ "$$actual" = "$$expected" ]; then echo "ok: makeobj version"; \
 	else echo "FAIL: makeobj version"; echo "  expected: $$expected"; echo "  actual:   $$actual"; exit 1; fi
+	@cursor() { printf '%s\n' '   CURS' "      TEXT '$$1'" "      TEXT ''" '      IMG1' '         IMG' '         IMG'; }; \
+	expected="$$(echo ' ROOT'; cursor GridsMediumMail; cursor GridsMediumPax; cursor GridsSmallMail; cursor GridsSmallPax; \
+		printf '%s\n' '   MENU' "      TEXT 'GridsMenu'" "      TEXT ''" '      IMG1' '         IMG')"; \
+	actual="$$($(MAKEOBJ) dump $(ICONS_PAK) | sed -n 's/^\( *\)[0-9]* *\([A-Z0-9]*\)-node ([a-z]*) *[0-9]* bytes\(.*\)$$/\1\2\3/p')"; \
+	if [ "$$actual" = "$$expected" ]; then echo "ok: $(ICONS_PAK) holds the four tool icons and the menu icon"; \
+	else echo "FAIL: $(ICONS_PAK)"; echo "expected:"; echo "$$expected"; echo "actual:"; echo "$$actual"; exit 1; fi

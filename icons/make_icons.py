@@ -1,0 +1,83 @@
+#!/usr/bin/env python3
+"""Draw icons/grids.png: placeholder icons for the grid tools.
+
+The PNG is a strip of six 32x32 cells, which makeobj reads as grids.0.0 to
+grids.0.5:
+
+  0    the map cursor, a crosshair
+  1-4  the tool icons: medium with mail, medium, small with mail, small
+  5    the Grids toolbar button
+
+Uses only the standard library. Pixels in 0xE7FFFF are transparent to makeobj.
+"""
+
+import struct
+import zlib
+from pathlib import Path
+
+CELL = 32
+CELLS = 6
+WIDTH, HEIGHT = CELLS * CELL, CELL
+
+TRANSPARENT = (0xE7, 0xFF, 0xFF)
+BLACK = (0x00, 0x00, 0x00)
+BLUE = (0x1F, 0x4E, 0x9A)
+GREEN = (0x3C, 0x8C, 0x46)
+GREY = (0x50, 0x50, 0x50)
+WHITE = (0xFF, 0xFF, 0xFF)
+YELLOW = (0xF2, 0xC0, 0x2E)
+
+LETTERS = {
+    "M": ["X...X", "XX.XX", "X.X.X", "X.X.X", "X...X", "X...X", "X...X"],
+    "S": [".XXXX", "X....", "X....", ".XXX.", "....X", "....X", "XXXX."],
+}
+
+
+def draw():
+    px = [[TRANSPARENT] * WIDTH for _ in range(HEIGHT)]
+
+    def rect(cell, x0, y0, x1, y1, colour):
+        for y in range(y0, y1):
+            for x in range(x0, x1):
+                px[y][cell * CELL + x] = colour
+
+    # the cursor
+    rect(0, 15, 8, 17, 24, BLACK)
+    rect(0, 8, 15, 24, 17, BLACK)
+
+    # the tool icons: a letter for the size, and an envelope for mail
+    for cell, letter, mail in ((1, "M", True), (2, "M", False), (3, "S", True), (4, "S", False)):
+        rect(cell, 2, 2, 30, 30, BLUE)
+        for row, line in enumerate(LETTERS[letter]):
+            for col, mark in enumerate(line):
+                if mark == "X":
+                    rect(cell, 5 + 2 * col, 5 + 2 * row, 7 + 2 * col, 7 + 2 * row, WHITE)
+        if mail:
+            rect(cell, 16, 19, 28, 28, YELLOW)
+            for i in range(6):
+                rect(cell, 16 + i, 19 + i, 17 + i, 20 + i, BLACK)
+                rect(cell, 27 - i, 19 + i, 28 - i, 20 + i, BLACK)
+
+    # the toolbar button: the roads of a block on green land
+    rect(5, 2, 2, 30, 30, GREEN)
+    for x in (2, 15, 28):
+        rect(5, x, 2, x + 2, 30, GREY)
+    for y in (2, 8, 15, 22, 28):
+        rect(5, 2, y, 30, y + 2, GREY)
+    return px
+
+
+def png_bytes(px):
+    raw = b"".join(b"\x00" + bytes(c for rgb in row for c in rgb) for row in px)
+
+    def chunk(kind, data):
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    header = struct.pack(">IIBBBBB", WIDTH, HEIGHT, 8, 2, 0, 0, 0)  # 8-bit RGB
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
+            + chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b""))
+
+
+if __name__ == "__main__":
+    Path(__file__).with_name("grids.png").write_bytes(png_bytes(draw()))

@@ -22,7 +22,7 @@ build/                        generated files (Simutrans source, makeobj, paks);
 
 ## Build, install and test
 
-Requirements: Simutrans and pak192.comic from Steam (app 434520), plus Apple clang, `make`, `pkg-config` and libpng to build `makeobj`.
+Requirements: Simutrans and pak192.comic from Steam (app 434520), plus Apple clang, `make`, `pkg-config` and libpng to build `makeobj` and, for `make test`, the game itself from source.
 
 | Command | What it does |
 |---|---|
@@ -30,7 +30,8 @@ Requirements: Simutrans and pak192.comic from Steam (app 434520), plus Apple cla
 | `make check` | Checks the build output, the toolbar script and the installer by exact comparison. The installer runs on a temporary folder. |
 | `make install` | Links the tools and the icon pak into the user addons folder and adds the Grids toolbar. Safe to run again. |
 | `make uninstall` | Removes the links and restores `menuconf.tab` from its backup. |
-| `make test` | Runs each scenario in `tests/` in the game, with a separate user folder in `build/`, then stops the game. A game window opens for a few seconds per scenario. |
+| `make test` | Runs each scenario in `tests/` in the game, with a separate user folder in `build/`, then stops the game. It uses a build of Simutrans 125.0.1 without graphics, so no window opens. The first run builds it. |
+| `make test-steam` | Runs the same scenarios in the Steam game. A game window opens for a few seconds per scenario. |
 
 ### How the install works
 
@@ -41,7 +42,7 @@ Requirements: Simutrans and pak192.comic from Steam (app 434520), plus Apple cla
 
 ### Starting the game outside Steam
 
-`make test` starts the game binary directly, which needs two things Steam normally provides:
+`make test-steam` starts the game binary directly, which needs two things Steam normally provides:
 
 - `DYLD_LIBRARY_PATH` pointing at `~/Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS`. The game's SDL2 is `sdl2-compat`, which loads Steam's `libSDL3.dylib`.
 - `SteamAppId=434520` and `SteamGameId=434520`, or the game crashes when it unlocks an achievement.

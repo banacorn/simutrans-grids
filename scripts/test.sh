@@ -1,12 +1,21 @@
 #!/bin/bash
-# Run every scenario in tests/ in the Steam copy of Simutrans with pak192.comic.
+# Run every scenario in tests/ in Simutrans with pak192.comic.
+#
+#   test.sh            run them in the Steam game, which opens a window for each
+#   test.sh <program>  run them in another build of the game. make test uses the
+#                      one without graphics, which opens no window
+#
 # The game gets its own user folder, build/test-user, so your settings, saves and
-# addons are not touched. A game window opens for each scenario.
+# addons are not touched. The pakset and the game's scripts come from Steam.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 STEAM="$HOME/Library/Application Support/Steam"
 GAME="$STEAM/steamapps/common/Simutrans"
+PROGRAM="$GAME/simutrans.app/Contents/MacOS/simutrans"
+if [ $# -gt 0 ]; then
+	PROGRAM="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
+fi
 USER_DIR="$REPO/build/test-user"
 SCENARIOS="$USER_DIR/addons/pak192.comic/scenario"
 TIMEOUT=120
@@ -44,9 +53,10 @@ run_scenario() {
 	# Without a font the game opens its font selector and waits for a click.
 	echo 'fontname = font/Prop-Latin1.bdf' > "$USER_DIR/simuconf.tab" || return 1
 
-	# Steam normally provides libSDL3.dylib and the app id (see README.md).
+	# Steam normally provides libSDL3.dylib and the app id for its game (see
+	# README.md).
 	DYLD_LIBRARY_PATH="$STEAM/Steam.AppBundle/Steam/Contents/MacOS" SteamAppId=434520 SteamGameId=434520 \
-		"$GAME/simutrans.app/Contents/MacOS/simutrans" -set_basedir "$GAME/" -set_userdir "$USER_DIR/" \
+		"$PROGRAM" -set_basedir "$GAME/" -set_userdir "$USER_DIR/" \
 		-objects pak192.comic/ -addons -lang en -nosound -nomidi -scenario "$name" -debug 2 >/dev/null 2>"$log" &
 	PID=$!
 

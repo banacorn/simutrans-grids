@@ -3,9 +3,10 @@ SIMUTRANS_REPO := https://github.com/simutrans/simutrans.git
 SRC := build/simutrans-src
 MAKEOBJ := build/makeobj
 ICONS_PAK := build/grids-icons.pak
+GAME := build/simutrans
 
 .DEFAULT_GOAL := all
-.PHONY: all check test install uninstall
+.PHONY: all check test test-steam install uninstall
 
 all: $(MAKEOBJ) $(ICONS_PAK)
 
@@ -19,6 +20,19 @@ $(MAKEOBJ): | $(SRC)
 	printf '%s\n' 'OSTYPE = mac' 'OPTIMISE = 1' 'CXXFLAGS += $$(shell pkg-config --cflags libpng)' > $(SRC)/config.default
 	$(MAKE) -C $(SRC)/src/makeobj
 	cp $(SRC)/build/default/makeobj/makeobj $(MAKEOBJ)
+
+# The game without graphics, for the tests. It builds next to makeobj with its own
+# config and folder. OSTYPE is linux because mac needs OSX/osx.mk, which the
+# source does not have. revision.h is written here because make 3.81 cannot parse
+# the line in the source's Makefile that writes it.
+$(GAME): | $(SRC)
+	printf '%s\n' 'BACKEND = posix' 'OSTYPE = linux' 'OPTIMISE = 1' 'MULTI_THREAD = 1' \
+		'CFLAGS += $$(shell pkg-config --cflags libpng)' \
+		'CXXFLAGS += $$(shell pkg-config --cflags libpng)' \
+		'LDFLAGS += $$(shell pkg-config --libs-only-L libpng)' > $(SRC)/config.headless
+	echo '#define REVISION' > $(SRC)/src/simutrans/revision.h
+	$(MAKE) -C $(SRC) CFG=headless -j$$(getconf _NPROCESSORS_ONLN)
+	cp $(SRC)/build/headless/sim $(GAME)
 
 $(ICONS_PAK): icons/grids-icons.dat icons/grids.png $(MAKEOBJ)
 	$(MAKEOBJ) pak32 $@ icons/grids-icons.dat
@@ -37,7 +51,10 @@ check: all
 	@python3 -B scripts/test_menuconf.py
 	@python3 -B scripts/test_install.py
 
-test: all
+test: all $(GAME)
+	scripts/test.sh $(GAME)
+
+test-steam: all
 	scripts/test.sh
 
 install: all

@@ -77,13 +77,21 @@ The tool checks all of this first. It changes nothing and says why if:
 - a fixed tile is sloped where the block needs a flat tile, is too steep for a ramp, or is in the way of a step,
 - two fixed tiles are too far apart in height for the ramps between them,
 - a shared road has to change, but a vehicle other than a city car is on it, it is at the edge of the map or belongs to another company, or something else is on it or joins it there,
-- there is water on a road tile, or a road tile would change to the height of water that touches it, or lower,
-- there is anything on a road tile that the tool does not know to be harmless. Trees, stones, people, cars and roads are harmless. So is a crossing with another way, or your own stop, on an ordinary road tile that the road already goes straight through,
-- there is another company's road, a side road, a sign or an overhead line where a stop goes,
-- a bridge or tunnel is too close above or below a road tile,
+- a road tile would change to the height of water that touches it, or lower,
+- there is another company's road, a side road, a sign, an overhead line, a crossing with another way or a better stop of yours where a stop goes,
+- a road tile would come too close to a bridge or tunnel by changing its height,
+- every road of the block is blocked (see Gaps),
 - another station touches the tiles where the stops go, so that a new stop could join that one,
 - the road chosen in the road tool is not one that can be built on the ground now,
 - the land has to change, and the player does not have enough money for that and for the roads and stops. The message says about what the block costs.
+
+## Gaps
+
+A road cannot go through a town hall. If a tile between two junctions is blocked, the tool leaves out that whole edge with its stops, so the slots on its two sides become one larger slot and no road ends halfway. If a junction is blocked, all edges that meet there are left out. The tool never removes what is in the way, and it never builds a detour. Roads that are there already stay.
+
+A tile is blocked if there is water on it, if a bridge or tunnel is too close above or below it, or if there is anything on it that the tool does not know to be harmless. Trees, stones, people, cars, signs and roads are harmless. So is a crossing with another way, or your own stop, on a tile that the road already goes straight through.
+
+The stops on the other edges are built as usual. The tool builds only the temporary stops that still join something, so a block with a gap in the middle can have several stations.
 
 ## Preview
 
@@ -94,7 +102,7 @@ A click with Ctrl, or with Command on a Mac, builds nothing. It shows about what
 
 ## All or nothing
 
-The tool builds a whole block or changes nothing.
+The tool builds a whole block, apart from its gaps, or changes nothing.
 
 1. Make sure that enough script operations are saved up. The game pauses a script when it has used up its operations, but it gives more to the selected tool between two clicks. So there is usually nothing to wait for, and the block is there at once.
 2. Plan the block: choose the heights, list the slope changes and the pieces of road, and check everything above.

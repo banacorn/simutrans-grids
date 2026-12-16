@@ -102,7 +102,7 @@ Where the operations of one block go, as averages of the 9 blocks:
 
 On 60 random maps with hills, holes, roads, bridges, railways and another company (540 blocks), the old and the new tool gave the same messages, land, roads, stops and costs. Of the 194 blocks that were built, 3 did not fit into the saved operations at the first try. With the second try they took up to 86,144 operations.
 
-On a hilly map of 100x100 tiles with one town hall, the tool built 60 of the 64 blocks, each with its four stops in one station. The town hall stood where the other four meet. With the town hall inside a building slot, those four could be built too. A block cost between about 28,000 and 160,000 credits, at 2,000 for each slope change.
+On a hilly map of 100x100 tiles with one town hall, the tool built 60 of the 64 blocks, each with its four stops in one station. The town hall stood where the other four meet. With the town hall inside a building slot, those four could be built too. That was before the tool left gaps. A block cost between about 28,000 and 160,000 credits, at 2,000 for each slope change.
 
 A block that has to change a road that it shares with a turned block takes a little more. With every second block of the hills scenario turned, the 18 blocks of both patterns took up to 38,648 operations, and none of them needed a pause.
 
@@ -116,15 +116,16 @@ After the first click, which also works out the grid, a click is instant if two 
 - **A pause can be seen.** `get_ops_total() + get_ops_remaining()` changes only when the game adds operations (`received_operations`). It does that after every pause of a script that ran out of them. It does not after a `sleep()` with 40,000 or more left, so do not sleep between the plan and the building. Look for a pause after the check of the operations that are left (`has_operations`), not before it. The other way round, a pause between the two goes unnoticed.
 - **The second try.** If there was a pause, or too few operations are left to build, the tool saves up almost 50,000 and plans again. It does not trust a refusal from a plan with a pause in it either. A refusal from the second try is returned.
 - **The grid is worked out once**, in `prepare_grid` on the first click, and once more on the first click with Shift, for turned blocks. Doing it while the file loads failed in the tests with "script took too long", because the `include` there gets no operations of its own. When the game loads the tool itself, the 100,000 would be enough, and the first click would not have to pay for the grid. That is not tried, and the tests would need another way to load the tool.
-- **The block is read in one pass** (`read_block`): the land, objects, stations and bridges together. The map is read again only where it has to be: for a tile with something on it that needs a closer look (`is_in_the_way`), for the four stops if a station is near (`has_stops`), and for bridges at the new height of a tile (`find_changes`).
-- **The heights need one pass.** `grid_links` lists the roads between flat tiles in an order in which one pass carries a limit from any flat tile to all the others. The old code went through all ramps until nothing changed.
+- **The block is read in one pass** (`read_block`): the land, objects, stations and bridges together. The map is read again only where it has to be: for a tile with something on it that needs a closer look (`find_obstacle`), for the four stops if a station is near (`has_stops`), and for bridges at the new height of a tile (`find_changes`).
+- **The heights need one pass.** `grid_links` lists the roads between flat tiles in an order in which one pass carries a limit from any flat tile to all the others, if the block has no gaps. Around a gap, `limit_ramps` repeats it until nothing changes. The old code went through all ramps until nothing changed.
+- **Gaps are cut out of the grid.** If a road tile is blocked, `leave_gaps` takes its edges out of the `grid_*` tables, and the rest of the plan works with what is left. `use_grid(grid_whole)` puts everything back at the next plan. A block without gaps pays only for that, about 400 operations.
 - **The plan knows the height of every tile**, so `build_block` does not look up the ground. It only looks whether a temporary stop is gone.
 
 ### What has to stay
 
 - **The result.** Every block gets the same heights, roads and stops, at the same cost, and is refused with the same message. If several messages apply, the first one in the present order wins.
 - **No pause between reading the land and building.** Without that, a change on the map can leave half a block.
-- **`harmless_objects`.** Everything that is not listed there is in the way, except for the roads, crossings and stops that `is_in_the_way` allows. Do not turn it into a list of what is in the way.
+- **`harmless_objects`.** Everything that is not listed there is in the way, except for the roads, crossings and stops that `find_obstacle` allows. Do not turn it into a list of what is in the way.
 - **The names that the tests use.** `tests/whole_block/scenario.nut` replaces `plan_block(player, ox, oy, stop, road)`, `build_block(player, plan)` and `default_road()`, sets `change_count` in the plan, and calls `wait_for_operations()`.
 
 ### What costs operations
@@ -231,7 +232,7 @@ grep -E 'phase|block \(' "$COPY/build/test-hills.log"
 
 ## Open
 
-- **Rivers and railways.** The tool refuses a block with another way on its roads, unless the road already crosses it. On the pakset's demo map rivers and canals were in the way of at least 43 of 210 blocks. Whether the game can build a crossing depends on the speeds of both ways and the year. `way_planner_x.is_allowed_step` checks that for two neighbouring tiles, but does not promise that building works. The tool does not use it. Not tried.
+- **Rivers and railways.** The tool leaves out every edge with another way on it, unless the road already crosses it. On the pakset's demo map rivers and canals were in the way of at least 43 of 210 blocks. Whether the game can build a crossing depends on the speeds of both ways and the year. `way_planner_x.is_allowed_step` checks that for two neighbouring tiles, but does not promise that building works. The tool does not use it. Not tried.
 - **The edge of the map.** The outermost tiles cannot be reshaped, and the grid starts at (0, 0). On a map with hills at its edge, many of the blocks there are refused.
 - **A finished block with ramps where temporary stops go** cannot be clicked again, for example for better stops. A flat one can.
 - **Many clicks at once.** With one click in each of 5 steps in a row, 4 of the 5 blocks were built. The game gives only about 50,000 operations per second.

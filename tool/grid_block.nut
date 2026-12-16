@@ -314,13 +314,43 @@ function leave_gaps(blocked)
 			}
 		}
 	}
-	foreach (spot in grid_stop_spots) {
-		if (!(spot.key in built)) {
-			foreach (key in grid_road_keys) {
-				if (key in blocked) return blocked[key]
-			}
+	if (edges.len() == 0) {
+		foreach (key in grid_road_keys) {
+			if (key in blocked) return blocked[key]
 		}
 	}
+
+	// The stops on the other edges stay in the same order. A temporary stop that touches
+	// fewer than two others joins nothing. The stops form a tree, so one pass from each
+	// end finds them all.
+	local stands = {}
+	foreach (spot in grid_stop_spots) {
+		if (spot.key in built) stands[spot.key] <- true
+	}
+	local temporary_spots = grid_temporary_spots
+	local count = temporary_spots.len()
+	for (local i = 1 - count; i < count; i++) {
+		local key = temporary_spots[abs(i)].key
+		if (key in stands) {
+			local touching = 0
+			foreach (d in [-ROW - 1, -ROW, -ROW + 1, -1, 1, ROW - 1, ROW, ROW + 1]) {
+				if (key + d in stands) touching++
+			}
+			if (touching < 2) delete stands[key]
+		}
+	}
+	local standing = function(spots) {
+		local list = []
+		foreach (spot in spots) {
+			if (spot.key in stands) list.append(spot)
+		}
+		return list
+	}
+	local pair_points = []
+	foreach (pair in grid_pair_points) {
+		if (pair.a.key in stands || pair.b.key in stands) pair_points.append(pair)
+	}
+
 	local road_keys = []
 	foreach (key in grid_road_keys) {
 		if (key in built) road_keys.append(key)
@@ -342,6 +372,9 @@ function leave_gaps(blocked)
 	foreach (side in grid_sides) {
 		if (side.keys[0] in built && side.keys[4] in built) sides.append(side)
 	}
+	grid_stop_spots = standing(grid_stop_spots)
+	grid_temporary_spots = standing(temporary_spots)
+	grid_pair_points = pair_points
 	grid_road_keys = road_keys
 	grid_short_roads = short_roads
 	grid_long_roads = long_roads
@@ -399,18 +432,25 @@ harmless_objects <- {
 	[mo_wayobj] = false
 }
 
-// Whether something on a road tile of the block would keep the game from
-// building there. kind is its entry in grid_kinds.
-function is_in_the_way(player, tile, kind, stop)
+// What something on a road tile keeps the game from building there.
+const NO_STOP = 1
+const NO_ROAD = 2
+
+// Look for something in the way on a road tile of the block. kind is its entry in
+// grid_kinds. Returns NO_ROAD, NO_STOP if only a stop cannot be built, or 0.
+function find_obstacle(player, tile, kind, stop)
 {
 	local gets_stop = kind.stop
 	// neither a junction nor a stop
 	local plain = !gets_stop && !kind.flat
 	local along = kind.vertical ? dir.northsouth : dir.eastwest
 	local dirs = tile.get_way_dirs(wt_road)
+	// A stop cannot be built on a junction.
+	local found = gets_stop && (dirs & ~along) != 0 ? NO_STOP : 0
 	foreach (object in tile.get_objects()) {
 		local type = object.get_type()
-		if (type in harmless_objects && (harmless_objects[type] || !gets_stop)) {
+		if (type in harmless_objects) {
+			if (gets_stop && !harmless_objects[type]) found = NO_STOP
 			continue
 		}
 		if (type == mo_way && object.get_waytype() == wt_road) {
@@ -418,28 +458,40 @@ function is_in_the_way(player, tile, kind, stop)
 			// public player.
 			local owner = object.get_owner()
 			if (gets_stop && owner.is_valid() && owner.nr != player.nr && owner.nr != 1) {
-				return true
+				found = NO_STOP
 			}
 			continue
 		}
 		// another way, if the road already crosses it
-		if ((type == mo_way || type == mo_crossing) && plain && dirs == along
+		if ((type == mo_way || type == mo_crossing) && (plain || gets_stop) && dirs == along
 			&& tile.find_object(mo_crossing) != null) {
+			if (gets_stop) found = NO_STOP
 			continue
 		}
 		// the player's own stop, if the road already goes straight through it
-		if (type == mo_building && dirs == along && tile.get_halt() != null
+		if (type == mo_building && (plain || gets_stop) && dirs == along && tile.get_halt() != null
 			&& object.get_owner().nr == player.nr) {
 			local desc = object.get_desc()
 			local can_stay = desc.get_name() == stop.get_name() || desc.get_capacity() < stop.get_capacity()
-			if (plain || (kind.flat && gets_stop && can_stay)) {
-				continue
+			if (gets_stop && !(kind.flat && can_stay)) found = NO_STOP
+			continue
+		}
+		return NO_ROAD
+	}
+	return found
+}
+
+// Whether one of the tiles with these keys is on or next to a stop that gets built.
+function touch_stops(keys)
+{
+	foreach (spot in grid_stop_spots) {
+		foreach (d in [-ROW - 1, -ROW, -ROW + 1, -1, 0, 1, ROW - 1, ROW, ROW + 1]) {
+			if (keys.find(spot.key + d) != null) {
+				return true
 			}
 		}
-		return true
 	}
-	// A stop cannot be built on a junction.
-	return gets_stop && (dirs & ~along) != 0
+	return false
 }
 
 // Whether the four stops of the block are there already, as one station.
@@ -479,7 +531,9 @@ const CLEAR_ABOVE = 1
 //   fixed       the keys of the road tiles that the game does not reshape: those at
 //               the edge of the map and those with a road straight through them
 //   road_cost   the price of all roads that are there
-//   near_station  whether a station of the player touches a stop of the block
+//   no_stops    the keys of the tiles where a road can be built, but not the stop
+//   near        the keys of the tiles on or next to a stop of the block that have a
+//               station of the player
 function read_block(player, ox, oy, stop)
 {
 	local zs = array(ROW * ROW)
@@ -488,7 +542,8 @@ function read_block(player, ox, oy, stop)
 	local fixed = []
 	local road_cost = 0
 	local blocked = {}
-	local near_station = false
+	local no_stops = []
+	local near = []
 
 	local size = world.get_size()
 	local right = size.x - 1
@@ -528,7 +583,7 @@ function read_block(player, ox, oy, stop)
 			zs[++key] = z
 			// at any height, because the game joins stops at any height
 			if (kind && kind.near && square.get_player_halt(player)) {
-				near_station = true
+				near.append(key)
 			}
 			if (!kind || !kind.road) {
 				if (tile.is_water()) {
@@ -566,9 +621,13 @@ function read_block(player, ox, oy, stop)
 				if (type in harmless && (harmless[type] || !kind.stop)) {
 					continue
 				}
-				if (is_in_the_way(player, tile, kind, stop)) {
+				local found = find_obstacle(player, tile, kind, stop)
+				if (found == NO_ROAD) {
 					blocked[key] <- SOMETHING_IN_THE_WAY
 					break
+				}
+				if (found == NO_STOP) {
+					no_stops.append(key)
 				}
 			}
 			if (is_fixed) {
@@ -581,7 +640,7 @@ function read_block(player, ox, oy, stop)
 	}
 	return {
 		zs = zs, slopes = slopes, water = water, fixed = fixed, road_cost = road_cost,
-		blocked = blocked, near_station = near_station
+		blocked = blocked, no_stops = no_stops, near = near
 	}
 }
 
@@ -1229,8 +1288,13 @@ function shape_block(player, ox, oy, stop, road)
 		}
 		land.fixed = fixed
 	}
+	foreach (spot in land.no_stops.len() > 0 ? grid_stop_spots : []) {
+		if (land.no_stops.find(spot.key) != null) {
+			return SOMETHING_IN_THE_WAY
+		}
+	}
 	// A new stop could join another station instead.
-	if (land.near_station && !has_stops(ox, oy)) {
+	if (land.near.len() > 0 && touch_stops(land.near) && !has_stops(ox, oy)) {
 		return "Another station is too close to the stops of the grid block"
 	}
 	local limits = null

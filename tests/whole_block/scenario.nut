@@ -184,10 +184,27 @@ function test_city_car()
 	assert_block(24, 24, array(13, flat), "city car")
 }
 
+// While a tool is selected, the game saves up operations for it. They are enough for
+// a block, so it is there without a pause after the click.
+function test_no_pause()
+{
+	// the railway of test_obstacles
+	local err = command_x(tool_remove_way).work(pl, ground(4, 14), ground(4, 16), "" + wt_rail)
+	assert_equal(err, null, "remove the railway")
+	raise(3, 15, 1)
+	raise(6, 18, 2)
+	raise(9, 21, 3)
+	wait_for_operations()
+	local before = get_ops_remaining() + get_ops_total()
+	assert_equal(work(pl, ground(1, 13)), null, "no pause, result")
+	// the game adds 10000 operations after each pause
+	assert_equal((get_ops_remaining() + get_ops_total() - before) / 10000, 0, "no pause, pauses")
+}
+
 function start()
 {
 	load_tool("grid_medium_mail")
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
-	run_tests([test_one_go, test_changed_land, test_obstacles, test_city_car])
+	run_tests([test_one_go, test_changed_land, test_obstacles, test_city_car, test_no_pause])
 }

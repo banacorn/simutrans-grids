@@ -101,6 +101,7 @@ A gap and a detour leave slots of other shapes, which the four stops do not cove
 - A stop needs a flat, straight piece of road inside the outer roads. The tool takes the place that covers the most open land first, and goes on until no place covers any more.
 - Every new stop joins the station of the block. The tool looks for the shortest chain of temporary pieces that touch each other: station buildings on free land, and bus stops on flat, straight roads. It removes them afterwards. In years without such a building, the chain has only bus stops.
 - If no chain can reach a place, for example because it would have to cross a road on a slope, no stop is built there. So the block still has only one station.
+- If the block has two different stations already, or one that you may not use because it belongs to another company, the tool refuses it and changes nothing.
 - On uneven land, a tile next to a road can change its height or slope when the temporary building on it is removed.
 
 ## Preview

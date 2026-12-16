@@ -90,21 +90,6 @@ function test_inner_edge()
 	assert_equal(station_tiles(15, 3), "(15,3)(21,3)(15,9)(21,9)", "inner edge, station tiles")
 }
 
-// All stations of the block at (left,top), each as station_tiles writes it.
-function block_stations(left, top)
-{
-	local stations = []
-	for (local y = top; y <= top + 12; y++) {
-		for (local x = left; x <= left + 12; x++) {
-			if (ground(x, y).find_object(mo_building) != null && halt_x.get_halt(ground(x, y), pl) != null) {
-				local tiles = station_tiles(x, y)
-				if (stations.find(tiles) == null) stations.append(tiles)
-			}
-		}
-	}
-	return stations.reduce(@(list, tiles) list + " " + tiles, "")
-}
-
 // Without the edge between (6,12) and (12,12), a limit on the height of (6,12) reaches
 // (12,12) only through (6,9), (9,9) and (12,9), with 2 ramps to each.
 function test_limits()

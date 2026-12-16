@@ -87,7 +87,8 @@ function can_extend(player, tile)
 	return !square.get_tile_at_height(tile.z + 1) && !(steep && square.get_tile_at_height(tile.z + 2))
 }
 
-// Read the block at (ox,oy). Returns a table:
+// Read the block at (ox,oy). Returns an error message if it has two stations or
+// one of another company, or a table:
 //   station   the id of the player's station in the block, or null
 //   starts    the keys of its tiles in the block
 //   stop      the kind of stop to build: the same as the station has, or DEFAULT_STOP.
@@ -108,12 +109,23 @@ function read_tiles(player, ox, oy)
 			continue
 		}
 		local square = square_x(ox + key % ROW - 1, oy + key / ROW - 1)
-		local halt = square.get_player_halt(player)
-		if (halt) {
+		// Two companies can have stations above each other.
+		foreach (halt in [square.get_player_halt(player), square.get_halt()]) {
+			if (!halt) {
+				continue
+			}
+			if (block.station != null && block.station != halt.id) {
+				return "There are two different stations in this block"
+			}
 			station = halt
 			block.station = halt.id
+		}
+		if (square.get_player_halt(player)) {
 			block.starts.append(key)
 		}
+	}
+	if (station != null && !station.can_use_halt(player)) {
+		return "The station in this block belongs to another company"
 	}
 	local tiles = station == null ? [] : station.get_tile_list()
 	foreach (tile in tiles) {
@@ -387,6 +399,9 @@ function do_work(player, pos, end, keys)
 		return "The grid block does not fit on the map"
 	}
 	local block = read_tiles(player, ox, oy)
+	if (typeof block == "string") {
+		return block
+	}
 	if (block.stop == null) {
 		return "No such bus stop is available yet"
 	}

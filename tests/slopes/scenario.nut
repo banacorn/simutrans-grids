@@ -19,19 +19,62 @@ function build_road(x1, y1, x2, y2)
 	assert_equal(command_x.build_road(pl, ground(x1, y1), ground(x2, y2), road, true, true), null, "build road")
 }
 
-// A click with Ctrl shows the price and builds nothing.
+// The tiles that have a marker, row by row, with their heights.
+function marked()
+{
+	local size = world.get_size()
+	local texts = array(size.x * size.y, "")
+	foreach (tile in markers) {
+		texts[tile.y * size.x + tile.x] += "(" + tile.x + "," + tile.y + "," + tile.z + ")"
+	}
+	local list = ""
+	foreach (text in texts) {
+		list += text
+	}
+	return list
+}
+
+// What marked() returns if only the block at (left,top) has markers.
+function block_markers(left, top)
+{
+	local list = ""
+	for (local y = top; y <= top + 12; y++) {
+		for (local x = left; x <= left + 12; x++) {
+			if (x == left || x == left + 12 || y == top || y == top + 12) {
+				list += "(" + x + "," + y + "," + ground(x, y).z + ")"
+			}
+		}
+	}
+	return list
+}
+
+// A click with Ctrl shows the price and marks the outermost tiles of the block.
 function test_preview()
 {
 	raise(12, 15, 1)
 	raise(13, 15, 1)
 	assert_equal(is_valid_pos(pl, ground(13, 13), null), 1, "clicks that the tool needs")
 	assert_equal(preview(13, 13), "null: Grid block: about 36,089 credits (18,18)", "preview, text")
+	assert_equal(marked(), block_markers(12, 12), "preview, markers")
 	assert_no_roads("preview")
 	assert_equal(buildings(), "", "preview, buildings")
 
+	// The game removes the markers and calls init, and later step.
+	markers.clear()
+	assert_equal(init(pl), true, "init, result")
+	assert_equal(marked(), "", "init, markers")
+	step()
+	assert_equal(marked(), block_markers(12, 12), "first step, markers")
+	step()
+	assert_equal(marked(), block_markers(12, 12), "second step, markers")
+
 	// a preview of another block, and a block that cannot be built
 	assert_equal(preview(1, 1), "null: Grid block: about 30,089 credits (6,6)", "flat block, text")
+	assert_equal(marked(), block_markers(0, 0), "flat block, markers")
 	assert_equal(preview(37, 37), "The grid block does not fit on the map: ", "refused preview, text")
+	init(pl)
+	step()
+	assert_equal(marked(), "", "refused preview, markers")
 
 	// the next test builds the block
 	preview(13, 13)
@@ -47,6 +90,9 @@ function test_uneven_roads()
 	land[3] = "1.1.0w0.0.0.0.0.0.0.0.0.0."
 	land[4] = "0n0.0.0.0.0.0.0.0.0.0.0.0."
 	assert_block(12, 12, land, "uneven roads")
+	init(pl)
+	step()
+	assert_equal(marked(), "", "uneven roads, markers")
 }
 
 // The junction (30,15) is one level above the stop (33,15), so there are ramps

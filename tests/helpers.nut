@@ -18,13 +18,19 @@ function load_tool(name)
 	::show_news <- function(player, text, pos) {
 		news.append(text + " (" + pos.x + "," + pos.y + ")")
 	}
+	// only tools have this function
+	::mark_tile <- function(pos) {
+		markers.append({ x = pos.x, y = pos.y, z = pos.z })
+	}
 }
 
 news <- []
+markers <- []
 
-// Click on a tile with the tool.
+// Click on a tile with the tool. Like the game, this first removes all markers.
 function work(player, pos, keys = 0)
 {
+	markers.clear()
 	return do_work(player, pos, null, keys)
 }
 

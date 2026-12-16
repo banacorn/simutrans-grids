@@ -62,7 +62,12 @@ function test_hills()
 		local top = block.top
 		local what = "block (" + left + "," + top + ")"
 		assert_equal(land_number(left, top), block.before, what + ", land before")
+		// a preview changes nothing, and shows the real price
 		local money = pl.get_current_net_wealth()
+		local price = "null: Grid block: about " + credits_text(100 * block.cost) + " (" + (left + 6) + "," + (top + 6) + ")"
+		assert_equal(preview(left + 1, top + 1), price, what + ", preview")
+		assert_equal(land_number(left, top), block.before, what + ", land after the preview")
+		assert_equal(pl.get_current_net_wealth(), money, what + ", money after the preview")
 		local operations = get_ops_total()
 		assert_equal(work(pl, ground(left + 1, top + 1)), null, what + ", result")
 		print(what + ": operations " + (get_ops_total() - operations))

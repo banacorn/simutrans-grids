@@ -1,0 +1,243 @@
+# Notes
+
+What we learned while making the grid tools work on slopes, and then making them fast. [grids.md](grids.md) says how a block is designed. This file says how the game behaves, what we measured, what we decided against, and what is still open.
+
+File names and line numbers are from the source of Simutrans 125.0.1, in `build/simutrans-src/src/`. "Tried" means that we saw it in the game built by `make test`, not only in the source.
+
+## How the game behaves
+
+### Stops and stations
+
+- A bus stop needs a flat tile whose road goes in at least one direction and is not a junction (`tool_station_aux`, `simutrans/tool/simtool.cc:5115`).
+- A new stop joins a station that touches it, diagonally too. Heights do not matter, so stops join across cliffs (`suche_nahe_haltestelle`, `simtool.cc:269`). Tried, with stops 4 levels apart.
+- A new stop looks for a station that the player can use: first on its own tile at any height, then along its road, and then at all 8 neighbours. A station that happens to be next to a stop can therefore take it.
+- Removing the stops in between does not split a station.
+- The merge tool only joins stops closer than `allow_merge_distant_halt`, which is 2 (`simtool.cc:7588`).
+- A stop can replace another one only if it has a higher capacity (`simtool.cc:5285`). A player who holds Ctrl can also build a smaller one. The grid tool cannot.
+
+### Changing the land
+
+- `command_x.set_slope` changes one tile. On a tile without a way or powerline, `all_up_slope` makes it flat and one level higher. `all_down_slope` makes a sloped tile flat at its own height, and a flat one lower. Any other slope keeps the height of the tile.
+- On a tile where a single way or powerline ends, both can tilt the tile around that end instead (`simtool.cc:1303`). The grid tool does not reshape tiles with a road.
+- It refuses (`tool_set_slope_work`, `simtool.cc:1226`):
+  - a tile with a road straight through it, a junction, a building, a depot or a label,
+  - a tile at the edge of the map, also for the public player,
+  - a tile that would be more than 4 levels from a tile to the north, east, south or west,
+  - a player without the money.
+- A flat tile at the height of the water becomes water.
+- `can_set_slope` checks one change against the land as it is now. It cannot check a list of changes.
+- A slope is a number with the height of each corner as a digit in base 3: south-west, south-east, north-east, north-west, lowest digit first.
+
+### Roads
+
+- A road can climb 1 level per tile. Only roads made for it can climb 2.
+- `build_road` has a `terraform` parameter, but it cannot connect two flat tiles at different heights, and it does not flatten the tiles for the stops.
+- The road from `way_desc_x.get_default_way_desc` is the one last built with the normal road tool, not the one that is only chosen there (`simtool.cc:3014`). It can be an elevated road. Without one, or if that one is not available any more, the game takes another available road on the ground (`simtool.cc:2609`).
+- `desc.is_available(world.get_time())` is wrong in a game without a timeline. Look in the lists of available stops and roads instead. Our first version with that check planned the same block forever.
+
+### Removing things
+
+- `tool_remover` removes one thing per call: first a label, then a city car, a powerline and a sign, and only then the stop (`simtool.cc:504`). So with a car on the tile, one call leaves the stop there.
+
+### Money
+
+- Of the commands that the tool uses, only `set_slope` checks whether the player has the money. Roads, stops and removals go into debt.
+- The prices of slope changes and of removing stops and trees come from the settings in the savegame, not from the pakset's current ones. Roads and stones have a price of their own in the pakset, and so can stops. A slope change costs 25,000 credits in a new pak192.comic game, but 2,000 on the test maps.
+- Scripts cannot read the price of removing a stop or a stone, nor whether the game is in freeplay. They can read the price of removing a tree, with `tree_desc_x.get_price()`. The tool does not use that, and counts a fixed price for clearing a tile.
+
+### Towns
+
+- The rules for houses look for a road next to the tile. They do not compare heights, so houses also grow next to a cliff (`bewerte_loc`, `simutrans/world/simcity.cc:185`).
+- Houses can stand on slopes. A building of several tiles needs them all to reach the same height, so uneven land gets fewer large buildings.
+- A town does not build at the edge of the map.
+
+## How the game runs scripts
+
+- The game counts every script instruction as an operation. A script can read the count with `get_ops_total()` and what it has left with `get_ops_remaining()`.
+- A call into the game, such as `build_road`, counts as a few operations, however long it takes.
+- A script that has none left is paused until the next step. Each time the game continues a script that has fewer than 40,000 left, it adds 10,000 (`squirrel/sq_extensions.cc:64`, `simutrans/script/script.cc:402`).
+- There are about 5 steps per second at normal speed, so a script gets about 50,000 operations per second. A step takes 3,200 ms divided by the speed of the game, which is normally 16.
+- So a script can save up almost 50,000: sleep until it is just below 40,000, then sleep once more. `wait_for_operations` does this.
+- While a tool is selected, the game calls its `step()` in every step, also if the script does not have one (`simutrans/tool/simtool-scripted.cc:177`). That adds operations in the same way. So a click normally starts with at least 40,000 saved up.
+- What a tool's script keeps in global variables is still there at the next click, as long as `restart` is not set in its `description.tab`. `prepare_grid` relies on this.
+- A tool continues only while it is selected (`simutrans/world/simworld.cc:3354`).
+- `include` cannot be paused, and neither can a function that the game calls back, such as the one given to `sort`, `filter` or `acall`. They fail with "script took too long". Call `sleep()` before `include`, and keep such functions short.
+- When the game loads a tool's `tool.nut`, it gives the script 100,000 operations for that (`simutrans/script/script.h:38`). They are not there for the clicks, which run in a thread with a count of its own (`simutrans/script/script.cc:121`). An `include` in a script that already runs, as in the tests, gets nothing extra.
+- In a network game every command pauses the script, so a block cannot be built in one go there.
+
+## Measurements
+
+The tool needs about 34,000 operations for a block on hills, down from about 226,000 before the `speedup` branch. The block is there 4 to 9 ms after the click, where it took about 3.5 seconds. The milliseconds are from a copy of the game without graphics, changed to select the tool and click, not from the Steam game. That change of the game is not in the repository. Operations are counted exactly: the same scenario gives the same numbers every time.
+
+These are from the hills scenario on 2026-12-16, before at commit 31a6815 and after at 1a88fd7:
+
+| Block | Before | After |
+|---|---|---|
+| (0,0), the first click | 226,050 | 54,174 |
+| (12,0) | 227,388 | 34,438 |
+| (24,0) | 215,713 | 30,935 |
+| (0,12) | 218,038 | 33,444 |
+| (12,12) | 207,360 | 31,409 |
+| (24,12) | 237,883 | 34,292 |
+| (0,24) | 215,103 | 32,644 |
+| (12,24) | 238,581 | 34,870 |
+| (24,24) | 247,476 | 36,953 |
+
+The first click after choosing the tool also works out the grid (`prepare_grid`, 19,620 operations). Then fewer than 40,000 are left, and the tool waits until the game has added 10,000 once or twice. With 40,000 or more at the click, this wait takes one or two steps, up to about 0.4 seconds. A click right after choosing the tool can start with fewer, and then it waits longer. A second try, if the block needs one, comes on top. In the changed game it waited once: 49,905 operations at the click, 30,283 after `prepare_grid`.
+
+Where the operations of one block go, as averages of the 9 blocks:
+
+| Part | Functions | Operations |
+|---|---|---|
+| Choose the stop and the road | `pick_stop`, `default_road`, `is_available` | 231 |
+| Read the block and look for obstacles | `read_block` | 12,167 |
+| Limits from the fixed tiles | `fixed_limits` | 1,050 |
+| Choose the heights | `choose_heights`, `limit_ramps` twice | 7,876 |
+| Find the changes, check water and bridges | `find_changes` | 3,429 |
+| Order the slope changes | `order_changes`, twice | 3,655 |
+| Price and road pieces | `block_cost`, `cut_roads` | 857 |
+| Build the block | `build_block` | 4,419 |
+
+On 60 random maps with hills, holes, roads, bridges, railways and another company (540 blocks), the old and the new tool gave the same messages, land, roads, stops and costs. Of the 194 blocks that were built, 3 did not fit into the saved operations at the first try. With the second try they took up to 86,144 operations.
+
+On a hilly map of 100x100 tiles with one town hall, the tool built 60 of the 64 blocks, each with its four stops in one station. The town hall stood where the other four meet. With the town hall inside a building slot, those four could be built too. A block cost between about 28,000 and 160,000 credits, at 2,000 for each slope change.
+
+## Keeping it fast
+
+After the first click, which also works out the grid, a click is instant if two things hold: at least 40,000 operations are left when `save_operations` looks, a few operations after the click, which is normal while the tool is selected, and the planning leaves enough of them for the building. Fewer operations than now do not make such a click faster. Before building, the tool wants 3,500 operations and 35 for each slope change (`has_operations`). That is a little more than building takes, so the wait can come back a little before a block reaches 40,000. The dearest block of the hills test takes 36,953 after the first one, so there is not much room.
+
+### How it works
+
+- **Nothing changes without a pause.** The game runs a script without doing anything else until the script pauses. So the tool saves up first, and then plans and builds in one go. What it read stays true, and no second check is needed.
+- **A pause can be seen.** `get_ops_total() + get_ops_remaining()` changes only when the game adds operations (`received_operations`). It does that after every pause of a script that ran out of them. It does not after a `sleep()` with 40,000 or more left, so do not sleep between the plan and the building. Look for a pause after the check of the operations that are left (`has_operations`), not before it. The other way round, a pause between the two goes unnoticed.
+- **The second try.** If there was a pause, or too few operations are left to build, the tool saves up almost 50,000 and plans again. It does not trust a refusal from a plan with a pause in it either. A refusal from the second try is returned.
+- **The grid is worked out once**, in `prepare_grid` on the first click. Doing it while the file loads failed in the tests with "script took too long", because the `include` there gets no operations of its own. When the game loads the tool itself, the 100,000 would be enough, and the first click would not have to pay for the grid. That is not tried, and the tests would need another way to load the tool.
+- **The block is read in one pass** (`read_block`): the land, objects, stations and bridges together. The map is read again only where it has to be: for a tile with something on it that needs a closer look (`is_in_the_way`), for the four stops if a station is near (`has_stops`), and for bridges at the new height of a tile (`find_changes`).
+- **The heights need one pass.** `grid_links` lists the roads between flat tiles in an order in which one pass carries a limit from any flat tile to all the others. The old code went through all ramps until nothing changed.
+- **The plan knows the height of every tile**, so `build_block` does not look up the ground. It only looks whether a temporary stop is gone.
+
+### What has to stay
+
+- **The result.** Every block gets the same heights, roads and stops, at the same cost, and is refused with the same message. If several messages apply, the first one in the present order wins.
+- **No pause between reading the land and building.** Without that, a change on the map can leave half a block.
+- **`harmless_objects`.** Everything that is not listed there is in the way, except for the roads, crossings and stops that `is_in_the_way` allows. Do not turn it into a list of what is in the way.
+- **The names that the tests use.** `tests/whole_block/scenario.nut` replaces `plan_block(player, ox, oy, stop, road)`, `build_block(player, plan)` and `default_road()`, sets `change_count` in the plan, and calls `wait_for_operations()`.
+
+### What costs operations
+
+Measured by running each 100 times in a loop:
+
+| Code | Operations |
+|---|---|
+| `square.get_ground_tile()` | 9 |
+| `square.x = i`, to move one `square_x` instead of making a new one | 2 |
+| `tile.z` | 1 |
+| `if (tile.is_water())` | 3 |
+| `if (square.get_player_halt(player))` | 4 |
+| `foreach` over the objects of an empty tile | 2 |
+| `local x = list[0]`, with a number in the code | 2 |
+| `if (a > b)` | 1 |
+| `if (x)` | 1 |
+| `if (!x)` | 3 |
+| five times `if (square.get_tile_at_height(z + 1))` with different heights | 25 |
+| the same as one `if` with `\|\|` | 29 |
+
+Also:
+
+- `min` and `max` are functions in a script (`script_base.nut`), so each call costs several operations. In `limit_ramps` they are written out.
+- A field with a name, `road.i`, is cheaper than a place in an array, `road[0]`.
+- The commands take a `coord3d`, and its height has to be the real one. With a position without a height they did nothing and returned an empty text.
+- Grouping the slope changes of a tile as arrays or as tables made no difference.
+
+### How to check a change
+
+`make test` has to pass. Two scenarios are there for this:
+
+- `tests/hills` builds 9 blocks on hills, and checks the land and the cost of each. It prints the operations: `grep operations build/test-hills.log`. If "land before" differs, the hills are different and the rest cannot be compared. Later blocks share roads with earlier ones, so look at the first one that differs.
+- `test_no_pause` in `tests/whole_block` expects no pause between a click and the finished block.
+
+These are few shapes of land. Before a large change, also compare the old and the new tool on random maps. That found no difference here, but the maps and the script for it are not in the repository.
+
+### How to measure each part
+
+This script puts a mark after each part of the tool. It stops with an error if the code around a mark has changed, so move the marks along with the code. Save it as `mark.py` in a folder outside the repository, and put that folder in place of `<folder>` below.
+
+```python
+import sys
+text = open(sys.argv[1]).read()
+marks = [
+    ("\t\tlocal received = received_operations()\n", "start"),
+    ("\tlocal land = read_block(player, ox, oy, stop)\n", "choose the stop and road"),
+    ("\tlocal limits = null\n", "read the block"),
+    ("\tlocal heights = choose_heights(land, limits)\n", "fixed tiles"),
+    ("\tlocal shapes = find_changes(land, heights, ox, oy)\n", "heights"),
+    ("\t// order_changes updates the heights", "changes"),
+    ("\t// Only slope changes need the player", "order of changes"),
+    ("\t\tlocal refused = typeof plan", "price and road pieces"),
+]
+for before, name in marks:
+    assert text.count(before) == 1, name
+    text = text.replace(before, '\tmark("%s")\n' % name + before)
+old = "\t\t\treturn refused ? plan : build_block(player, plan)\n"
+assert text.count(old) == 1
+text = text.replace(old, '\t\t\tlocal result = refused ? plan : build_block(player, plan)\n\t\t\tmark("build")\n\t\t\treturn result\n')
+text += '''
+last_mark <- 0
+function mark(name)
+{
+	local now = get_ops_total()
+	print("phase " + name + ": " + (now - last_mark))
+	last_mark = get_ops_total()
+}
+'''
+open(sys.argv[2], "w").write(text)
+```
+
+Use it in a copy of the repository, so that the marks never get into the real tool. The copy has only the hills scenario, and borrows the game from `build`, so run `make test` in the repository first:
+
+```
+REPO=$PWD
+COPY=$(mktemp -d)
+mkdir "$COPY/build" "$COPY/tests"
+cp -R tool scripts "$COPY/"
+cp -RL tests/hills tests/helpers.nut "$COPY/tests/"
+for f in simutrans game simutrans-src grids-icons.pak; do ln -s "$REPO/build/$f" "$COPY/build/$f"; done
+python3 <folder>/mark.py tool/grid_block.nut "$COPY/tool/grid_block.nut"
+"$COPY/scripts/test.sh" "$COPY/build/simutrans" "$COPY/build/game"
+grep -E 'phase|block \(' "$COPY/build/test-hills.log"
+```
+
+`phase <part>` is what that part took. Ignore `phase start`. The marks add about 170 operations to a block. Do not wrap the functions with `acall` to measure them: what runs inside it cannot be paused.
+
+### What is left
+
+- Reading the block is the largest part, about 12,000 operations for 225 tiles. A prototype that was harder to read needed about 31,000 for a whole block instead of 34,000.
+
+## What we decided against
+
+- **One height for the middle of a block.** It is not needed, because stops join across cliffs. It costs more, and neighbouring blocks fit together less often.
+- **Raising `allow_merge_distant_halt` to 7 and using the merge tool.** It would need no temporary stops, but it changes a setting of the game.
+- **An automatic undo.** It costs money, can fail too, and cannot always restore what was there.
+- **Searching for the cheapest heights.** It is more code for little gain. The heights stay close to the natural land instead.
+- **A list of what is in the way.** It always misses something. `harmless_objects` lists what is not in the way instead.
+- **A limit on the number of slope changes.** The check of the operations that are left covers it, and busy roads too.
+- **Checking the land a second time right before building.** It took about 31,000 operations. Planning without a pause needs no check.
+- **A minimum of 10,001 operations before building.** That was a way to notice a pause. `received_operations` notices every pause that comes from running out of operations, and the minimum would refuse good plans.
+- **A limit on the operations in a test.** It would break with small changes that nobody notices in the game. `test_no_pause` tests what matters.
+
+## Open
+
+- **Rivers and railways.** The tool refuses a block with another way on its roads, unless the road already crosses it. On the pakset's demo map rivers and canals were in the way of at least 43 of 210 blocks. Whether the game can build a crossing depends on the speeds of both ways and the year. `way_planner_x.is_allowed_step` checks that for two neighbouring tiles, but does not promise that building works. The tool does not use it. Not tried.
+- **The edge of the map.** The outermost tiles cannot be reshaped, and the grid starts at (0, 0). On a map with hills at its edge, many of the blocks there are refused.
+- **A finished block with ramps where temporary stops go** cannot be clicked again, for example for better stops. A flat one can.
+- **Many clicks at once.** With one click in each of 5 steps in a row, 4 of the 5 blocks were built. The game gives only about 50,000 operations per second.
+- **Freeplay.** If the land has to change, a player with too little money is refused, although the game would allow it.
+- **Unknown refusals.** If the game refuses a command for a reason that the tool does not check, such as a rule of a scenario, the block stays unfinished.
+- **Not tested:** the hill and all-or-nothing scenarios in the Steam game (`make test-steam`), and the checks for powerlines, labels, depots and transformers.
+
+## Tips for tests
+
+- Raise and lower land as the public player, `player_x(1)`, who always has the money. Give the player money with `pl.book_cash`, in 1/100 credits.
+- A test can replace a function of the tool, such as `plan_block`, to change the map between planning and building.
+- The test script stops at the first scenario that fails. The scenarios run in alphabetical order, so a test that is expected to fail goes last in the last scenario.
+- For a map with smooth hills, start with a flat one from `tests/make_map.py` with a larger `SIZE`, and call `command_x.grid_raise` in a scenario once for each level of each corner. The game saves the map when it gets SIGTERM.

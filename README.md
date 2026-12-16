@@ -2,6 +2,8 @@
 
 A private Simutrans mod made of scripted tools, for Simutrans 125.0.1 from Steam on macOS, with the pak192.comic pakset. Each tool is a Squirrel script with its own toolbar button.
 
+[grids.md](grids.md) describes the grid block. [notes.md](notes.md) holds what we learned about the game, the measurements, and what is still open.
+
 ## Layout
 
 ```

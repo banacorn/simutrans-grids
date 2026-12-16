@@ -45,46 +45,54 @@ function remove_road(x1, y1, x2, y2)
 	assert_equal(err, null, "remove road")
 }
 
-// The game does not pause the script while it builds a block.
+// The tool refuses a block that it cannot build in one go, and the game does not pause
+// the script while it builds one.
 function test_one_go()
 {
-	local wait = "wait_for_operations" in getroottable() ? wait_for_operations : null
-	::wait_for_operations <- function() {}
-	assert_refused(0, 0, "The grid block is too much to build in one go", "no saved operations")
-	::wait_for_operations <- wait
+	local make_plan = plan_block
+	plan_block = function(player, ox, oy, stop, road) {
+		local plan = make_plan(player, ox, oy, stop, road)
+		// far more slope changes than the game has operations for
+		plan.changes = array(10000)
+		return plan
+	}
+	assert_refused(0, 0, "The grid block is too much to build in one go", "too many changes")
+	plan_block = make_plan
 
 	local build = build_block
-	local saved = null
 	local pauses = null
 	build_block = function(player, plan) {
-		saved = get_ops_remaining()
-		local total = get_ops_total()
+		local before = get_ops_remaining() + get_ops_total()
 		local result = build(player, plan)
 		// the game adds 10000 operations after each pause
-		pauses = (get_ops_remaining() + get_ops_total() - total - saved) / 10000
+		pauses = (get_ops_remaining() + get_ops_total() - before) / 10000
 		return result
 	}
 	raise(3, 3, 1)
 	assert_equal(work(pl, ground(1, 1)), null, "one go, result")
 	build_block = build
-	assert_equal(saved > 10000, true, "one go, operations saved up (" + saved + ")")
 	assert_equal(pauses, 0, "one go, pauses")
 }
 
-// The land changes after the tool has planned the block.
+// The land changes in a pause after the tool has planned the block.
 function test_changed_land()
 {
-	local wait = wait_for_operations
-	local waits = 0
-	wait_for_operations = function() {
-		wait()
-		if (waits++ == 0) {
+	local make_plan = plan_block
+	local plans = 0
+	plan_block = function(player, ox, oy, stop, road) {
+		local plan = make_plan(player, ox, oy, stop, road)
+		if (plans++ == 0) {
 			raise(13, 3, 1)
+			// the game only adds operations if fewer than 40000 are left
+			while (get_ops_remaining() >= 40000) {
+			}
+			sleep()
 		}
+		return plan
 	}
 	assert_equal(work(pl, ground(13, 1)), null, "changed land, result")
-	wait_for_operations = wait
-	assert_equal(waits, 2, "changed land, plans")
+	plan_block = make_plan
+	assert_equal(plans, 2, "changed land, plans")
 
 	local land = array(13, flat)
 	land[3] = "0.0e0w0.0.0.0.0.0.0.0.0.0."
@@ -152,7 +160,7 @@ function test_obstacles()
 	// a stop on a road tile that touches none of the block's stops
 	build_way(pl, road(), 24, 30, 28, 30)
 	assert_equal(command_x.build_station(pl, ground(27, 30), better), null, "build the distant stop")
-	assert_equal(find_obstacle(pl, 24, 24, better), null, "distant stop")
+	assert_equal(typeof plan_block(pl, 24, 24, better, road()), "table", "distant stop")
 	assert_equal(command_x(tool_remover).work(pl, ground(27, 30)), null, "remove the distant stop")
 	remove_road(24, 30, 28, 30)
 

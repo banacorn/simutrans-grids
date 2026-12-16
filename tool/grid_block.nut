@@ -880,10 +880,90 @@ function block_cost(land, stop, road, change_count, steps)
 		+ land.road_cost
 }
 
+// The price of the dearest stone in the pakset, in 1/100 credits.
+const STONE_COST = 100000
+
+// About what building a planned block costs, in 1/100 credits. It looks at every
+// tile, so it is closer than block_cost, and not less than the real cost. It takes
+// too many operations for a click that builds.
+function estimate_cost(plan)
+{
+	local road_cost = plan.road.get_cost()
+	local stop_cost = plan.stop.get_cost()
+	local tree_cost = tree_desc_x.get_price()
+	// the road of a step is removed and laid again, 2 tiles each time
+	local cost = plan.change_count * command_x.slope_get_price(slope.flat)
+		+ 4 * plan.steps.len() * road_cost
+		+ grid_temporary_spots.len() * REMOVE_STOP_COST
+	foreach (key in grid_road_keys) {
+		local kind = grid_kinds[key]
+		local old_road = null
+		foreach (object in square_x(plan.ox + kind.x, plan.oy + kind.y).get_ground_tile().get_objects()) {
+			local type = object.get_type()
+			if (type == mo_tree) {
+				cost += tree_cost
+			}
+			else if (type == mo_groundobj || type == mo_moving_object) {
+				cost += STONE_COST
+			}
+			else if (type == mo_way && object.get_waytype() == wt_road) {
+				old_road = object.get_desc()
+			}
+		}
+		if (old_road == null) {
+			cost += road_cost
+		}
+		else if (old_road.get_name() != plan.road.get_name()) {
+			// replacing a road costs the price of the dearer one
+			cost += max(old_road.get_cost(), road_cost)
+		}
+	}
+	foreach (spot in grid_stop_spots) {
+		local building = square_x(plan.ox + spot.x, plan.oy + spot.y).get_ground_tile().find_object(mo_building)
+		if (building == null || building.get_desc().get_name() != plan.stop.get_name()) {
+			cost += stop_cost
+		}
+	}
+	return cost
+}
+
+// An amount in 1/100 credits as text, such as "1,480,000 credits".
+function credits_text(amount)
+{
+	local digits = "" + (amount + 50) / 100
+	local text = ""
+	while (digits.len() > 3) {
+		text = "," + digits.slice(-3) + text
+		digits = digits.slice(0, -3)
+	}
+	return digits + text + " credits"
+}
+
 // Work out everything that building a block needs, without changing the map.
 // ox and oy are the map coordinates of the block's tile (0,0).
 // Returns a table for build_block, or an error message.
 function plan_block(player, ox, oy, stop, road)
+{
+	local plan = shape_block(player, ox, oy, stop, road)
+	if (typeof plan == "string") {
+		return plan
+	}
+	// Only slope changes need the player to have money, but some come after the
+	// roads and stops. Without changes, a player in debt can still build.
+	if (plan.change_count > 0) {
+		local money = player.get_current_net_wealth()
+		if (plan.most_cost > money) {
+			local cost = estimate_cost(plan)
+			if (cost > money) {
+				return "Not enough money for the grid block: it costs about " + credits_text(cost)
+			}
+		}
+	}
+	return plan
+}
+
+// The part of plan_block that does not look at the player's money.
+function shape_block(player, ox, oy, stop, road)
 {
 	local land = read_block(player, ox, oy, stop)
 	if (typeof land == "string") {
@@ -913,19 +993,15 @@ function plan_block(player, ox, oy, stop, road)
 	if (step_count == null) {
 		return "The land is too steep for a grid block"
 	}
-	// Only slope changes need the player to have money, but some come after the
-	// roads and stops. Without changes, a player in debt can still build.
 	local change_count = count + step_count
-	if (change_count > 0
-		&& block_cost(land, stop, road, change_count, shapes.steps) > player.get_current_net_wealth()) {
-		return "Not enough money for the grid block"
-	}
 	return {
 		ox = ox,
 		oy = oy,
 		stop = stop,
 		road = road,
 		change_count = change_count,
+		// the most that the block can cost
+		most_cost = block_cost(land, stop, road, change_count, shapes.steps),
 		// the slope changes before the roads, the pairs of tiles that are steps
 		// then, and the changes that make ramps of them
 		changes = changes,

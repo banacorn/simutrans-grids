@@ -43,7 +43,7 @@ File names and line numbers are from the source of Simutrans 125.0.1, in `build/
 
 - Of the commands that the tool uses, only `set_slope` checks whether the player has the money. Roads, stops and removals go into debt.
 - The prices of slope changes and of removing stops and trees come from the settings in the savegame, not from the pakset's current ones. Roads and stones have a price of their own in the pakset, and so can stops. A slope change costs 25,000 credits in a new pak192.comic game, but 2,000 on the test maps.
-- Scripts cannot read the price of removing a stop or a stone, nor whether the game is in freeplay. They can read the price of removing a tree, with `tree_desc_x.get_price()`. The tool does not use that, and counts a fixed price for clearing a tile.
+- Scripts cannot read the price of removing a stop or a stone, nor whether the game is in freeplay. They can read the price of removing a tree, with `tree_desc_x.get_price()`. The most that a block can cost (`block_cost`) counts a fixed price for clearing a tile. The estimate (`estimate_cost`) counts each tree and stone.
 
 ### Towns
 

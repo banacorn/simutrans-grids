@@ -79,7 +79,7 @@ The tool checks all of this first. It changes nothing and says why if:
 - a bridge or tunnel is too close above or below a road tile,
 - another station touches the tiles where the stops go, so that a new stop could join that one,
 - the road chosen in the road tool is not one that can be built on the ground now,
-- the land has to change, and the player does not have enough money for that and for the roads and stops. The tool counts a little more than the block can cost, because scripts cannot read every price.
+- the land has to change, and the player does not have enough money for that and for the roads and stops. The message says about what the block costs.
 
 ## All or nothing
 

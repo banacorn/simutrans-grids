@@ -85,10 +85,10 @@ The tool checks all of this first. It changes nothing and says why if:
 
 The tool builds a whole block or changes nothing.
 
-1. Wait a moment. The game pauses a script when it has used up its operations, but a script can save some up while it sleeps.
+1. Make sure that enough script operations are saved up. The game pauses a script when it has used up its operations, but it gives more to the selected tool between two clicks. So there is usually nothing to wait for, and the block is there at once.
 2. Plan the block: choose the heights, list the slope changes and the pieces of road, and check everything above.
 3. Build the block. The saved operations are enough for the plan and for this, so the game does not pause the script after step 1, and nothing can change in between.
 
-If the game did pause the script, or too few operations are left for step 3, the tool starts again with step 1. If that happens twice, the tool says that the block is too much and changes nothing. While the tool plans or waits, choosing another tool stops it, and nothing has changed yet.
+If the game did pause the script, or too few operations are left for step 3, the tool saves up as many as possible and plans again. If that happens twice, the tool says that the block is too much and changes nothing. While the tool plans or waits, choosing another tool stops it, and nothing has changed yet.
 
 The game can still refuse a part of the block for a reason that the tool does not check. Then the tool stops with the game's message, and the block is not finished.

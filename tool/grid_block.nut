@@ -948,12 +948,19 @@ const FULL_OPS = 40000
 const BUILD_OPS = 3500
 const CHANGE_OPS = 35
 
-// Save up almost 50000 operations, the most that the game gives.
-function wait_for_operations()
+// Wait until at least FULL_OPS are saved up. While a tool is selected, the game
+// saves them up between two clicks, so this rarely has to wait.
+function save_operations()
 {
 	while (get_ops_remaining() < FULL_OPS) {
 		sleep()
 	}
+}
+
+// Save up almost 50000 operations, the most that the game gives.
+function wait_for_operations()
+{
+	save_operations()
 	// go just below the limit, to get 10000 more
 	while (get_ops_remaining() >= FULL_OPS) {
 	}
@@ -1101,9 +1108,9 @@ function build_grid_block(player, pos, stop_names)
 	local ox = pos.x / GRID_STEP * GRID_STEP
 	local oy = pos.y / GRID_STEP * GRID_STEP
 	prepare_grid()
+	save_operations()
 	local waited = false
 	while (true) {
-		wait_for_operations()
 		// Nothing can change on the map while the script is not paused. So the plan
 		// is good if there was no pause since here.
 		local received = received_operations()
@@ -1128,6 +1135,8 @@ function build_grid_block(player, pos, stop_names)
 		if (waited) {
 			return refused ? plan : "The grid block is too much to build in one go"
 		}
+		// Plan again with as many operations as possible.
+		wait_for_operations()
 		waited = true
 	}
 }

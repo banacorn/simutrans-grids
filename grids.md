@@ -83,9 +83,10 @@ The tool checks all of this first. It changes nothing and says why if:
 
 ## Preview
 
-A click with Ctrl, or with Command on a Mac, builds nothing. It shows about what the block costs in the news line at the bottom of the screen. If the block cannot be built, a window says why. The player's money does not matter for this.
+A click with Ctrl, or with Command on a Mac, builds nothing. It shows about what the block costs in the news line at the bottom of the screen, and puts red and white posts on the outermost tiles of the block, where its outer roads go. If the block cannot be built, a window says why. The player's money does not matter for this.
 
 - The price counts every slope change, road, stop, tree and stone. Scripts cannot read the price of removing a stop or a stone, so those use the prices of pak192.comic.
+- The posts go away at the next click with the tool, or when another tool is chosen.
 
 ## All or nothing
 

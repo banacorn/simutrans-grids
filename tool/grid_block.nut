@@ -1195,6 +1195,45 @@ function choose_parts(ox, oy, stop_names)
 	return { stop = stop, road = road }
 }
 
+// The block that the last preview marked, as { x, y } of its tile (0,0), or null.
+outline <- null
+
+// Whether the game may have removed the markers of the outline.
+outline_lost <- false
+
+// Put a marker on the outermost tiles of the block of the last preview. Only tools with
+// type=two_click have mark_tile. The game removes the markers at the next click, or when
+// the player chooses another tool.
+function mark_outline()
+{
+	for (local i = 0; i < GRID_STEP; i++) {
+		// one tile of each side, so that every corner comes once
+		foreach (spot in [[i, 0], [GRID_STEP, i], [GRID_STEP - i, GRID_STEP], [0, GRID_STEP - i]]) {
+			mark_tile(square_x(outline.x + spot[0], outline.y + spot[1]).get_ground_tile())
+		}
+	}
+}
+
+// The game calls this when the player chooses the tool, after a click for which the
+// script was paused, and also when the player chooses another tool. It has just removed
+// all markers. Do not mark anything here: after another tool was chosen, it would stay.
+function init(player)
+{
+	outline_lost = true
+	return true
+}
+
+// The game calls this all the time while the tool is selected.
+function step()
+{
+	if (outline_lost) {
+		outline_lost = false
+		if (outline != null) {
+			mark_outline()
+		}
+	}
+}
+
 // The game asks this for every click. 1 means that one click is enough.
 function is_valid_pos(player, pos, start)
 {
@@ -1208,7 +1247,8 @@ function show_news(player, text, pos)
 	gui.add_message_at(player, text, pos)
 }
 
-// Show in the news line about what the block costs, and build nothing.
+// Mark the outermost tiles of the block, show in the news line about what the block
+// costs, and build nothing.
 // Returns null, or why the block cannot be built.
 function preview_block(player, ox, oy, stop_names)
 {
@@ -1220,6 +1260,8 @@ function preview_block(player, ox, oy, stop_names)
 	if (typeof plan == "string") {
 		return plan
 	}
+	outline = { x = ox, y = oy }
+	mark_outline()
 	local middle = square_x(ox + GRID_STEP / 2, oy + GRID_STEP / 2).get_ground_tile()
 	show_news(player, "Grid block: about " + credits_text(estimate_cost(plan)), middle)
 	return null
@@ -1230,6 +1272,7 @@ function preview_block(player, ox, oy, stop_names)
 // Returns null, or an error message.
 function click_grid_block(player, pos, keys, stop_names)
 {
+	outline = null
 	if ((keys & ctrl_pressed) == 0) {
 		return build_grid_block(player, pos, stop_names)
 	}

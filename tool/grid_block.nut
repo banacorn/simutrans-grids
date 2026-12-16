@@ -1176,10 +1176,65 @@ function build_block(player, plan)
 	return build_roads(grid_roads)
 }
 
+// The stop and the road for the block at (ox,oy): the first available of the named
+// bus stops, and the road of the road tool.
+// Returns { stop, road }, or an error message.
+function choose_parts(ox, oy, stop_names)
+{
+	local stop = pick_stop(stop_names)
+	if (stop == null) {
+		return "No such bus stop is available yet"
+	}
+	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
+		return "The grid block does not fit on the map"
+	}
+	local road = default_road()
+	if (road == null || !is_available(stop, road)) {
+		return "Choose a road on the ground with the road tool first"
+	}
+	return { stop = stop, road = road }
+}
+
 // The game asks this for every click. 1 means that one click is enough.
 function is_valid_pos(player, pos, start)
 {
 	return 1
+}
+
+// Show a text in the news line at the bottom of the screen. The game also puts it in
+// the list of messages, with the place.
+function show_news(player, text, pos)
+{
+	gui.add_message_at(player, text, pos)
+}
+
+// Show in the news line about what the block costs, and build nothing.
+// Returns null, or why the block cannot be built.
+function preview_block(player, ox, oy, stop_names)
+{
+	local parts = choose_parts(ox, oy, stop_names)
+	if (typeof parts == "string") {
+		return parts
+	}
+	local plan = shape_block(player, ox, oy, parts.stop, parts.road)
+	if (typeof plan == "string") {
+		return plan
+	}
+	local middle = square_x(ox + GRID_STEP / 2, oy + GRID_STEP / 2).get_ground_tile()
+	show_news(player, "Grid block: about " + credits_text(estimate_cost(plan)), middle)
+	return null
+}
+
+// What a click on the tile at pos does: build its block, or only show a preview if
+// Ctrl is pressed. On a Mac, the Command key counts as Ctrl.
+// Returns null, or an error message.
+function click_grid_block(player, pos, keys, stop_names)
+{
+	if ((keys & ctrl_pressed) == 0) {
+		return build_grid_block(player, pos, stop_names)
+	}
+	prepare_grid()
+	return preview_block(player, pos.x / GRID_STEP * GRID_STEP, pos.y / GRID_STEP * GRID_STEP, stop_names)
 }
 
 // Build the block that the tile at pos belongs to, with the first available of
@@ -1196,18 +1251,11 @@ function build_grid_block(player, pos, stop_names)
 		// Nothing can change on the map while the script is not paused. So the plan
 		// is good if there was no pause since here.
 		local received = received_operations()
-		local stop = pick_stop(stop_names)
-		if (stop == null) {
-			return "No such bus stop is available yet"
+		local parts = choose_parts(ox, oy, stop_names)
+		if (typeof parts == "string") {
+			return parts
 		}
-		if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
-			return "The grid block does not fit on the map"
-		}
-		local road = default_road()
-		if (road == null || !is_available(stop, road)) {
-			return "Choose a road on the ground with the road tool first"
-		}
-		local plan = plan_block(player, ox, oy, stop, road)
+		local plan = plan_block(player, ox, oy, parts.stop, parts.road)
 		local refused = typeof plan == "string"
 		// Look for a pause last: one could come before has_operations, but not after
 		// it, because then enough operations are left.

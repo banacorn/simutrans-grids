@@ -11,5 +11,5 @@ stop_names <- [
 // are pressed. There is no second click, see is_valid_pos.
 function do_work(player, pos, end, keys)
 {
-	return build_grid_block(player, pos, stop_names)
+	return click_grid_block(player, pos, keys, stop_names)
 }

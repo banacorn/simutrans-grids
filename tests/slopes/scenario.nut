@@ -24,6 +24,7 @@ function test_uneven_roads()
 {
 	raise(12, 15, 1)
 	raise(13, 15, 1)
+	assert_equal(is_valid_pos(pl, ground(13, 13), null), 1, "clicks that the tool needs")
 	assert_equal(work(pl, ground(13, 13)), null, "uneven roads, result")
 
 	local land = array(13, flat)

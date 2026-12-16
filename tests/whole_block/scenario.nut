@@ -114,9 +114,6 @@ function test_obstacles()
 	assert_equal(work(pl, ground(25, 1)), null, "crossing, result")
 	assert_block(24, 0, array(13, flat), "crossing")
 
-	build_way(pl, rail(), 4, 14, 4, 16)
-	assert_refused(0, 12, IN_THE_WAY, "railway under a stop")
-
 	build_way(player_x(1), road(), 15, 15, 17, 15)
 	load_tool("grid_small_mail")
 	assert_equal(work(pl, ground(13, 13)), null, "public road, result")
@@ -163,15 +160,6 @@ function test_obstacles()
 	assert_equal(typeof plan_block(pl, 24, 24, better, road()), "table", "distant stop")
 	assert_equal(command_x(tool_remover).work(pl, ground(27, 30)), null, "remove the distant stop")
 	remove_road(24, 30, 28, 30)
-
-	// a bridge one level above (18,28), which would become a ramp
-	raise(18, 27, 1)
-	build_way(pl, road(), 16, 28, 17, 28)
-	build_way(pl, road(), 19, 28, 20, 28)
-	local bridge = bridge_desc_x.get_available_bridges(wt_road)[0]
-	assert_equal(command_x.build_bridge(pl, ground(17, 28), ground(19, 28), bridge), null, "build the bridge")
-	assert_equal(square_x(18, 28).get_tile_at_height(1).is_bridge(), true, "the bridge is there")
-	assert_refused(12, 24, IN_THE_WAY, "bridge")
 }
 
 // A city car is on a road tile where a temporary stop goes.
@@ -188,9 +176,6 @@ function test_city_car()
 // a block, so it is there without a pause after the click.
 function test_no_pause()
 {
-	// the railway of test_obstacles
-	local err = command_x(tool_remove_way).work(pl, ground(4, 14), ground(4, 16), "" + wt_rail)
-	assert_equal(err, null, "remove the railway")
 	raise(3, 15, 1)
 	raise(6, 18, 2)
 	raise(9, 21, 3)

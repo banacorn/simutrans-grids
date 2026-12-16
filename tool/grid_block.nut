@@ -70,8 +70,9 @@ const SIDE_EAST = 2
 grid_short_roads <- null
 grid_long_roads <- null
 
-// { i, j, n }: n ramps lead from the flat tile i to the flat tile j. In this order,
-// one pass carries a limit on the height of any flat tile to all the others.
+// { i, j, n, key }: n ramps lead from the flat tile i to the flat tile j, and key is
+// one of their tiles. In this order, one pass carries a limit on the height of any flat
+// tile to all the others, if the grid has no gaps.
 grid_links <- null
 
 // The pairs of grid_pairs, with the points before, between and after their two tiles
@@ -88,6 +89,15 @@ grid_roads <- null
 // The halves of the two outer roads that other roads join every 3 tiles: from the spot
 // a to the spot b, with the keys of the tiles between them and of the one in the middle.
 grid_sides <- null
+
+// The roads between two junctions or corners, from the spot a to the spot b, with the
+// keys of the tiles between them. If one of its tiles is blocked, the block is built
+// without the whole edge.
+grid_edges <- null
+
+// The whole grid that is in use. leave_gaps takes edges out of the tables above, and
+// use_grid(grid_whole) puts them back.
+grid_whole <- null
 
 // What prepare_grid worked out, for the grid as drawn in grids.md and turned by 90
 // degrees. Turned, x and y are swapped.
@@ -156,9 +166,9 @@ function prepare_grid(turned = false)
 		else {
 			long_roads.append({ i = first, j = last, p = edge - 3, q = edge - 2, r = edge - 1, s = edge })
 		}
-		return { i = first, j = last, n = count }
+		return { i = first, j = last, n = count, key = key_of(x + dx, y + dy) }
 	}
-	local back = @(link) { i = link.j, j = link.i, n = link.n }
+	local back = @(link) { i = link.j, j = link.i, n = link.n, key = link.key }
 
 	// Each row of roads goes east and then west, and the rows go south and then north.
 	local across = []
@@ -234,6 +244,21 @@ function prepare_grid(turned = false)
 			sides.append({ a = spot([x, y]), b = spot([x, y + 6]), middle = key_of(x, y + 3), keys = keys })
 		}
 	}
+	local edges = []
+	foreach (y in grid_road_ys) {
+		foreach (x in [0, 6]) {
+			local keys = []
+			for (local i = 1; i <= 5; i++) {
+				keys.append(key_of(x + i, y))
+			}
+			edges.append({ a = spot([x, y]), b = spot([x + 6, y]), keys = keys })
+		}
+	}
+	foreach (x in grid_road_xs) {
+		foreach (y in [0, 3, 6, 9]) {
+			edges.append({ a = spot([x, y]), b = spot([x, y + 3]), keys = [key_of(x, y + 1), key_of(x, y + 2)] })
+		}
+	}
 	local rows = []
 	for (local row = 0; row < ROW; row++) {
 		rows.append(kinds.slice(ROW * row, ROW * (row + 1)))
@@ -242,7 +267,7 @@ function prepare_grid(turned = false)
 		rows = rows, kinds = kinds, road_keys = road_keys, points = points,
 		short_roads = short_roads, long_roads = long_roads, links = links,
 		pair_points = pair_points, stop_spots = stop_spots, temporary_spots = temporary_spots,
-		roads = roads, sides = sides
+		roads = roads, sides = sides, edges = edges
 	}
 	grids[turned ? 1 : 0] = made
 	use_grid(made)
@@ -251,6 +276,7 @@ function prepare_grid(turned = false)
 // Make the functions below work with this grid.
 function use_grid(made)
 {
+	grid_whole = made
 	grid_rows = made.rows
 	grid_kinds = made.kinds
 	grid_road_keys = made.road_keys
@@ -263,6 +289,67 @@ function use_grid(made)
 	grid_temporary_spots = made.temporary_spots
 	grid_roads = made.roads
 	grid_sides = made.sides
+	grid_edges = made.edges
+}
+
+// Take the edges with a blocked tile or end out of the grid, until the next use_grid.
+// blocked holds the keys of the tiles where no road can be built, with the reasons.
+// Returns null, or an error message.
+function leave_gaps(blocked)
+{
+	// the tiles that still get a road
+	local built = {}
+	local edges = []
+	foreach (edge in grid_edges) {
+		local free = !(edge.a.key in blocked) && !(edge.b.key in blocked)
+		foreach (key in edge.keys) {
+			if (key in blocked) free = false
+		}
+		if (free) {
+			edges.append(edge)
+			built[edge.a.key] <- true
+			built[edge.b.key] <- true
+			foreach (key in edge.keys) {
+				built[key] <- true
+			}
+		}
+	}
+	foreach (spot in grid_stop_spots) {
+		if (!(spot.key in built)) {
+			foreach (key in grid_road_keys) {
+				if (key in blocked) return blocked[key]
+			}
+		}
+	}
+	local road_keys = []
+	foreach (key in grid_road_keys) {
+		if (key in built) road_keys.append(key)
+	}
+	local short_roads = []
+	foreach (road in grid_short_roads) {
+		if (grid_points[road.m].key in built) short_roads.append(road)
+	}
+	local long_roads = []
+	foreach (road in grid_long_roads) {
+		if (grid_points[road.p].key in built) long_roads.append(road)
+	}
+	local links = []
+	foreach (link in grid_links) {
+		if (link.key in built) links.append(link)
+	}
+	// A side is only changed as a whole.
+	local sides = []
+	foreach (side in grid_sides) {
+		if (side.keys[0] in built && side.keys[4] in built) sides.append(side)
+	}
+	grid_road_keys = road_keys
+	grid_short_roads = short_roads
+	grid_long_roads = long_roads
+	grid_links = links
+	grid_sides = sides
+	grid_edges = edges
+	grid_roads = edges
+	return null
 }
 
 // The heights of a tile at the two ends of its road, north or west first. An edge
@@ -372,6 +459,7 @@ function has_stops(ox, oy)
 	return true
 }
 
+const SOMETHING_IN_THE_WAY = "Something is in the way of the grid block"
 const ROAD_DOES_NOT_FIT = "A road or the map edge does not fit the grid block"
 
 // How many levels more than the way height clearance a bridge or tunnel has to be
@@ -382,14 +470,16 @@ const CLEAR_ABOVE = 1
 
 // Read all of the block and the ring around it in one pass.
 // ox and oy are the map coordinates of the block's tile (0,0).
-// Returns an error message if something is in the way, or a table:
+// Returns a table:
+//   blocked     the keys of the road tiles where something is in the way, with the
+//               error messages
 //   zs, slopes  the height of each tile, and the slope of each road tile, by key
 //   water       the keys of the tiles of the ring and between the roads that are
 //               water, as a table, or null without any
 //   fixed       the keys of the road tiles that the game does not reshape: those at
 //               the edge of the map and those with a road straight through them
 //   road_cost   the price of all roads that are there
-//   clear       whether no bridge or tunnel is close to the ground of a road tile
+//   near_station  whether a station of the player touches a stop of the block
 function read_block(player, ox, oy, stop)
 {
 	local zs = array(ROW * ROW)
@@ -397,7 +487,7 @@ function read_block(player, ox, oy, stop)
 	local water = null
 	local fixed = []
 	local road_cost = 0
-	local clear = true
+	local blocked = {}
 	local near_station = false
 
 	local size = world.get_size()
@@ -451,7 +541,12 @@ function read_block(player, ox, oy, stop)
 			}
 
 			if (tile.is_water()) {
-				return "There is water in the way of the grid block"
+				if (water == null) {
+					water = {}
+				}
+				water[key] <- true
+				blocked[key] <- "There is water in the way of the grid block"
+				continue
 			}
 			slopes[key] = tile.get_slope()
 			local is_fixed = at_edge && (x == 0 || y == 0 || x == right || y == bottom)
@@ -472,22 +567,22 @@ function read_block(player, ox, oy, stop)
 					continue
 				}
 				if (is_in_the_way(player, tile, kind, stop)) {
-					return "Something is in the way of the grid block"
+					blocked[key] <- SOMETHING_IN_THE_WAY
+					break
 				}
 			}
 			if (is_fixed) {
 				fixed.append(key)
 			}
 			foreach (level in levels) {
-				if (square.get_tile_at_height(z + level)) clear = false
+				if (square.get_tile_at_height(z + level)) blocked[key] <- SOMETHING_IN_THE_WAY
 			}
 		}
 	}
-	// A new stop could join another station instead.
-	if (near_station && !has_stops(ox, oy)) {
-		return "Another station is too close to the stops of the grid block"
+	return {
+		zs = zs, slopes = slopes, water = water, fixed = fixed, road_cost = road_cost,
+		blocked = blocked, near_station = near_station
 	}
-	return { zs = zs, slopes = slopes, water = water, fixed = fixed, road_cost = road_cost, clear = clear }
 }
 
 // Whether the road on a tile can be taken off, so that the tile can change. along is the
@@ -656,16 +751,27 @@ function limit_ramps(high, low)
 		if (s >= z - 1) z = s + 2
 		if (low[j] < z - 3) low[j] = z - 3
 	}
-	// 2. The flat tiles follow each other.
-	foreach (link in grid_links) {
-		local i = link.i
-		local j = link.j
-		local n = link.n
-		local z = high[i] + n
-		if (high[j] > z) high[j] = z
-		z = low[i] - n
-		if (low[j] < z) low[j] = z
-	}
+	// 2. The flat tiles follow each other. One pass is enough for a whole grid, but around
+	// a gap a limit can have to go back and forth.
+	local changed = false
+	do {
+		changed = false
+		foreach (link in grid_links) {
+			local i = link.i
+			local j = link.j
+			local n = link.n
+			local z = high[i] + n
+			if (high[j] > z) {
+				high[j] = z
+				changed = true
+			}
+			z = low[i] - n
+			if (low[j] < z) {
+				low[j] = z
+				changed = true
+			}
+		}
+	} while (changed && grid_edges.len() < grid_whole.edges.len())
 	// 3. The edges follow the flat tiles and each other.
 	foreach (road in short_roads) {
 		local i = road.i
@@ -797,7 +903,7 @@ function find_changes(land, heights, ox, oy)
 
 	local first = []
 	local second = []
-	local clear = land.clear
+	local clear = true
 	local water = land.water
 	local below = CLEAR_BELOW + settings.get_way_height_clearance()
 	local above = CLEAR_ABOVE + settings.get_way_height_clearance()
@@ -859,7 +965,7 @@ function find_changes(land, heights, ox, oy)
 		}
 	}
 	if (!clear) {
-		return "Something is in the way of the grid block"
+		return SOMETHING_IN_THE_WAY
 	}
 	return { steps = steps, first = first, second = second }
 }
@@ -956,6 +1062,9 @@ function cut_roads(steps)
 		local dy = vertical ? 1 : 0
 		local start = road.a
 		foreach (step in steps) {
+			if (step.a.key < road.a.key || step.a.key > road.b.key) {
+				continue
+			}
 			if (vertical ? step.a.x != road.a.x || step.b.x != road.a.x : step.a.y != road.a.y || step.b.y != road.a.y) {
 				continue
 			}
@@ -967,7 +1076,10 @@ function cut_roads(steps)
 			pieces.append(step)
 			start = { x = step.b.x + dx, y = step.b.y + dy, key = tile_key(step.b.x + dx, step.b.y + dy) }
 		}
-		pieces.append({ a = start, b = road.b })
+		// an edge can end with a step
+		if (start.key < road.b.key) {
+			pieces.append({ a = start, b = road.b })
+		}
 	}
 	return pieces
 }
@@ -1104,9 +1216,22 @@ function plan_block(player, ox, oy, stop, road)
 // The part of plan_block that does not look at the player's money.
 function shape_block(player, ox, oy, stop, road)
 {
+	use_grid(grid_whole)
 	local land = read_block(player, ox, oy, stop)
-	if (typeof land == "string") {
-		return land
+	if (land.blocked.len() > 0) {
+		local err = leave_gaps(land.blocked)
+		if (err != null) {
+			return err
+		}
+		local fixed = []
+		foreach (key in land.fixed) {
+			if (grid_road_keys.find(key) != null) fixed.append(key)
+		}
+		land.fixed = fixed
+	}
+	// A new stop could join another station instead.
+	if (land.near_station && !has_stops(ox, oy)) {
+		return "Another station is too close to the stops of the grid block"
 	}
 	local limits = null
 	land.freed <- []

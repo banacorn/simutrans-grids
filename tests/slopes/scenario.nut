@@ -119,7 +119,7 @@ function test_refusals()
 	// which use up some of it.
 	local wealth = pl.get_current_net_wealth()
 	pl.book_cash(25 * command_x.slope_get_price(slope.flat) - wealth)
-	assert_refused(0, 24, "Not enough money for the grid block", "money for the land only")
+	assert_refused(0, 24, "Not enough money for the grid block: it costs about 80,084 credits", "money for the land only")
 	pl.book_cash(wealth)
 
 	assert_equal(command_x(tool_add_city).work(player_x(1), ground(6, 30)), null, "town")

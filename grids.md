@@ -91,7 +91,17 @@ A road cannot go through a town hall. If a tile between two junctions is blocked
 
 A tile is blocked if there is water on it, if a bridge or tunnel is too close above or below it, or if there is anything on it that the tool does not know to be harmless. Trees, stones, people, cars, signs and roads are harmless. So is a crossing with another way, or your own stop, on a tile that the road already goes straight through.
 
-The tool never builds more than one station in a block. If a gap in the middle breaks the chain of stops into pieces, the tool builds only the piece with the most stops, and only the temporary stops that it needs.
+The tool never builds more than one station in a block. If a gap in the middle breaks the chain of stops into pieces, the tool builds only the piece with the most stops, and only the temporary stops that it needs. The stop tool can add the others.
+
+## Adding missing stops
+
+A gap and a detour leave slots of other shapes, which the four stops do not cover. The stop tool has a button of its own. A click adds stops to the block until they cover all land inside its outer roads, as far as that is possible. It works with the roads that are there, also those that the player built.
+
+- The stops that are there stay. New ones are of the same kind, or medium ones with mail if the block has none.
+- A stop needs a flat, straight piece of road inside the outer roads. The tool takes the place that covers the most open land first, and goes on until no place covers any more.
+- Every new stop joins the station of the block. The tool looks for the shortest chain of temporary pieces that touch each other: station buildings on free land, and bus stops on flat, straight roads. It removes them afterwards. In years without such a building, the chain has only bus stops.
+- If no chain can reach a place, for example because it would have to cross a road on a slope, no stop is built there. So the block still has only one station.
+- On uneven land, a tile next to a road can change its height or slope when the temporary building on it is removed.
 
 ## Preview
 

@@ -1234,16 +1234,14 @@ outline <- null
 // Whether the game may have removed the markers of the outline.
 outline_lost <- false
 
-// Put a marker on the outermost tiles of the block of the last preview. Only tools with
+// Put a marker on the road tiles of the block of the last preview. Only tools with
 // type=two_click have mark_tile. The game removes the markers at the next click, or when
 // the player chooses another tool.
 function mark_outline()
 {
-	for (local i = 0; i < GRID_STEP; i++) {
-		// one tile of each side, so that every corner comes once
-		foreach (spot in [[i, 0], [GRID_STEP, i], [GRID_STEP - i, GRID_STEP], [0, GRID_STEP - i]]) {
-			mark_tile(square_x(outline.x + spot[0], outline.y + spot[1]).get_ground_tile())
-		}
+	foreach (key in grid_road_keys) {
+		local kind = grid_kinds[key]
+		mark_tile(square_x(outline.x + kind.x, outline.y + kind.y).get_ground_tile())
 	}
 }
 
@@ -1280,7 +1278,7 @@ function show_news(player, text, pos)
 	gui.add_message_at(player, text, pos)
 }
 
-// Mark the outermost tiles of the block, show in the news line about what the block
+// Mark the road tiles of the block, show in the news line about what the block
 // costs, and build nothing.
 // Returns null, or why the block cannot be built.
 function preview_block(player, ox, oy, stop_names)

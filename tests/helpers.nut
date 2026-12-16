@@ -15,6 +15,12 @@ function load_tool(name)
 	include(name)
 }
 
+// Click on a tile with the tool.
+function work(player, pos, keys = 0)
+{
+	return do_work(player, pos, null, keys)
+}
+
 function assert_equal(actual, expected, what)
 {
 	if (actual != expected) {

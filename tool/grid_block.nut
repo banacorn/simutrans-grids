@@ -1100,6 +1100,12 @@ function build_block(player, plan)
 	return build_roads(grid_roads)
 }
 
+// The game asks this for every click. 1 means that one click is enough.
+function is_valid_pos(player, pos, start)
+{
+	return 1
+}
+
 // Build the block that the tile at pos belongs to, with the first available of
 // the named bus stops.
 // Returns null, or an error message.

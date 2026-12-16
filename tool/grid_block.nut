@@ -55,32 +55,166 @@ function is_vertical(x, y)
 	return x % 6 == 0
 }
 
+// The tiles of a block and of the ring of tiles around it, in one row.
+const ROW = 15
+
 // The key of a tile of the block, or of the ring of tiles around it.
 function tile_key(x, y)
 {
-	return (y + 1) * (GRID_STEP + 3) + x + 1
+	return (y + 1) * ROW + x + 1
 }
 
-// Roads climb between points. A point is a flat tile, or the edge between two
-// ramps. Its coordinates are twice those of the tiles, so that an edge has an odd
-// one.
-function point_key(x2, y2)
-{
-	return y2 * (2 * GRID_STEP + 1) + x2
-}
+// Facts about the grid that are the same for every block. prepare_grid works them
+// out on the first click, because the game cannot pause a script while it loads.
+// Tiles are named by their tile_key, and points by their place in grid_points.
+//
+// The road tiles by key, and null for all other tiles:
+//   flat            whether it has to be flat
+//   vertical        whether its road runs from north to south
+//   before, after   the points at the two ends of its road, north or west first
+grid_kinds <- null
+grid_road_keys <- null
 
-// The points at the two ends of a ramp tile, north or west first.
-function ramp_ends(x, y)
+// Roads climb between points. A point is a flat tile, or the edge between two ramps:
+// "side" is then the side of the tile that it is on.
+grid_points <- null
+const SIDE_SOUTH = 1
+const SIDE_EAST = 2
+
+// The points of the roads between two flat tiles i and j, with 2 ramps or 5.
+grid_short_roads <- null
+grid_long_roads <- null
+
+// { i, j, n }: n ramps lead from the flat tile i to the flat tile j. In this order,
+// one pass carries a limit on the height of any flat tile to all the others.
+grid_links <- null
+
+// The pairs of grid_pairs, with the points before, between and after their two tiles
+// a and b.
+grid_pair_points <- null
+
+// The places of the stops, and of the stops that do not stay, as { x, y, key }.
+grid_stop_spots <- null
+grid_temporary_spots <- null
+
+// The whole roads, from a to b.
+grid_roads <- null
+
+function prepare_grid()
 {
-	local dx = is_vertical(x, y) ? 0 : 1
-	local dy = 1 - dx
-	local end = function(side) {
-		if (is_flat_tile(x + side * dx, y + side * dy)) {
-			return point_key(2 * (x + side * dx), 2 * (y + side * dy))
-		}
-		return point_key(2 * x + side * dx, 2 * y + side * dy)
+	if (grid_kinds != null) {
+		return
 	}
-	return [end(-1), end(1)]
+	local kinds = array(ROW * ROW)
+	local points = []
+	local add_tile = function(x, y, flat, vertical, before, after) {
+		kinds[tile_key(x, y)] = {
+			x = x, y = y, flat = flat, vertical = vertical, before = before, after = after
+		}
+	}
+
+	// the flat tiles: junctions, corners and the stops that stay
+	local flat_xs = [[0, 6, 12], [0, 3, 6, 9, 12], [0, 6, 12], [0, 3, 6, 9, 12], [0, 6, 12]]
+	local point_at = {}
+	foreach (row, xs in flat_xs) {
+		foreach (x in xs) {
+			local i = points.len()
+			point_at[tile_key(x, 3 * row)] <- i
+			points.append({ key = tile_key(x, 3 * row), side = 0 })
+			add_tile(x, 3 * row, true, false, i, i)
+		}
+	}
+
+	// the ramps between two flat tiles, from (x,y) to the east or south
+	local short_roads = []
+	local long_roads = []
+	local add_ramps = function(x, y, dx, dy, count) {
+		local first = point_at[tile_key(x, y)]
+		local last = point_at[tile_key(x + (count + 1) * dx, y + (count + 1) * dy)]
+		local before = first
+		for (local i = 1; i <= count; i++) {
+			local after = last
+			if (i < count) {
+				after = points.len()
+				points.append({ key = tile_key(x + i * dx, y + i * dy), side = dx == 0 ? SIDE_SOUTH : SIDE_EAST })
+			}
+			add_tile(x + i * dx, y + i * dy, false, dx == 0, before, after)
+			before = after
+		}
+		local edge = points.len() - 1
+		if (count == 2) {
+			short_roads.append({ i = first, j = last, m = edge })
+		}
+		else {
+			long_roads.append({ i = first, j = last, p = edge - 3, q = edge - 2, r = edge - 1, s = edge })
+		}
+		return { i = first, j = last, n = count }
+	}
+	local back = @(link) { i = link.j, j = link.i, n = link.n }
+
+	// Each row of roads goes east and then west, and the rows go south and then north.
+	local across = []
+	local down = []
+	foreach (row, xs in flat_xs) {
+		local links = []
+		for (local i = 1; i < xs.len(); i++) {
+			links.append(add_ramps(xs[i - 1], 3 * row, 1, 0, xs[i] - xs[i - 1] - 1))
+		}
+		for (local i = links.len() - 1; i >= 0; i--) {
+			links.append(back(links[i]))
+		}
+		across.append(links)
+		if (row < 4) {
+			local south = []
+			foreach (x in grid_road_xs) {
+				south.append(add_ramps(x, 3 * row, 0, 1, 2))
+			}
+			down.append(south)
+		}
+	}
+	local links = []
+	for (local row = 0; row < 4; row++) {
+		links.extend(across[row])
+		links.extend(down[row])
+	}
+	links.extend(across[4])
+	for (local row = 3; row >= 0; row--) {
+		foreach (link in down[row]) {
+			links.append(back(link))
+		}
+		links.extend(across[row])
+	}
+
+	grid_points = points
+	grid_short_roads = short_roads
+	grid_long_roads = long_roads
+	grid_links = links
+	grid_road_keys = []
+	foreach (key, kind in kinds) {
+		if (kind != null) {
+			grid_road_keys.append(key)
+		}
+	}
+	local spot = @(p) { x = p[0], y = p[1], key = tile_key(p[0], p[1]) }
+	grid_stop_spots = grid_stop_chain.map(spot)
+	grid_temporary_spots = grid_stop_chain.filter(@(i, p) !is_permanent_stop(p[0], p[1])).map(spot)
+	grid_roads = []
+	foreach (x in grid_road_xs) {
+		grid_roads.append({ a = spot([x, 0]), b = spot([x, GRID_STEP]) })
+	}
+	foreach (y in grid_road_ys) {
+		grid_roads.append({ a = spot([0, y]), b = spot([GRID_STEP, y]) })
+	}
+	grid_pair_points = []
+	foreach (pair in grid_pairs) {
+		local a = spot(pair[0])
+		local b = spot(pair[1])
+		grid_pair_points.append({
+			a = a, b = b, before = kinds[a.key].before, middle = kinds[a.key].after, after = kinds[b.key].after
+		})
+	}
+	// last, because it shows that all of this is done
+	grid_kinds = kinds
 }
 
 // The heights of a tile at the two ends of its road, north or west first. An edge
@@ -110,27 +244,6 @@ function ramp_shape(heights, vertical)
 		return { z = second, slope = dir.to_slope(vertical ? dir.north : dir.west) }
 	}
 	return { z = first, slope = dir.to_slope(vertical ? dir.south : dir.east) }
-}
-
-// Limit the heights of the points so that no ramp climbs more than one level.
-// With sign 1, points that are too high come down. With sign -1, points that are
-// too low go up.
-function limit_ramps(heights, ramps, sign)
-{
-	local changed = true
-	while (changed) {
-		changed = false
-		foreach (ends in ramps) {
-			for (local i = 0; i < 2; i++) {
-				local limit = heights[ends[1 - i]] + sign
-				if ((heights[ends[i]] - limit) * sign > 0) {
-					heights[ends[i]] = limit
-					changed = true
-				}
-			}
-		}
-	}
-	return heights
 }
 
 // The tiles of the block that get a stop, also those where it does not stay.
@@ -337,177 +450,258 @@ function road_tiles()
 
 grid_road_tiles <- road_tiles()
 
-// The points whose height is fixed, as [point, height]. A point can be there twice.
+// The heights that the fixed tiles allow for each point, as { high, low }.
 // Returns null if a fixed tile does not have a shape that the block can use.
-function fixed_points(land)
+function fixed_limits(land)
 {
-	local points = []
-	foreach (p in grid_road_tiles) {
-		local x = p[0]
-		local y = p[1]
-		local here = land[tile_key(x, y)]
-		if (!here.fixed) {
+	local high = array(grid_points.len(), NO_LIMIT)
+	local low = array(grid_points.len(), -NO_LIMIT)
+	foreach (key in grid_road_keys) {
+		if (!land[key].fixed) {
 			continue
 		}
-		if (is_flat_tile(x, y)) {
-			if (here.slope != slope.flat) {
+		local kind = grid_kinds[key]
+		local first = land[key].z
+		local second = first
+		local tile_slope = land[key].slope
+		if (tile_slope != slope.flat) {
+			if (kind.flat) {
 				return null
 			}
-			points.append([point_key(2 * x, 2 * y), here.z])
-			continue
+			local heights = edge_heights({ z = first, slope = tile_slope }, kind.vertical)
+			local shape = ramp_shape(heights, kind.vertical)
+			if (abs(heights[0] - heights[1]) > 1 || shape.z != first || shape.slope != tile_slope) {
+				return null
+			}
+			first = heights[0]
+			second = heights[1]
 		}
-		local heights = edge_heights(here, is_vertical(x, y))
-		local shape = ramp_shape(heights, is_vertical(x, y))
-		if (abs(heights[0] - heights[1]) > 1 || shape.z != here.z || shape.slope != here.slope) {
+		local i = kind.before
+		if (first < high[i]) high[i] = first
+		if (first > low[i]) low[i] = first
+		i = kind.after
+		if (second < high[i]) high[i] = second
+		if (second > low[i]) low[i] = second
+	}
+	return { high = high, low = low }
+}
+
+// Limit the heights of the points so that no ramp climbs more than one level: points
+// of high that are too high come down, and points of low that are too low go up.
+//
+// This is the part of the planning that calculates most, so it is written for few
+// script operations: local variables, no calls, and both directions in one pass.
+function limit_ramps(high, low)
+{
+	local short_roads = grid_short_roads
+	local long_roads = grid_long_roads
+	// 1. The flat tiles at the two ends of each road follow its edges.
+	foreach (road in short_roads) {
+		local i = road.i
+		local j = road.j
+		local m = road.m
+		local z = high[m] + 1
+		if (high[i] > z) high[i] = z
+		if (high[j] > z) high[j] = z
+		z = low[m] - 1
+		if (low[i] < z) low[i] = z
+		if (low[j] < z) low[j] = z
+	}
+	foreach (road in long_roads) {
+		local i = road.i
+		local j = road.j
+		local p = high[road.p]
+		local q = high[road.q]
+		local r = high[road.r]
+		local s = high[road.s]
+		// the least of p + 1, q + 2, r + 3 and s + 4
+		local z = s + 1
+		if (r < z) z = r
+		if (q <= z) z = q - 1
+		if (p <= z + 1) z = p - 2
+		if (high[i] > z + 3) high[i] = z + 3
+		z = p + 1
+		if (q < z) z = q
+		if (r <= z) z = r - 1
+		if (s <= z + 1) z = s - 2
+		if (high[j] > z + 3) high[j] = z + 3
+		p = low[road.p]
+		q = low[road.q]
+		r = low[road.r]
+		s = low[road.s]
+		z = s - 1
+		if (r > z) z = r
+		if (q >= z) z = q + 1
+		if (p >= z - 1) z = p + 2
+		if (low[i] < z - 3) low[i] = z - 3
+		z = p - 1
+		if (q > z) z = q
+		if (r >= z) z = r + 1
+		if (s >= z - 1) z = s + 2
+		if (low[j] < z - 3) low[j] = z - 3
+	}
+	// 2. The flat tiles follow each other.
+	foreach (link in grid_links) {
+		local i = link.i
+		local j = link.j
+		local n = link.n
+		local z = high[i] + n
+		if (high[j] > z) high[j] = z
+		z = low[i] - n
+		if (low[j] < z) low[j] = z
+	}
+	// 3. The edges follow the flat tiles and each other.
+	foreach (road in short_roads) {
+		local i = road.i
+		local j = road.j
+		local m = road.m
+		local z = high[i]
+		if (high[j] < z) z = high[j]
+		if (high[m] > z + 1) high[m] = z + 1
+		z = low[i]
+		if (low[j] > z) z = low[j]
+		if (low[m] < z - 1) low[m] = z - 1
+	}
+	foreach (road in long_roads) {
+		local z = high[road.i]
+		local p = high[road.p]
+		local q = high[road.q]
+		local r = high[road.r]
+		local s = high[road.s]
+		if (p > z + 1) p = z + 1
+		if (q > p + 1) q = p + 1
+		if (r > q + 1) r = q + 1
+		if (s > r + 1) s = r + 1
+		z = high[road.j]
+		if (s > z + 1) s = z + 1
+		if (r > s + 1) r = s + 1
+		if (q > r + 1) q = r + 1
+		if (p > q + 1) p = q + 1
+		high[road.p] = p
+		high[road.q] = q
+		high[road.r] = r
+		high[road.s] = s
+		z = low[road.i]
+		p = low[road.p]
+		q = low[road.q]
+		r = low[road.r]
+		s = low[road.s]
+		if (p < z - 1) p = z - 1
+		if (q < p - 1) q = p - 1
+		if (r < q - 1) r = q - 1
+		if (s < r - 1) s = r - 1
+		z = low[road.j]
+		if (s < z - 1) s = z - 1
+		if (r < s - 1) r = s - 1
+		if (q < r - 1) q = r - 1
+		if (p < q - 1) p = q - 1
+		low[road.p] = p
+		low[road.q] = q
+		low[road.r] = r
+		low[road.s] = s
+	}
+}
+
+// Choose the height of every point: the natural land where a road can use it, and
+// otherwise as close to it as the ramps allow.
+// limits: the result of fixed_limits.
+// Returns null if the fixed tiles are too far apart in height.
+function choose_heights(land, limits)
+{
+	local heights = []
+	foreach (point in grid_points) {
+		local key = point.key
+		local z = land[key].z
+		// An edge that is not level counts as its middle, rounded down. The slope
+		// holds the height of each corner as a digit in base 3, south-west first and
+		// then south-east and north-east.
+		local corners = land[key].slope
+		if (point.side && corners) {
+			z += ((point.side == SIDE_SOUTH ? corners : corners / 9) % 3 + corners / 3 % 3) / 2
+		}
+		heights.append(z)
+	}
+	local high = limits.high
+	local low = limits.low
+	limit_ramps(high, low)
+	foreach (i, z in heights) {
+		if (low[i] > high[i]) {
 			return null
 		}
-		local ends = ramp_ends(x, y)
-		points.append([ends[0], heights[0]])
-		points.append([ends[1], heights[1]])
+		if (z > high[i]) heights[i] = high[i]
+		else if (z < low[i]) heights[i] = low[i]
 	}
-	return points
+
+	// Lowering what is too high and raising what is too low both give usable ramps,
+	// and so does the middle of the two.
+	local raised = clone heights
+	limit_ramps(heights, raised)
+	foreach (i, z in raised) {
+		heights[i] = (heights[i] + z) >> 1
+	}
+	return heights
 }
 
-// Move the wanted heights to where ramps can reach them from the fixed points.
-// Returns false if the fixed points are too far apart for that.
-function fit_to_fixed(wanted, fixed, ramps)
+// The shape of every road tile, for these heights of the points.
+function road_shapes(heights)
 {
-	local lowest = {}
-	local highest = {}
-	foreach (point, height in wanted) {
-		lowest[point] <- -NO_LIMIT
-		highest[point] <- NO_LIMIT
-	}
-	foreach (f in fixed) {
-		lowest[f[0]] = max(lowest[f[0]], f[1])
-		highest[f[0]] = min(highest[f[0]], f[1])
-	}
-	limit_ramps(lowest, ramps, -1)
-	limit_ramps(highest, ramps, 1)
-	foreach (point, height in wanted) {
-		if (lowest[point] > highest[point]) {
-			return false
-		}
-		wanted[point] = min(max(height, lowest[point]), highest[point])
-	}
-	return true
-}
-
-// Choose the shape of every road tile: the natural land where a road can use it,
-// and otherwise as close to it as the ramps allow. fixed holds the points from
-// fixed_points.
-// Returns null if the fixed points are too far apart in height.
-function choose_shapes(land, fixed)
-{
-	local ramps = []
-	local wanted = {}
-	foreach (p in grid_road_tiles) {
-		local x = p[0]
-		local y = p[1]
-		local here = land[tile_key(x, y)]
-		if (is_flat_tile(x, y)) {
-			wanted[point_key(2 * x, 2 * y)] <- here.z
-			continue
-		}
-		local ends = ramp_ends(x, y)
-		ramps.append(ends)
-		// the edge to the next ramp: flat tiles set their own height
-		local vertical = is_vertical(x, y)
-		if (!is_flat_tile(vertical ? x : x + 1, vertical ? y + 1 : y)) {
-			wanted[ends[1]] <- edge_heights(here, vertical)[1]
-		}
-	}
-
-	if (!fit_to_fixed(wanted, fixed, ramps)) {
-		return null
-	}
-
-	// Lowering what is too high and raising what is too low both give usable
-	// ramps, and so does the middle of the two.
-	local lowered = limit_ramps(clone wanted, ramps, 1)
-	local raised = limit_ramps(clone wanted, ramps, -1)
-	local heights = {}
-	foreach (point, height in lowered) {
-		heights[point] <- (height + raised[point]) >> 1
-	}
-
 	local shapes = {}
-	foreach (p in grid_road_tiles) {
-		local x = p[0]
-		local y = p[1]
-		local shape
-		if (is_flat_tile(x, y)) {
-			shape = { z = heights[point_key(2 * x, 2 * y)], slope = slope.flat }
-		}
-		else {
-			local ends = ramp_ends(x, y)
-			shape = ramp_shape([heights[ends[0]], heights[ends[1]]], is_vertical(x, y))
-		}
-		shapes[tile_key(x, y)] <- { x = x, y = y, z = shape.z, slope = shape.slope }
+	foreach (key in grid_road_keys) {
+		local kind = grid_kinds[key]
+		local shape = ramp_shape([heights[kind.before], heights[kind.after]], kind.vertical)
+		shapes[key] <- { x = kind.x, y = kind.y, z = shape.z, slope = shape.slope }
 	}
 	return shapes
 }
 
-// The pairs that will not be two flat tiles at the same height. Stops cannot be
-// built on ramps, so these pairs are steps first: flat, with cliffs around them.
-function find_steps(shapes)
+// The entries of grid_pair_points that will not be two flat tiles at the same
+// height. Stops cannot be built on ramps, so these pairs are steps first: flat, with
+// cliffs around them.
+function find_steps(heights)
 {
-	return grid_pairs.filter(function(index, pair) {
-		local a = shapes[tile_key(pair[0][0], pair[0][1])]
-		local b = shapes[tile_key(pair[1][0], pair[1][1])]
-		return a.z != b.z || a.slope != slope.flat || b.slope != slope.flat
-	})
+	return grid_pair_points.filter(@(i, pair) heights[pair.before] != heights[pair.middle]
+		|| heights[pair.middle] != heights[pair.after])
 }
 
 // The shapes of the tiles while the steps are there.
 function add_steps(shapes, steps)
 {
 	local result = clone shapes
-	foreach (pair in steps) {
-		local a = shapes[tile_key(pair[0][0], pair[0][1])]
-		local b = shapes[tile_key(pair[1][0], pair[1][1])]
-		local z = a.z < b.z ? a.z : b.z
-		foreach (p in pair) {
-			result[tile_key(p[0], p[1])] = { x = p[0], y = p[1], z = z, slope = slope.flat }
+	foreach (step in steps) {
+		local z = min(shapes[step.a.key].z, shapes[step.b.key].z)
+		foreach (spot in [step.a, step.b]) {
+			result[spot.key] = { x = spot.x, y = spot.y, z = z, slope = slope.flat }
 		}
 	}
 	return result
 }
 
-// The first and last tile of every piece of road. A step is a piece of its own,
-// because its road cannot climb the cliffs at its ends. With no steps, the pieces
-// are the whole roads.
-function road_pieces(steps)
+// The pieces of all roads, from a to b. A step is a piece of its own, because its
+// road cannot climb the cliffs at its ends.
+function cut_roads(steps)
 {
-	local step_of = {}
-	foreach (i, pair in steps) {
-		foreach (p in pair) {
-			step_of[tile_key(p[0], p[1])] <- i
-		}
+	if (steps.len() == 0) {
+		return grid_roads
 	}
 	local pieces = []
-	local add_road = function(tile_at) {
-		local step_at = function(i) {
-			local key = tile_key(tile_at(i)[0], tile_at(i)[1])
-			return key in step_of ? step_of[key] : null
-		}
-		local start = 0
-		for (local i = 1; i <= GRID_STEP + 1; i++) {
-			if (i <= GRID_STEP && step_at(i) == step_at(i - 1)) {
+	foreach (road in grid_roads) {
+		local vertical = road.a.x == road.b.x
+		local dx = vertical ? 0 : 1
+		local dy = vertical ? 1 : 0
+		local start = road.a
+		foreach (step in steps) {
+			if (vertical ? step.a.x != road.a.x || step.b.x != road.a.x : step.a.y != road.a.y || step.b.y != road.a.y) {
 				continue
 			}
+			local end = { x = step.a.x - dx, y = step.a.y - dy, key = tile_key(step.a.x - dx, step.a.y - dy) }
 			// a junction between two steps is also part of the road that crosses
-			if (i - 1 > start) {
-				pieces.append([tile_at(start), tile_at(i - 1)])
+			if (end.key > start.key) {
+				pieces.append({ a = start, b = end })
 			}
-			start = i
+			pieces.append(step)
+			start = { x = step.b.x + dx, y = step.b.y + dy, key = tile_key(step.b.x + dx, step.b.y + dy) }
 		}
-	}
-	foreach (x in grid_road_xs) {
-		add_road(@(i) [x, i])
-	}
-	foreach (y in grid_road_ys) {
-		add_road(@(i) [i, y])
+		pieces.append({ a = start, b = road.b })
 	}
 	return pieces
 }
@@ -649,20 +843,19 @@ function plan_block(player, ox, oy, stop, road)
 		return err
 	}
 	local land = read_land(ox, oy)
-	local fixed = fixed_points(land)
-	if (fixed == null) {
+	local limits = fixed_limits(land)
+	if (limits == null) {
 		return "A road or the map edge does not fit the grid block"
 	}
-	local shapes = choose_shapes(land, fixed)
-	if (shapes == null) {
+	local heights = choose_heights(land, limits)
+	if (heights == null) {
 		return "The edges of the grid block are too far apart in height"
 	}
-	local steps = find_steps(shapes)
-	foreach (pair in steps) {
-		foreach (p in pair) {
-			if (land[tile_key(p[0], p[1])].fixed) {
-				return "A road or the map edge does not fit the grid block"
-			}
+	local shapes = road_shapes(heights)
+	local steps = find_steps(heights)
+	foreach (step in steps) {
+		if (land[step.a.key].fixed || land[step.b.key].fixed) {
+			return "A road or the map edge does not fit the grid block"
 		}
 	}
 	local step_shapes = add_steps(shapes, steps)
@@ -700,9 +893,8 @@ function plan_block(player, ox, oy, stop, road)
 		changes = changes,
 		steps = steps,
 		step_changes = step_changes,
-		// the roads while the steps are there, and the whole roads
-		pieces = road_pieces(steps),
-		roads = road_pieces([])
+		// the roads while the steps are there
+		pieces = cut_roads(steps)
 	}
 }
 
@@ -782,11 +974,11 @@ function build_block(player, plan)
 {
 	local ox = plan.ox
 	local oy = plan.oy
-	local tile = @(x, y) square_x(ox + x, oy + y).get_ground_tile()
+	local tile = @(spot) square_x(ox + spot.x, oy + spot.y).get_ground_tile()
 	local build_roads = function(pieces) {
 		foreach (piece in pieces) {
-			local start = tile(piece[0][0], piece[0][1])
-			local end = tile(piece[1][0], piece[1][1])
+			local start = tile(piece.a)
+			local end = tile(piece.b)
 			local err = command_x.build_road(player, start, end, plan.road, true, true)
 			if (err != null) {
 				return err
@@ -805,20 +997,17 @@ function build_block(player, plan)
 		return err
 	}
 
-	foreach (p in grid_stop_chain) {
-		err = command_x.build_station(player, tile(p[0], p[1]), plan.stop)
+	foreach (spot in grid_stop_spots) {
+		err = command_x.build_station(player, tile(spot), plan.stop)
 		if (err != null) {
 			return err
 		}
 	}
 	local remover = command_x(tool_remover)
-	foreach (p in grid_stop_chain) {
-		if (is_permanent_stop(p[0], p[1])) {
-			continue
-		}
+	foreach (spot in grid_temporary_spots) {
 		// The tool removes one thing at a time, and a city car before the stop.
-		while (tile(p[0], p[1]).find_object(mo_building) != null) {
-			err = remover.work(player, tile(p[0], p[1]))
+		while (tile(spot).find_object(mo_building) != null) {
+			err = remover.work(player, tile(spot))
 			if (err != null) {
 				return err
 			}
@@ -830,9 +1019,9 @@ function build_block(player, plan)
 
 	// The stops are joined, so the steps can become ramps.
 	local way_remover = command_x(tool_remove_way)
-	foreach (pair in plan.steps) {
-		local start = tile(pair[0][0], pair[0][1])
-		local end = tile(pair[1][0], pair[1][1])
+	foreach (step in plan.steps) {
+		local start = tile(step.a)
+		local end = tile(step.b)
 		err = way_remover.work(player, start, end, "" + wt_road)
 		if (err != null) {
 			return err
@@ -842,7 +1031,7 @@ function build_block(player, plan)
 	if (err != null) {
 		return err
 	}
-	return build_roads(plan.roads)
+	return build_roads(grid_roads)
 }
 
 // Build the block that the tile at pos belongs to, with the first available of
@@ -852,6 +1041,7 @@ function build_grid_block(player, pos, stop_names)
 {
 	local ox = pos.x / GRID_STEP * GRID_STEP
 	local oy = pos.y / GRID_STEP * GRID_STEP
+	prepare_grid()
 	// If something changes while the tool plans and waits, it plans again.
 	while (true) {
 		local stop = pick_stop(stop_names)

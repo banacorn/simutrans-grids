@@ -160,19 +160,23 @@ function block_road_row(left, top, y)
 
 // The block at (left,top) has the given land, all its roads, and its four stops
 // as one station. land holds its 13 rows, as land_row writes them.
-function assert_block(left, top, land, what)
+function assert_block(left, top, land, what, turned = false)
 {
+	local plain = turned ? "5..5..5..5..5" : "5.....5.....5"
+	local first = turned ? "6AAEAAEAAEAAC" : "6AAAAAEAAAAAC"
+	local last = turned ? "3AABAABAABAA9" : "3AAAAABAAAAA9"
+	local across = turned ? "7AAFAAFAAFAAD" : "7AAAAAFAAAAAD"
 	for (local y = 0; y <= 12; y++) {
 		assert_equal(land_row(left, top + y), land[y], what + ", land in row " + y)
-		local roads = "5.....5.....5"
+		local roads = plain
 		if (y == 0) {
-			roads = "6AAAAAEAAAAAC"
+			roads = first
 		}
 		else if (y == 12) {
-			roads = "3AAAAABAAAAA9"
+			roads = last
 		}
-		else if (y % 3 == 0) {
-			roads = "7AAAAAFAAAAAD"
+		else if (y % (turned ? 6 : 3) == 0) {
+			roads = across
 		}
 		assert_equal(block_road_row(left, top, y), roads, what + ", roads in row " + y)
 	}

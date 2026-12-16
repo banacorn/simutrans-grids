@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Draw icons/grids.png: placeholder icons for the grid tools.
 
-The PNG is a strip of six 32x32 cells, which makeobj reads as grids.0.0 to
-grids.0.5:
+The PNG is a strip of seven 192x192 cells, the size of a tile in pak192.comic.
+makeobj reads them as grids.0.0 to grids.0.6. An icon is the top left 32x32 pixels
+of its cell:
 
   0    the map cursor, a crosshair
   1-4  the tool icons: medium with mail, medium, small with mail, small
   5    the Grids toolbar button
+  6    the marker that the preview puts on a tile of the map, a post
 
 Uses only the standard library. Pixels in 0xE7FFFF are transparent to makeobj.
 """
@@ -15,8 +17,8 @@ import struct
 import zlib
 from pathlib import Path
 
-CELL = 32
-CELLS = 6
+CELL = 192
+CELLS = 7
 WIDTH, HEIGHT = CELLS * CELL, CELL
 
 TRANSPARENT = (0xE7, 0xFF, 0xFF)
@@ -24,6 +26,7 @@ BLACK = (0x00, 0x00, 0x00)
 BLUE = (0x1F, 0x4E, 0x9A)
 GREEN = (0x3C, 0x8C, 0x46)
 GREY = (0x50, 0x50, 0x50)
+RED = (0xDC, 0x32, 0x28)
 WHITE = (0xFF, 0xFF, 0xFF)
 YELLOW = (0xF2, 0xC0, 0x2E)
 
@@ -64,6 +67,13 @@ def draw():
         rect(5, x, 2, x + 2, 30, GREY)
     for y in (2, 8, 15, 22, 28):
         rect(5, 2, y, 30, y + 2, GREY)
+
+    # the marker: a striped post in the middle of the tile, which is at (96,144) on flat
+    # land. It is upright, so that it also looks right on a slope
+    rect(6, 86, 70, 106, 148, BLACK)
+    for stripe in range(6):
+        top = 73 + 12 * stripe
+        rect(6, 89, top, 103, top + 12, WHITE if stripe % 2 else RED)
     return px
 
 

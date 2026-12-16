@@ -50,7 +50,7 @@ $(GAME_DIR): | $(SRC)
 	mv build/game.part $(GAME_DIR)
 
 $(ICONS_PAK): icons/grids-icons.dat icons/grids.png $(MAKEOBJ)
-	$(MAKEOBJ) pak32 $@ icons/grids-icons.dat
+	$(MAKEOBJ) pak192 $@ icons/grids-icons.dat
 
 check: all
 	@expected="Makeobj version $$(sed -n 's/^#define MAKEOBJ_VERSION "\(.*\)"$$/\1/p' $(SRC)/src/simutrans/simversion.h) for Simutrans $(SIMUTRANS_TAG) and higher"; \

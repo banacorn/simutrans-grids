@@ -1,0 +1,129 @@
+// Tests the tool that adds missing stops to a block. The map is the flat one of
+// neighbours_1930. The blocks that the tests build stay, so every test uses blocks of
+// its own.
+
+include("../helpers")
+
+map.file = "flat-40x40.sve"
+
+scenario.short_description = "Grid tool tests: stops"
+scenario.author = "grids"
+scenario.version = "1"
+
+// a row of flat land, as land_row writes it
+flat <- "0.0.0.0.0.0.0.0.0.0.0.0.0."
+
+// Build the block at (left,top) with the grid tool, then go back to the stop tool and
+// remove the stops on these tiles of the block.
+function build_block_without(left, top, stops, tool = "grid_medium_mail")
+{
+	load_tool(tool)
+	assert_equal(work(pl, ground(left + 1, top + 1)), null, "grid block")
+	foreach (p in stops) {
+		assert_equal(command_x(tool_remover).work(pl, ground(left + p[0], top + p[1])), null, "remove a stop")
+	}
+	load_tool("grid_stops")
+	// as in pak192.comic. The map has another value
+	::stop_reach <- @() 2
+}
+
+// A block without stops gets the same four as from the grid tool, as one station.
+function test_empty_block()
+{
+	build_block_without(0, 0, [[3, 3], [9, 3], [3, 9], [9, 9]])
+	assert_equal(work(pl, ground(1, 1)), null, "empty, result")
+	assert_equal(block_stations(0, 0), " (3,3)(9,3)(3,9)(9,9)", "empty, stations")
+	assert_block(0, 0, array(13, flat), "empty")
+	assert_equal(work(pl, ground(1, 1)), "Stops cover all land of this block already", "full, result")
+	assert_equal(block_stations(0, 0), " (3,3)(9,3)(3,9)(9,9)", "full, stations")
+}
+
+// The other two stops join the one that is there, across the roads and on ramps. They
+// are of the same kind.
+function test_missing_stops()
+{
+	raise(18, 3, 2)
+	build_block_without(12, 0, [[9, 3], [3, 9], [9, 9]])
+	assert_equal(work(pl, ground(13, 1)), null, "missing, result")
+	assert_equal(block_stations(12, 0), " (15,3)(21,3)(15,9)(21,9)", "missing, stations")
+
+	build_block_without(24, 0, [[9, 3], [3, 9], [9, 9]], "grid_small_pax")
+	assert_equal(work(pl, ground(25, 1)), null, "small stops, result")
+	assert_equal(block_stations(24, 0), " (27,3)(33,3)(27,9)(33,9)", "small stops, stations")
+	local stop = ground(33, 9).find_object(mo_building).get_desc().get_name()
+	assert_equal(stop, "road_busstop1845small", "small stops, name")
+	// a stop that is not there yet, as one that is not sold any more
+	assert_equal(pick_same_stop("road_busstop2001small_post").get_name(), "road_busstop1845small_post", "same stop of another year")
+}
+
+// The game refuses a piece of the first chain, so the tool takes another way. A chain
+// also stays away from power lines and from stations outside the block.
+function test_refused_piece()
+{
+	build_block_without(12, 12, [[9, 3], [3, 9], [9, 9]])
+	local block = read_tiles(pl, 12, 12)
+	local goal = tile_key(9, 3)
+	local tile = null
+	foreach (key in find_chain(block, goal)) {
+		// a piece on land, not on a road
+		if (tile == null && block.kinds[key] == 1) tile = tile_of(block, key)
+	}
+	// a house that came after the tool had read the block
+	assert_equal(command_x(tool_add_city).work(player_x(1), ground(38, 2)), null, "town")
+	assert_equal(command_x(tool_build_house).work(player_x(1), tile, "1#res_cl0_E0_01_01"), null, "house")
+	assert_equal(build_joined_stop(pl, block, goal), true, "refused piece, result")
+	assert_equal(block_stations(12, 12), " (15,15)(21,15)", "refused piece, stations")
+	assert_equal(ground(tile.x, tile.y).find_object(mo_building).get_desc().get_name(), "res_cl0_E0_01_01", "house after")
+
+	local line = way_desc_x.get_available_ways(wt_power, st_flat)[0]
+	assert_equal(command_x.build_way(pl, ground(20, 20), ground(22, 20), line, true), null, "power line")
+	assert_equal(read_tiles(pl, 12, 12).kinds[tile_key(9, 8)], 0, "power line, kind of its tile")
+	// the station of the block to the left, next to the outer road
+	assert_equal(block.kinds[tile_key(0, 8)], 2, "outer road, kind before")
+	local road = way_desc_x.get_default_way_desc(wt_road)
+	assert_equal(command_x.build_road(pl, ground(10, 20), ground(11, 20), road, true, true), null, "road outside")
+	assert_equal(command_x.build_station(pl, ground(11, 20), block.stop), null, "station outside")
+	assert_equal(read_tiles(pl, 12, 12).kinds[tile_key(0, 8)], 0, "outer road, kind after")
+	assert_equal(command_x(tool_remover).work(pl, ground(11, 20)), null, "remove the station outside")
+	assert_equal(command_x(tool_remove_way).work(pl, ground(10, 20), ground(11, 20), "" + wt_road), null, "remove the road outside")
+}
+
+// Years without a building for the land: the chain only has roads.
+function test_no_extension()
+{
+	local pick = pick_extension
+	build_block_without(0, 12, [[9, 3], [3, 9], [9, 9]])
+	::pick_extension <- @() null
+	assert_equal(work(pl, ground(1, 13)), null, "only roads, result")
+	assert_equal(block_stations(0, 12), " (3,15)(9,15)(3,21)(9,21)", "only roads, stations")
+
+	// Two pieces of road that nothing joins: the longer one covers more land.
+	local road = way_desc_x.get_default_way_desc(wt_road)
+	assert_equal(command_x.build_road(pl, ground(27, 15), ground(28, 15), road, true, true), null, "short road")
+	assert_equal(command_x.build_road(pl, ground(26, 21), ground(33, 21), road, true, true), null, "long road")
+	assert_equal(work(pl, ground(25, 13)), null, "two roads, result")
+	assert_equal(block_stations(24, 12), " (27,21)(28,21)(33,21)", "two roads, stations")
+	assert_equal(work(pl, ground(25, 13)), "There is no place for another stop in this block", "other road, result")
+	assert_equal(block_stations(24, 12), " (27,21)(28,21)(33,21)", "other road, stations")
+	::pick_extension <- pick
+}
+
+// A town hall on the middle junction keeps the grid tool from joining the stops. The
+// chain goes around it. This test is the last one, because its town could grow.
+function test_town_hall()
+{
+	assert_equal(command_x(tool_add_city).work(player_x(1), ground(30, 30)), null, "town")
+	build_block_without(24, 24, [])
+	assert_equal(block_stations(24, 24), " (27,27)", "town hall, stations before")
+	assert_equal(work(pl, ground(25, 25)), null, "town hall, result")
+	assert_equal(block_stations(24, 24), " (27,27)(28,27)(33,27)(29,32)(32,32)(27,33)(33,33)", "town hall, stations")
+	assert_equal(ground(30, 30).find_object(mo_building).get_desc().get_name(), "tow_fw_01", "town hall")
+}
+
+function start()
+{
+	load_tool("grid_medium_mail")
+	// in 1/100 credits: enough for every test
+	pl.book_cash(100000000000)
+	run_tests([test_empty_block, test_missing_stops, test_refused_piece, test_no_extension, test_town_hall])
+}

@@ -107,6 +107,21 @@ function station_tiles(x, y)
 	return tiles.reduce(@(list, tile) list + "(" + tile.x + "," + tile.y + ")", "")
 }
 
+// All stations of the block at (left,top), each as station_tiles writes it.
+function block_stations(left, top)
+{
+	local stations = []
+	for (local y = top; y <= top + 12; y++) {
+		for (local x = left; x <= left + 12; x++) {
+			if (ground(x, y).find_object(mo_building) != null && halt_x.get_halt(ground(x, y), pl) != null) {
+				local tiles = station_tiles(x, y)
+				if (stations.find(tiles) == null) stations.append(tiles)
+			}
+		}
+	}
+	return stations.reduce(@(list, tiles) list + " " + tiles, "")
+}
+
 // Raise a tile by some levels, as the public player, who always has the money.
 function raise(x, y, levels)
 {

@@ -104,6 +104,8 @@ On 60 random maps with hills, holes, roads, bridges, railways and another compan
 
 On a hilly map of 100x100 tiles with one town hall, the tool built 60 of the 64 blocks, each with its four stops in one station. The town hall stood where the other four meet. With the town hall inside a building slot, those four could be built too. A block cost between about 28,000 and 160,000 credits, at 2,000 for each slope change.
 
+A block that has to change a road that it shares with a turned block takes a little more. With every second block of the hills scenario turned, the 18 blocks of both patterns took up to 38,648 operations, and none of them needed a pause.
+
 ## Keeping it fast
 
 After the first click, which also works out the grid, a click is instant if two things hold: at least 40,000 operations are left when `save_operations` looks, a few operations after the click, which is normal while the tool is selected, and the planning leaves enough of them for the building. Fewer operations than now do not make such a click faster. Before building, the tool wants 3,500 operations and 35 for each slope change (`has_operations`). That is a little more than building takes, so the wait can come back a little before a block reaches 40,000. The dearest block of the hills test takes 36,953 after the first one, so there is not much room.

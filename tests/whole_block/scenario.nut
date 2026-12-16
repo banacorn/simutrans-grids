@@ -53,7 +53,7 @@ function test_one_go()
 	plan_block = function(player, ox, oy, stop, road) {
 		local plan = make_plan(player, ox, oy, stop, road)
 		// far more slope changes than the game has operations for
-		plan.changes = array(10000)
+		plan.change_count = 10000
 		return plan
 	}
 	assert_refused(0, 0, "The grid block is too much to build in one go", "too many changes")

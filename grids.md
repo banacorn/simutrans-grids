@@ -81,6 +81,12 @@ The tool checks all of this first. It changes nothing and says why if:
 - the road chosen in the road tool is not one that can be built on the ground now,
 - the land has to change, and the player does not have enough money for that and for the roads and stops. The message says about what the block costs.
 
+## Preview
+
+A click with Ctrl, or with Command on a Mac, builds nothing. It shows about what the block costs in the news line at the bottom of the screen. If the block cannot be built, a window says why. The player's money does not matter for this.
+
+- The price counts every slope change, road, stop, tree and stone. Scripts cannot read the price of removing a stop or a stone, so those use the prices of pak192.comic.
+
 ## All or nothing
 
 The tool builds a whole block or changes nothing.

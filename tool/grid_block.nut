@@ -47,7 +47,7 @@ function tile_key(x, y)
 }
 
 // Facts about the grid that are the same for every block. prepare_grid works them
-// out on the first click, because the game cannot pause a script while it loads.
+// out on the first click for each direction of the grid, because the game cannot pause a script while it loads.
 // Tiles are named by their tile_key, and points by their place in grid_points.
 //
 // The 15x15 tiles of a block and the ring around it, as rows. null is land that the
@@ -85,27 +85,35 @@ grid_temporary_spots <- null
 // The whole roads, from a to b.
 grid_roads <- null
 
-function prepare_grid()
+// What prepare_grid worked out, for the grid as drawn in grids.md and turned by 90
+// degrees. Turned, x and y are swapped.
+grids <- [null, null]
+
+function prepare_grid(turned = false)
 {
-	if (grid_kinds != null) {
+	local made = grids[turned ? 1 : 0]
+	if (made != null) {
+		use_grid(made)
 		return
 	}
+	// The loops below work on the grid that is not turned. key_of and spot swap x and y.
+	local key_of = turned ? @(x, y) tile_key(y, x) : tile_key
 	local stops = {}
 	local kinds = array(ROW * ROW)
 	foreach (p in grid_stop_chain) {
-		stops[tile_key(p[0], p[1])] <- true
+		stops[key_of(p[0], p[1])] <- true
 		for (local y = p[1] - 1; y <= p[1] + 1; y++) {
 			for (local x = p[0] - 1; x <= p[0] + 1; x++) {
-				kinds[tile_key(x, y)] = { road = false, near = true }
+				kinds[key_of(x, y)] = { road = false, near = true }
 			}
 		}
 	}
 	local points = []
 	local add_tile = function(x, y, flat, vertical, before, after) {
-		local key = tile_key(x, y)
+		local key = key_of(x, y)
 		kinds[key] = {
-			x = x, y = y, road = true, near = kinds[key] != null, stop = key in stops,
-			flat = flat, vertical = vertical, before = before, after = after
+			x = turned ? y : x, y = turned ? x : y, road = true, near = kinds[key] != null, stop = key in stops,
+			flat = flat, vertical = vertical != turned, before = before, after = after
 		}
 	}
 
@@ -115,8 +123,8 @@ function prepare_grid()
 	foreach (row, xs in flat_xs) {
 		foreach (x in xs) {
 			local i = points.len()
-			point_at[tile_key(x, 3 * row)] <- i
-			points.append({ key = tile_key(x, 3 * row), side = 0 })
+			point_at[key_of(x, 3 * row)] <- i
+			points.append({ key = key_of(x, 3 * row), side = 0 })
 			add_tile(x, 3 * row, true, false, i, i)
 		}
 	}
@@ -125,14 +133,14 @@ function prepare_grid()
 	local short_roads = []
 	local long_roads = []
 	local add_ramps = function(x, y, dx, dy, count) {
-		local first = point_at[tile_key(x, y)]
-		local last = point_at[tile_key(x + (count + 1) * dx, y + (count + 1) * dy)]
+		local first = point_at[key_of(x, y)]
+		local last = point_at[key_of(x + (count + 1) * dx, y + (count + 1) * dy)]
 		local before = first
 		for (local i = 1; i <= count; i++) {
 			local after = last
 			if (i < count) {
 				after = points.len()
-				points.append({ key = tile_key(x + i * dx, y + i * dy), side = dx == 0 ? SIDE_SOUTH : SIDE_EAST })
+				points.append({ key = key_of(x + i * dx, y + i * dy), side = (dx == 0) != turned ? SIDE_SOUTH : SIDE_EAST })
 			}
 			add_tile(x + i * dx, y + i * dy, false, dx == 0, before, after)
 			before = after
@@ -181,40 +189,65 @@ function prepare_grid()
 		links.extend(across[row])
 	}
 
-	grid_points = points
-	grid_short_roads = short_roads
-	grid_long_roads = long_roads
-	grid_links = links
-	grid_road_keys = []
+	local road_keys = []
 	foreach (key, kind in kinds) {
 		if (kind != null && kind.road) {
-			grid_road_keys.append(key)
+			road_keys.append(key)
 		}
 	}
-	local spot = @(p) { x = p[0], y = p[1], key = tile_key(p[0], p[1]) }
-	grid_stop_spots = grid_stop_chain.map(spot)
-	grid_temporary_spots = grid_stop_chain.filter(@(i, p) !is_permanent_stop(p[0], p[1])).map(spot)
-	grid_roads = []
+	local spot = @(p) { x = turned ? p[1] : p[0], y = turned ? p[0] : p[1], key = key_of(p[0], p[1]) }
+	// The game cannot pause a script inside map or filter, so this is a loop.
+	local stop_spots = []
+	local temporary_spots = []
+	foreach (p in grid_stop_chain) {
+		stop_spots.append(spot(p))
+		if (!is_permanent_stop(p[0], p[1])) {
+			temporary_spots.append(spot(p))
+		}
+	}
+	local roads = []
 	foreach (x in grid_road_xs) {
-		grid_roads.append({ a = spot([x, 0]), b = spot([x, GRID_STEP]) })
+		roads.append({ a = spot([x, 0]), b = spot([x, GRID_STEP]) })
 	}
 	foreach (y in grid_road_ys) {
-		grid_roads.append({ a = spot([0, y]), b = spot([GRID_STEP, y]) })
+		roads.append({ a = spot([0, y]), b = spot([GRID_STEP, y]) })
 	}
-	grid_pair_points = []
+	local pair_points = []
 	foreach (pair in grid_pairs) {
 		local a = spot(pair[0])
 		local b = spot(pair[1])
-		grid_pair_points.append({
+		pair_points.append({
 			a = a, b = b, before = kinds[a.key].before, middle = kinds[a.key].after, after = kinds[b.key].after
 		})
 	}
-	grid_rows = []
+	local rows = []
 	for (local row = 0; row < ROW; row++) {
-		grid_rows.append(kinds.slice(ROW * row, ROW * (row + 1)))
+		rows.append(kinds.slice(ROW * row, ROW * (row + 1)))
 	}
-	// last, because it shows that all of this is done
-	grid_kinds = kinds
+	made = {
+		rows = rows, kinds = kinds, road_keys = road_keys, points = points,
+		short_roads = short_roads, long_roads = long_roads, links = links,
+		pair_points = pair_points, stop_spots = stop_spots, temporary_spots = temporary_spots,
+		roads = roads
+	}
+	grids[turned ? 1 : 0] = made
+	use_grid(made)
+}
+
+// Make the functions below work with this grid.
+function use_grid(made)
+{
+	grid_rows = made.rows
+	grid_kinds = made.kinds
+	grid_road_keys = made.road_keys
+	grid_points = made.points
+	grid_short_roads = made.short_roads
+	grid_long_roads = made.long_roads
+	grid_links = made.links
+	grid_pair_points = made.pair_points
+	grid_stop_spots = made.stop_spots
+	grid_temporary_spots = made.temporary_spots
+	grid_roads = made.roads
 }
 
 // The heights of a tile at the two ends of its road, north or west first. An edge
@@ -1268,26 +1301,27 @@ function preview_block(player, ox, oy, stop_names)
 }
 
 // What a click on the tile at pos does: build its block, or only show a preview if
-// Ctrl is pressed. On a Mac, the Command key counts as Ctrl.
+// Ctrl is pressed. With Shift, the block is turned by 90 degrees. On a Mac, the Command key counts as Ctrl.
 // Returns null, or an error message.
 function click_grid_block(player, pos, keys, stop_names)
 {
 	outline = null
+	local turned = (keys & shift_pressed) != 0
 	if ((keys & ctrl_pressed) == 0) {
-		return build_grid_block(player, pos, stop_names)
+		return build_grid_block(player, pos, stop_names, turned)
 	}
-	prepare_grid()
+	prepare_grid(turned)
 	return preview_block(player, pos.x / GRID_STEP * GRID_STEP, pos.y / GRID_STEP * GRID_STEP, stop_names)
 }
 
 // Build the block that the tile at pos belongs to, with the first available of
-// the named bus stops.
+// the named bus stops. turned says whether the block is turned by 90 degrees.
 // Returns null, or an error message.
-function build_grid_block(player, pos, stop_names)
+function build_grid_block(player, pos, stop_names, turned)
 {
 	local ox = pos.x / GRID_STEP * GRID_STEP
 	local oy = pos.y / GRID_STEP * GRID_STEP
-	prepare_grid()
+	prepare_grid(turned)
 	save_operations()
 	local waited = false
 	while (true) {

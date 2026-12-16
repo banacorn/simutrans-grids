@@ -339,6 +339,33 @@ function leave_gaps(blocked)
 			if (touching < 2) delete stands[key]
 		}
 	}
+
+	// A block has only one station, so only the piece of the chain with the most stops
+	// that stay is built. Every stop touches an earlier one or starts a new piece.
+	local pieces = []
+	foreach (spot in grid_stop_spots) {
+		if (!(spot.key in stands)) {
+			continue
+		}
+		local piece = null
+		foreach (other in pieces) {
+			foreach (d in [-ROW - 1, -ROW, -ROW + 1, -1, 1, ROW - 1, ROW, ROW + 1]) {
+				if (spot.key + d in other.keys) piece = other
+			}
+		}
+		if (piece == null) {
+			piece = { keys = {}, size = 0 }
+			pieces.append(piece)
+		}
+		piece.keys[spot.key] <- true
+		if (is_permanent_stop(spot.x, spot.y)) piece.size++
+	}
+	local largest = { keys = {}, size = 0 }
+	foreach (piece in pieces) {
+		if (piece.size > largest.size) largest = piece
+	}
+	stands = largest.keys
+
 	local standing = function(spots) {
 		local list = []
 		foreach (spot in spots) {

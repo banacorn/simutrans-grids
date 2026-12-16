@@ -8,6 +8,7 @@ A private Simutrans mod made of scripted tools, for Simutrans 125.0.1 from Steam
 
 ```
 tool/grid_block.nut           the grid logic that the tools share
+tool/grid_stops/tool.nut      the tool that adds missing stops
 tool/<name>/tool.nut          a tool's script
 tool/<name>/description.tab   a tool's settings: title, tooltip, type, menu, icon
 icons/                        icon images and their makeobj definition (*.dat)

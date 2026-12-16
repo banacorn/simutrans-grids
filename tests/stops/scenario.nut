@@ -108,6 +108,26 @@ function test_no_extension()
 	::pick_extension <- pick
 }
 
+// The tool refuses a block with two stations, or with one of another company, and
+// changes nothing.
+function test_two_stations()
+{
+	build_block_without(12, 24, [])
+	local stop = building_desc_x("road_busstop1845medium_post")
+	assert_equal(command_x(tool_remover).work(pl, ground(15, 27)), null, "remove a stop")
+	assert_equal(block_stations(12, 24), " (21,27)(15,33)(21,33)", "before the second station")
+	assert_equal(command_x.build_station(pl, ground(15, 27), stop), null, "build the second station")
+	assert_equal(work(pl, ground(13, 25)), "There are two different stations in this block", "two stations, result")
+	assert_equal(block_stations(12, 24), " (15,27) (21,27)(15,33)(21,33)", "two stations, stations")
+
+	world.create_player(2, 1)
+	player_x(2).book_cash(100000000)
+	local road = way_desc_x.get_default_way_desc(wt_road)
+	assert_equal(command_x.build_road(player_x(2), ground(3, 27), ground(5, 27), road, true, true), null, "other road")
+	assert_equal(command_x.build_station(player_x(2), ground(4, 27), stop), null, "other station")
+	assert_equal(work(pl, ground(1, 25)), "The station in this block belongs to another company", "other station, result")
+}
+
 // A town hall on the middle junction keeps the grid tool from joining the stops. The
 // chain goes around it. This test is the last one, because its town could grow.
 function test_town_hall()
@@ -125,5 +145,5 @@ function start()
 	load_tool("grid_medium_mail")
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
-	run_tests([test_empty_block, test_missing_stops, test_refused_piece, test_no_extension, test_town_hall])
+	run_tests([test_empty_block, test_missing_stops, test_refused_piece, test_no_extension, test_two_stations, test_town_hall])
 }

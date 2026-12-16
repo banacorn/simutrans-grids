@@ -19,12 +19,27 @@ function build_road(x1, y1, x2, y2)
 	assert_equal(command_x.build_road(pl, ground(x1, y1), ground(x2, y2), road, true, true), null, "build road")
 }
 
-// Only roads at the left edge of the block need ramps.
-function test_uneven_roads()
+// A click with Ctrl shows the price and builds nothing.
+function test_preview()
 {
 	raise(12, 15, 1)
 	raise(13, 15, 1)
 	assert_equal(is_valid_pos(pl, ground(13, 13), null), 1, "clicks that the tool needs")
+	assert_equal(preview(13, 13), "null: Grid block: about 36,089 credits (18,18)", "preview, text")
+	assert_no_roads("preview")
+	assert_equal(buildings(), "", "preview, buildings")
+
+	// a preview of another block, and a block that cannot be built
+	assert_equal(preview(1, 1), "null: Grid block: about 30,089 credits (6,6)", "flat block, text")
+	assert_equal(preview(37, 37), "The grid block does not fit on the map: ", "refused preview, text")
+
+	// the next test builds the block
+	preview(13, 13)
+}
+
+// Only roads at the left edge of the block need ramps.
+function test_uneven_roads()
+{
 	assert_equal(work(pl, ground(13, 13)), null, "uneven roads, result")
 
 	local land = array(13, flat)
@@ -131,5 +146,5 @@ function start()
 	load_tool("grid_medium_mail")
 	// in 1/100 credits: enough to shape the land for every test
 	pl.book_cash(100000000000)
-	run_tests([test_uneven_roads, test_uneven_stops, test_fixed_tiles, test_refusals])
+	run_tests([test_preview, test_uneven_roads, test_uneven_stops, test_fixed_tiles, test_refusals])
 }

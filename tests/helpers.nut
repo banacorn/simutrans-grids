@@ -9,16 +9,31 @@ pl <- player_x(0)
 // Include a tool's script. The game pauses a test that runs for long, but it
 // cannot pause an include, which fails if the test has few operations left.
 // After sleep() the test has its full number of operations again.
+// The game gives scenarios another function for messages than tools, so the tests
+// keep what the tool would show in the news line.
 function load_tool(name)
 {
 	sleep()
 	include(name)
+	::show_news <- function(player, text, pos) {
+		news.append(text + " (" + pos.x + "," + pos.y + ")")
+	}
 }
+
+news <- []
 
 // Click on a tile with the tool.
 function work(player, pos, keys = 0)
 {
 	return do_work(player, pos, null, keys)
+}
+
+// Preview the block of the tile at (x,y). Returns the result and the news.
+function preview(x, y)
+{
+	news.clear()
+	local result = work(pl, ground(x, y), ctrl_pressed)
+	return result + ": " + news.reduce(@(list, text) list + ", " + text, "").slice(news.len() > 0 ? 2 : 0)
 }
 
 function assert_equal(actual, expected, what)

@@ -20,7 +20,7 @@ build/                        generated files (Simutrans source, makeobj, paks);
 ## How a tool gets a button
 
 - Its `description.tab` sets `menu=grids`. Every tool with that menu shows up in the Grids toolbar, which the Grids button in the main toolbar opens.
-- Its `description.tab` sets `icon=<name>`, naming a cursor object in the repo's icon pak. Image 0 is the cursor and image 1 is the toolbar icon, 32×32 each. A tool with no icon gets no button.
+- Its `description.tab` sets `icon=<name>`, naming a cursor object in the repo's icon pak. Image 0 is the cursor and image 1 is the toolbar icon, 32×32 each. Image 2 is the marker that `mark_tile` puts on the map, as large as a tile. A tool with no icon gets no button.
 
 ## Build, install and test
 

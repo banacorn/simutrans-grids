@@ -91,7 +91,7 @@ A road cannot go through a town hall. If a tile between two junctions is blocked
 
 A tile is blocked if there is water on it, if a bridge or tunnel is too close above or below it, or if there is anything on it that the tool does not know to be harmless. Trees, stones, people, cars, signs and roads are harmless. So is a crossing with another way, or your own stop, on a tile that the road already goes straight through.
 
-The stops on the other edges are built as usual. The tool builds only the temporary stops that still join something, so a block with a gap in the middle can have several stations.
+The tool never builds more than one station in a block. If a gap in the middle breaks the chain of stops into pieces, the tool builds only the piece with the most stops, and only the temporary stops that it needs.
 
 ## Preview
 

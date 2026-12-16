@@ -50,6 +50,7 @@ File names and line numbers are from the source of Simutrans 125.0.1, in `build/
 - The rules for houses look for a road next to the tile. They do not compare heights, so houses also grow next to a cliff (`bewerte_loc`, `simutrans/world/simcity.cc:185`).
 - Houses can stand on slopes. A building of several tiles needs them all to reach the same height, so uneven land gets fewer large buildings.
 - A town does not build at the edge of the map.
+- A station building that extends a station can stand on a slope and joins a station that it touches, also diagonally. When it is removed, the game works out the land from the corners of the grid, so a tile next to a reshaped road can come back lower or sloped. Tried. In pak192.comic the first ones are from 1887.
 
 ## How the game runs scripts
 
@@ -105,6 +106,8 @@ On 60 random maps with hills, holes, roads, bridges, railways and another compan
 On a hilly map of 100x100 tiles with one town hall, the tool built 60 of the 64 blocks, each with its four stops in one station. The town hall stood where the other four meet. With the town hall inside a building slot, those four could be built too. That was before the tool left gaps. A block cost between about 28,000 and 160,000 credits, at 2,000 for each slope change.
 
 A block that has to change a road that it shares with a turned block takes a little more. With every second block of the hills scenario turned, the 18 blocks of both patterns took up to 38,648 operations, and none of them needed a pause.
+
+The stop tool took about 93,000 operations for a block on average, and 144,748 at most, on 280 blocks with random town halls, houses, railways, ponds and hills. It may be paused while it plans. The game does not pause it while a chain of temporary pieces is there. After each click the block had one station, and no building or road was lost.
 
 ## Keeping it fast
 

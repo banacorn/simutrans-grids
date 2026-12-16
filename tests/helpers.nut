@@ -35,10 +35,10 @@ function work(player, pos, keys = 0)
 }
 
 // Preview the block of the tile at (x,y). Returns the result and the news.
-function preview(x, y)
+function preview(x, y, keys = 0)
 {
 	news.clear()
-	local result = work(pl, ground(x, y), ctrl_pressed)
+	local result = work(pl, ground(x, y), ctrl_pressed | keys)
 	return result + ": " + news.reduce(@(list, text) list + ", " + text, "").slice(news.len() > 0 ? 2 : 0)
 }
 

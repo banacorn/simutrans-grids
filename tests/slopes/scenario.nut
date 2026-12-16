@@ -34,13 +34,13 @@ function marked()
 	return list
 }
 
-// What marked() returns if only the block at (left,top) has markers.
-function block_markers(left, top)
+// What marked() returns if only the roads of the block at (left,top) have markers.
+function block_markers(left, top, turned = false)
 {
 	local list = ""
 	for (local y = top; y <= top + 12; y++) {
 		for (local x = left; x <= left + 12; x++) {
-			if (x == left || x == left + 12 || y == top || y == top + 12) {
+			if ((x - left) % (turned ? 3 : 6) == 0 || (y - top) % (turned ? 6 : 3) == 0) {
 				list += "(" + x + "," + y + "," + ground(x, y).z + ")"
 			}
 		}
@@ -48,7 +48,7 @@ function block_markers(left, top)
 	return list
 }
 
-// A click with Ctrl shows the price and marks the outermost tiles of the block.
+// A click with Ctrl shows the price and marks the roads of the block.
 function test_preview()
 {
 	raise(12, 15, 1)
@@ -71,6 +71,8 @@ function test_preview()
 	// a preview of another block, and a block that cannot be built
 	assert_equal(preview(1, 1), "null: Grid block: about 30,089 credits (6,6)", "flat block, text")
 	assert_equal(marked(), block_markers(0, 0), "flat block, markers")
+	assert_equal(preview(1, 1, shift_pressed), "null: Grid block: about 30,089 credits (6,6)", "turned block, text")
+	assert_equal(marked(), block_markers(0, 0, true), "turned block, markers")
 	assert_equal(preview(37, 37), "The grid block does not fit on the map: ", "refused preview, text")
 	init(pl)
 	step()

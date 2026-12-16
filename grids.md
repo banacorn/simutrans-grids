@@ -69,11 +69,14 @@ A pair that is flat in the end anyway needs no step. On flat land there are none
 
 The game does not reshape the edge of the map or a tile with a road. Those tiles stay as they are, and the other heights are chosen to fit them.
 
+There is one exception. A block and a turned one can share a road that has a junction every 3 tiles for one of them, but only every 6 for the other. If the road that is there slopes where the new block needs a junction, the tool takes the road off between the two junctions around that place, reshapes the 5 tiles between them, and lays the road again. Nothing else of the other block changes.
+
 The tool checks all of this first. It changes nothing and says why if:
 
 - the ramps would leave a cliff of more than 4 levels, which the game does not allow,
 - a fixed tile is sloped where the block needs a flat tile, is too steep for a ramp, or is in the way of a step,
 - two fixed tiles are too far apart in height for the ramps between them,
+- a shared road has to change, but a vehicle other than a city car is on it, it is at the edge of the map or belongs to another company, or something else is on it or joins it there,
 - there is water on a road tile, or a road tile would change to the height of water that touches it, or lower,
 - there is anything on a road tile that the tool does not know to be harmless. Trees, stones, people, cars and roads are harmless. So is a crossing with another way, or your own stop, on an ordinary road tile that the road already goes straight through,
 - there is another company's road, a side road, a sign or an overhead line where a stop goes,

@@ -85,6 +85,10 @@ grid_temporary_spots <- null
 // The whole roads, from a to b.
 grid_roads <- null
 
+// The halves of the two outer roads that other roads join every 3 tiles: from the spot
+// a to the spot b, with the keys of the tiles between them and of the one in the middle.
+grid_sides <- null
+
 // What prepare_grid worked out, for the grid as drawn in grids.md and turned by 90
 // degrees. Turned, x and y are swapped.
 grids <- [null, null]
@@ -220,6 +224,16 @@ function prepare_grid(turned = false)
 			a = a, b = b, before = kinds[a.key].before, middle = kinds[a.key].after, after = kinds[b.key].after
 		})
 	}
+	local sides = []
+	foreach (x in [0, GRID_STEP]) {
+		foreach (y in [0, 6]) {
+			local keys = []
+			for (local i = 1; i <= 5; i++) {
+				keys.append(key_of(x, y + i))
+			}
+			sides.append({ a = spot([x, y]), b = spot([x, y + 6]), middle = key_of(x, y + 3), keys = keys })
+		}
+	}
 	local rows = []
 	for (local row = 0; row < ROW; row++) {
 		rows.append(kinds.slice(ROW * row, ROW * (row + 1)))
@@ -228,7 +242,7 @@ function prepare_grid(turned = false)
 		rows = rows, kinds = kinds, road_keys = road_keys, points = points,
 		short_roads = short_roads, long_roads = long_roads, links = links,
 		pair_points = pair_points, stop_spots = stop_spots, temporary_spots = temporary_spots,
-		roads = roads
+		roads = roads, sides = sides
 	}
 	grids[turned ? 1 : 0] = made
 	use_grid(made)
@@ -248,6 +262,7 @@ function use_grid(made)
 	grid_stop_spots = made.stop_spots
 	grid_temporary_spots = made.temporary_spots
 	grid_roads = made.roads
+	grid_sides = made.sides
 }
 
 // The heights of a tile at the two ends of its road, north or west first. An edge
@@ -356,6 +371,8 @@ function has_stops(ox, oy)
 	}
 	return true
 }
+
+const ROAD_DOES_NOT_FIT = "A road or the map edge does not fit the grid block"
 
 // How many levels more than the way height clearance a bridge or tunnel has to be
 // below or above a road tile. They are a little generous, because slopes take up
@@ -471,6 +488,85 @@ function read_block(player, ox, oy, stop)
 		return "Another station is too close to the stops of the grid block"
 	}
 	return { zs = zs, slopes = slopes, water = water, fixed = fixed, road_cost = road_cost, clear = clear }
+}
+
+// Whether the road on a tile can be taken off, so that the tile can change. along is the
+// direction of the road. A junction keeps its other roads, and has to have one that
+// leaves to the side: otherwise the game could remove it too.
+// Returns null, or why not.
+function free_error(player, tile, along, junction)
+{
+	local dirs = tile.get_way_dirs(wt_road)
+	if (junction ? (dirs & ~along) == 0 : dirs != along) {
+		return ROAD_DOES_NOT_FIT
+	}
+	foreach (object in tile.get_objects()) {
+		local type = object.get_type()
+		if (type == mo_car) {
+			return "A vehicle is on a road that the grid block has to change"
+		}
+		if (type == mo_way && object.get_waytype() == wt_road) {
+			local owner = object.get_owner()
+			if (owner.is_valid() && owner.nr != player.nr && owner.nr != 1) {
+				return ROAD_DOES_NOT_FIT
+			}
+		}
+		else if (!(type in harmless_objects) || !harmless_objects[type]) {
+			return ROAD_DOES_NOT_FIT
+		}
+	}
+	return null
+}
+
+// Find the sides where the road of a neighbour slopes at a tile that has to be flat for
+// this block. Their tiles between the junctions are not fixed: build_block takes the road
+// off first. They go from land.fixed to land.freed, a list of entries of grid_sides.
+// Returns null, or an error message.
+function free_sides(player, land, ox, oy)
+{
+	local freed = []
+	foreach (side in grid_sides) {
+		if (land.slopes[side.middle] != slope.flat && land.fixed.find(side.middle) != null) {
+			freed.append(side)
+		}
+	}
+	land.freed <- freed
+	if (freed.len() == 0) {
+		return null
+	}
+	local size = world.get_size()
+	local keys = {}
+	foreach (side in freed) {
+		local middle = grid_kinds[side.middle]
+		local x = ox + middle.x
+		local y = oy + middle.y
+		if (x == 0 || y == 0 || x == size.x - 1 || y == size.y - 1) {
+			return ROAD_DOES_NOT_FIT
+		}
+		local along = side.a.x == side.b.x ? dir.northsouth : dir.eastwest
+		foreach (spot in [side.a, side.b]) {
+			local err = free_error(player, square_x(ox + spot.x, oy + spot.y).get_ground_tile(), along, true)
+			if (err != null) {
+				return err
+			}
+		}
+		foreach (key in side.keys) {
+			local kind = grid_kinds[key]
+			local err = free_error(player, square_x(ox + kind.x, oy + kind.y).get_ground_tile(), along, false)
+			if (err != null) {
+				return err
+			}
+			keys[key] <- true
+		}
+	}
+	local fixed = []
+	foreach (key in land.fixed) {
+		if (!(key in keys)) {
+			fixed.append(key)
+		}
+	}
+	land.fixed = fixed
+	return null
 }
 
 // The heights that the fixed tiles allow for each point, as { high, low }.
@@ -694,7 +790,7 @@ function find_changes(land, heights, ox, oy)
 	if (steps.len() > 0) {
 		foreach (key in land.fixed) {
 			if (key in step_heights) {
-				return "A road or the map edge does not fit the grid block"
+				return ROAD_DOES_NOT_FIT
 			}
 		}
 	}
@@ -928,6 +1024,12 @@ function estimate_cost(plan)
 	local cost = plan.change_count * command_x.slope_get_price(slope.flat)
 		+ 4 * plan.steps.len() * road_cost
 		+ grid_temporary_spots.len() * REMOVE_STOP_COST
+	local freed = {}
+	foreach (side in plan.freed) {
+		foreach (key in side.keys) {
+			freed[key] <- true
+		}
+	}
 	foreach (key in grid_road_keys) {
 		local kind = grid_kinds[key]
 		local old_road = null
@@ -945,6 +1047,10 @@ function estimate_cost(plan)
 		}
 		if (old_road == null) {
 			cost += road_cost
+		}
+		else if (key in freed) {
+			// removing a road costs as much as laying it
+			cost += old_road.get_cost() + road_cost
 		}
 		else if (old_road.get_name() != plan.road.get_name()) {
 			// replacing a road costs the price of the dearer one
@@ -1003,10 +1109,15 @@ function shape_block(player, ox, oy, stop, road)
 		return land
 	}
 	local limits = null
+	land.freed <- []
 	if (land.fixed.len() > 0) {
+		local err = free_sides(player, land, ox, oy)
+		if (err != null) {
+			return err
+		}
 		limits = fixed_limits(land)
 		if (limits == null) {
-			return "A road or the map edge does not fit the grid block"
+			return ROAD_DOES_NOT_FIT
 		}
 	}
 	local heights = choose_heights(land, limits)
@@ -1039,6 +1150,8 @@ function shape_block(player, ox, oy, stop, road)
 		// then, and the changes that make ramps of them
 		changes = changes,
 		steps = shapes.steps,
+		// the sides whose road has to go before the land changes
+		freed = land.freed,
 		step_changes = step_changes,
 		// the heights of the tiles while the steps are there, and at the end
 		step_zs = step_zs,
@@ -1159,6 +1272,17 @@ function build_block(player, plan)
 		return null
 	}
 
+	// The junctions at the ends keep their heights, so the plan knows them already.
+	local way_remover = command_x(tool_remove_way)
+	foreach (side in plan.freed) {
+		move(pos, side.a)
+		move(end, side.b)
+		local err = way_remover.work(player, pos, end, "" + wt_road)
+		if (err != null) {
+			return err
+		}
+	}
+
 	// Once a tile has its road, it is fixed, so the land comes first.
 	local err = change_land(player, ox, oy, plan.changes)
 	if (err != null) {
@@ -1192,7 +1316,6 @@ function build_block(player, plan)
 	}
 
 	// The stops are joined, so the steps can become ramps.
-	local way_remover = command_x(tool_remove_way)
 	foreach (step in plan.steps) {
 		move(pos, step.a)
 		move(end, step.b)

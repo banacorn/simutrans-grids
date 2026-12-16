@@ -149,7 +149,7 @@ run_toolbar() {
 	expected="$(printf '%s\n' 'toolbars:' '' VIEW SLOPETOOLS ROADTOOLS TRAMTOOLS RAILTOOLS NARROWGAUGE \
 		SHIPTOOLS AIRTOOLS SCHWEBEBAHN MAGLEVTOOLS BUILDINGS SPECIALTOOLS ABRISSTOOLS LISTTOOLS EDITTOOLS \
 		Grids SLOPETOOLSEXTRA TRACKS_TRACK SIGNALS_TRACK SIGNALS_NG 'Last used tools' \
-		'buttons in Grids: 4' 'buttons in the main toolbar: 36')"
+		'buttons in Grids: 5' 'buttons in the main toolbar: 36')"
 	actual="$(echo 'toolbars:'
 		sed -n 's/^.*toolbar_t::update():[[:space:]]*create toolbar //p' "$log"
 		echo "buttons in Grids: $(count_buttons "$log" create Grids)"

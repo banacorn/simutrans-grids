@@ -17,6 +17,7 @@ LINKS = {
     "tool/grid_medium_pax": str(REPO / "tool/grid_medium_pax"),
     "tool/grid_small_mail": str(REPO / "tool/grid_small_mail"),
     "tool/grid_small_pax": str(REPO / "tool/grid_small_pax"),
+    "tool/grid_stops": str(REPO / "tool/grid_stops"),
 }
 
 

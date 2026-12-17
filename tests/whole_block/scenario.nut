@@ -48,8 +48,8 @@ function remove_road(x1, y1, x2, y2)
 function test_one_go()
 {
 	local make_plan = plan_block
-	plan_block = function(player, ox, oy, stop, road) {
-		local plan = make_plan(player, ox, oy, stop, road)
+	plan_block = function(player, ox, oy, road) {
+		local plan = make_plan(player, ox, oy, road)
 		// far more slope changes than the game has operations for
 		plan.change_count = 10000
 		return plan
@@ -77,8 +77,8 @@ function test_changed_land()
 {
 	local make_plan = plan_block
 	local plans = 0
-	plan_block = function(player, ox, oy, stop, road) {
-		local plan = make_plan(player, ox, oy, stop, road)
+	plan_block = function(player, ox, oy, road) {
+		local plan = make_plan(player, ox, oy, road)
 		if (plans++ == 0) {
 			raise(13, 3, 1)
 			// the game only adds operations if fewer than 40000 are left

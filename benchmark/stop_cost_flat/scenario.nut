@@ -44,12 +44,12 @@ function measure_flat()
 		{ name = "flat, 1 stop missing", missing = [[9, 9]] },
 		{ name = "flat, 2 stops missing", missing = [[3, 9], [9, 9]] },
 		{ name = "flat, 3 stops missing", missing = [[9, 3], [3, 9], [9, 9]] },
-		{ name = "flat, no stops", missing = [[3, 3], [9, 3], [3, 9], [9, 9]] },
+		{ name = "flat, no stops", missing = [] },
 		{ name = "house on the middle junction", missing = [], prepare = @(left, top) build_house(left + 6, top + 6) },
 		{ name = "house on the road between the stops", missing = [], prepare = @(left, top) build_house(left + 6, top + 4) },
 		{ name = "house on a stop tile", missing = [], prepare = block_stop },
 		{ name = "house on a stop tile, with a detour", missing = [], prepare = block_stop, finish = build_detour },
-		{ name = "houses on all land, no stops", missing = [[3, 3], [9, 3], [3, 9], [9, 9]], finish = fill_land }
+		{ name = "houses on all land, no stops", missing = [], finish = fill_land }
 	])
 }
 

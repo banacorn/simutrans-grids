@@ -13,6 +13,10 @@ const ON_ROAD = 2
 // More operations than building and removing one piece of a chain takes.
 const PIECE_OPS = 300
 
+// The price of removing a stop, in 1/100 credits, which scripts cannot read. It is
+// cost_multiply_remove_haus in the pakset's simuconf.tab.
+const REMOVE_STOP_COST = 100000
+
 // The tiles where a piece can stand are a list of numbers with a bit for each key. A number
 // holds 4 rows of tiles, so a step of a search takes 4 of them instead of 225 tiles.
 const WORD = 60
@@ -28,6 +32,20 @@ neighbour_keys <- [-ROW, -1, 1, ROW, -ROW - 1, -ROW + 1, ROW - 1, ROW + 1]
 bit_counts <- [0]
 while (bit_counts.len() < 64) {
 	bit_counts.append(bit_counts[bit_counts.len() / 2] + bit_counts.len() % 2)
+}
+
+// The first of the named bus stops that can be built now, or null.
+function pick_stop(names)
+{
+	local available = building_desc_x.get_available_stations(building_desc_x.station, wt_road, good_desc_x.passenger)
+	foreach (name in names) {
+		foreach (stop in available) {
+			if (stop.get_name() == name) {
+				return stop
+			}
+		}
+	}
+	return null
 }
 
 // How many tiles a stop reaches in each direction.
@@ -47,6 +65,26 @@ function pick_same_stop(name)
 		}
 	}
 	return pick_stop(names)
+}
+
+// The cheapest stop that can be built on a road now. It is only for temporary pieces, so
+// it does not matter what it is for or how much fits in. A terminus cannot stand on a
+// road that goes on.
+function pick_road_piece()
+{
+	local best = null
+	foreach (good in good_desc_list_x()) {
+		local group = good.get_catg_index()
+		foreach (desc in building_desc_x.get_available_stations(building_desc_x.station, wt_road, good)) {
+			if (!desc.is_terminus() && desc.can_be_built_aboveground() && (best == null || desc.get_cost() < best.get_cost())) {
+				best = desc
+			}
+		}
+		if (group > 1) {
+			break
+		}
+	}
+	return best
 }
 
 // The ground of the tile with this key.
@@ -245,8 +283,8 @@ function read_tiles(player, ox, oy)
 		return block
 	}
 	foreach (road in busy_roads) {
-		local kind = { stop = true, flat = false, vertical = road[2] }
-		if (find_obstacle(player, road[1], kind, block.stop) == 0) {
+		local kind = { junction = false, vertical = road[2] }
+		if (find_obstacle(player, road[1], kind, true) == 0) {
 			local key = road[0]
 			local bit = 1 << key % WORD
 			kinds[key] = ON_ROAD

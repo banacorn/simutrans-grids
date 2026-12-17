@@ -1,10 +1,11 @@
 // Shared by the scenarios of the benchmark.
 
-// Build the 9 blocks of a 40x40 map with the grid tool and remove the stops in
-// missing from each. Then click each block with the stop tool, and print what that
-// costs. cases holds { name, missing, prepare, finish }, row by row: prepare(left, top)
-// runs before the grid tool builds the block, and finish(left, top) after all blocks
-// are there. Both can be left out.
+// Build the 9 blocks of a 40x40 map with the grid tool. If a block has stops in missing,
+// the stop tool fills it and those stops are removed again. The others have no stops.
+// Then click each block with the stop tool, and print what that costs. cases holds
+// { name, missing, prepare, finish }, row by row: prepare(left, top) runs before the grid
+// tool builds the block, and finish(left, top) after all blocks are there. Both can be
+// left out.
 function measure_stop_tool(cases)
 {
 	load_tool("grid_medium_mail")
@@ -13,6 +14,17 @@ function measure_stop_tool(cases)
 		local top = 12 * (i / 3)
 		if ("prepare" in c) c.prepare(left, top)
 		assert_equal(work(pl, ground(left + 1, top + 1)), null, c.name + ", grid block")
+	}
+
+	load_tool("grid_stops")
+	// as in pak192.comic. The map has another value
+	::stop_reach <- @() 2
+	foreach (i, c in cases) {
+		local left = 12 * (i % 3)
+		local top = 12 * (i / 3)
+		if (c.missing.len() > 0) {
+			assert_equal(work(pl, ground(left + 1, top + 1)), null, c.name + ", add the stops")
+		}
 		foreach (p in c.missing) {
 			assert_equal(command_x(tool_remover).work(pl, ground(left + p[0], top + p[1])), null, c.name + ", remove a stop")
 		}
@@ -21,9 +33,6 @@ function measure_stop_tool(cases)
 		if ("finish" in c) c.finish(12 * (i % 3), 12 * (i / 3))
 	}
 
-	load_tool("grid_stops")
-	// as in pak192.comic. The map has another value
-	::stop_reach <- @() 2
 	foreach (i, c in cases) {
 		local left = 12 * (i % 3)
 		local top = 12 * (i / 3)

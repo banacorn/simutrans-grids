@@ -10,23 +10,6 @@ scenario.short_description = "Grid tool tests: hills"
 scenario.author = "grids"
 scenario.version = "1"
 
-// Smooth hills up to 7 levels high, and flat land at the edge of the map.
-function raise_hills()
-{
-	for (local level = 1; level <= 7; level++) {
-		for (local y = 3; y <= 37; y++) {
-			for (local x = 3; x <= 37; x++) {
-				local edge = min(min(x, 40 - x), min(y, 40 - y))
-				local height = 3.5 + 2.5 * sin(x / 6.0) * cos(y / 7.0) + 1.5 * sin((x + y) / 9.0)
-				if (min(height, (edge - 2) / 1.5) >= level) {
-					local err = command_x.grid_raise(player_x(1), ground(x, y))
-					assert_equal(err, null, "raise the corner (" + x + "," + y + ")")
-				}
-			}
-		}
-	}
-}
-
 // A number that stands for the height and slope of every tile of a block.
 function land_number(left, top)
 {

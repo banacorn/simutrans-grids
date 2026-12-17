@@ -8,7 +8,7 @@ GAME_DIR := build/game
 PAKSET_URL := https://github.com/Flemmbrav/Pak192.Comic/releases/download/V0.7.2/pak192-comic.zip
 
 .DEFAULT_GOAL := all
-.PHONY: all check test test-steam install uninstall
+.PHONY: all check test test-steam benchmark install uninstall
 
 all: $(MAKEOBJ) $(ICONS_PAK)
 
@@ -71,6 +71,13 @@ test: all $(GAME) | $(GAME_DIR)
 
 test-steam: all
 	scripts/test.sh
+
+# What a click of the stop tool costs. The results are in git, so git diff shows what a
+# change of the tool does to them.
+benchmark: all $(GAME) | $(GAME_DIR)
+	scripts/test.sh $(GAME) $(GAME_DIR) benchmark
+	sed -n 's/^.*benchmark: //p' build/test-stop_cost_flat.log build/test-stop_cost_hills.log > benchmark/results.txt
+	cat benchmark/results.txt
 
 install: all
 	scripts/install.sh install

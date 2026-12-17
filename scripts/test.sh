@@ -95,9 +95,9 @@ run_scenario() {
 	clean_start "$log" || return 1
 	mkdir -p "$SCENARIOS/$name" || return 1
 
-	# The scenarios include "../helpers" and the tools "../grid_block", so both go
-	# next to the scenario folder.
-	cp "$REPO/tool/grid_block.nut" "$REPO/tests/helpers.nut" "$SCENARIOS/" || return 1
+	# The scenarios include "../helpers" and the tools "../grid_block" and
+	# "../stop_block", so they go next to the scenario folder.
+	cp "$REPO"/tool/*.nut "$REPO/tests/helpers.nut" "$SCENARIOS/" || return 1
 	cp "$FOLDER/$name"/* "$REPO/build/simutrans-src/tests/empty-16x16.sve" "$SCENARIOS/$name/" || return 1
 	if [ -f "$FOLDER/measure.nut" ]; then
 		cp "$FOLDER/measure.nut" "$SCENARIOS/" || return 1

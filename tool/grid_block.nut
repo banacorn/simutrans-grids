@@ -1184,6 +1184,26 @@ function pick_stop(names)
 	return null
 }
 
+// The cheapest stop that can be built on a road now. It is only for temporary pieces, so
+// it does not matter what it is for or how much fits in. A terminus cannot stand on a
+// road that goes on.
+function pick_road_piece()
+{
+	local best = null
+	foreach (good in good_desc_list_x()) {
+		local group = good.get_catg_index()
+		foreach (desc in building_desc_x.get_available_stations(building_desc_x.station, wt_road, good)) {
+			if (!desc.is_terminus() && desc.can_be_built_aboveground() && (best == null || desc.get_cost() < best.get_cost())) {
+				best = desc
+			}
+		}
+		if (group > 1) {
+			break
+		}
+	}
+	return best
+}
+
 // Prices in 1/100 credits that scripts cannot read. Removing a stop costs
 // cost_multiply_remove_haus in the pakset's simuconf.tab. Clearing a tile costs less
 // than this: the dearest stone in the pakset and 4 trees cost 140000.
@@ -1191,8 +1211,8 @@ const REMOVE_STOP_COST = 100000
 const CLEAR_TILE_COST = 200000
 
 // The most that a block can cost, in 1/100 credits. change_count is the number of
-// slope changes.
-function block_cost(land, stop, road, change_count, steps)
+// slope changes, and piece is the temporary stop.
+function block_cost(land, stop, piece, road, change_count, steps)
 {
 	local tile_count = grid_road_keys.len()
 	// the road of a step is laid twice and removed once, 2 tiles each time
@@ -1201,8 +1221,8 @@ function block_cost(land, stop, road, change_count, steps)
 	return change_count * command_x.slope_get_price(slope.flat)
 		+ road_count * road.get_cost()
 		+ tile_count * CLEAR_TILE_COST
-		+ grid_stop_chain.len() * stop.get_cost()
-		+ removed * REMOVE_STOP_COST
+		+ 4 * stop.get_cost()
+		+ removed * (piece.get_cost() + REMOVE_STOP_COST)
 		// replacing a road costs the price of the dearer one
 		+ land.road_cost
 }
@@ -1221,7 +1241,7 @@ function estimate_cost(plan)
 	// the road of a step is removed and laid again, 2 tiles each time
 	local cost = plan.change_count * command_x.slope_get_price(slope.flat)
 		+ 4 * plan.steps.len() * road_cost
-		+ grid_temporary_spots.len() * REMOVE_STOP_COST
+		+ grid_temporary_spots.len() * (plan.piece.get_cost() + REMOVE_STOP_COST)
 	local freed = {}
 	foreach (side in plan.freed) {
 		foreach (key in side.keys) {
@@ -1256,6 +1276,10 @@ function estimate_cost(plan)
 		}
 	}
 	foreach (spot in grid_stop_spots) {
+		// the temporary stops are counted above
+		if (!grid_kinds[spot.key].flat) {
+			continue
+		}
 		local building = square_x(plan.ox + spot.x, plan.oy + spot.y).get_ground_tile().find_object(mo_building)
 		if (building == null || building.get_desc().get_name() != plan.stop.get_name()) {
 			cost += stop_cost
@@ -1354,14 +1378,17 @@ function shape_block(player, ox, oy, stop, road)
 		return "The land is too steep for a grid block"
 	}
 	local change_count = count + step_count
+	local piece = pick_road_piece()
 	return {
 		ox = ox,
 		oy = oy,
 		stop = stop,
+		// the temporary stop, which is never dearer
+		piece = piece,
 		road = road,
 		change_count = change_count,
 		// the most that the block can cost
-		most_cost = block_cost(land, stop, road, change_count, shapes.steps),
+		most_cost = block_cost(land, stop, piece, road, change_count, shapes.steps),
 		// the slope changes before the roads, the pairs of tiles that are steps
 		// then, and the changes that make ramps of them
 		changes = changes,
@@ -1511,7 +1538,8 @@ function build_block(player, plan)
 
 	foreach (spot in grid_stop_spots) {
 		move(pos, spot)
-		err = command_x.build_station(player, pos, plan.stop)
+		// only the stops that stay are on flat tiles of the grid
+		err = command_x.build_station(player, pos, grid_kinds[spot.key].flat ? plan.stop : plan.piece)
 		if (err != null) {
 			return err
 		}

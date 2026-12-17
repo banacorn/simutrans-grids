@@ -49,26 +49,6 @@ function pick_same_stop(name)
 	return pick_stop(names)
 }
 
-// The cheapest stop that can be built on a road now. It is only for temporary pieces, so
-// it does not matter what it is for or how much fits in. A terminus cannot stand on a
-// road that goes on.
-function pick_road_piece()
-{
-	local best = null
-	foreach (good in good_desc_list_x()) {
-		local group = good.get_catg_index()
-		foreach (desc in building_desc_x.get_available_stations(building_desc_x.station, wt_road, good)) {
-			if (!desc.is_terminus() && desc.can_be_built_aboveground() && (best == null || desc.get_cost() < best.get_cost())) {
-				best = desc
-			}
-		}
-		if (group > 1) {
-			break
-		}
-	}
-	return best
-}
-
 // The ground of the tile with this key.
 function tile_of(block, key)
 {

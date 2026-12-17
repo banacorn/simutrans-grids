@@ -41,7 +41,7 @@ function test_empty_block()
 	build_block_with(0, 0)
 	assert_equal(work(pl, ground(1, 1)), null, "empty, result")
 	assert_equal(block_stations(0, 0), " (3,3)(9,3)(3,9)(9,9)", "empty, stations")
-	assert_block(0, 0, array(13, flat), "empty")
+	assert_block(0, 0, array(13, flat), "empty", false, " (3,3)(9,3)(3,9)(9,9)")
 	assert_equal(work(pl, ground(1, 1)), "Stops cover all land of this block already", "full, result")
 	assert_equal(block_stations(0, 0), " (3,3)(9,3)(3,9)(9,9)", "full, stations")
 }

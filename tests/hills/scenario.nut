@@ -26,15 +26,15 @@ function land_number(left, top)
 // The land before and after each block, and its cost in credits. Later blocks share
 // roads with earlier ones, so look at the first one that differs.
 blocks <- [
-	{ left = 0, top = 0, before = 344521, after = 434004, cost = 153705 },
-	{ left = 12, top = 0, before = 356112, after = 348117, cost = 125692 },
-	{ left = 24, top = 0, before = 365161, after = 678663, cost = 89680 },
-	{ left = 0, top = 12, before = 144879, after = 170624, cost = 105696 },
-	{ left = 12, top = 12, before = 565609, after = 266094, cost = 91676 },
-	{ left = 24, top = 12, before = 747, after = 319336, cost = 145676 },
-	{ left = 0, top = 24, before = 538690, after = 388602, cost = 103692 },
-	{ left = 12, top = 24, before = 572342, after = 225502, cost = 135680 },
-	{ left = 24, top = 24, before = 596484, after = 289942, cost = 181676 }
+	{ left = 0, top = 0, before = 344521, after = 434004, cost = 114089 },
+	{ left = 12, top = 0, before = 356112, after = 348117, cost = 88076 },
+	{ left = 24, top = 0, before = 365161, after = 678663, cost = 62076 },
+	{ left = 0, top = 12, before = 144879, after = 170624, cost = 66076 },
+	{ left = 12, top = 12, before = 565609, after = 266094, cost = 60064 },
+	{ left = 24, top = 12, before = 747, after = 319336, cost = 116064 },
+	{ left = 0, top = 24, before = 538690, after = 388602, cost = 70076 },
+	{ left = 12, top = 24, before = 572342, after = 225502, cost = 100064 },
+	{ left = 24, top = 24, before = 596484, after = 289942, cost = 154064 }
 ]
 
 function test_hills()
@@ -56,11 +56,7 @@ function test_hills()
 		print(what + ": operations " + (get_ops_total() - operations))
 		assert_equal(land_number(left, top), block.after, what + ", land after")
 		assert_equal((money - pl.get_current_net_wealth()) / 100, block.cost, what + ", cost")
-		local stops = ""
-		foreach (p in [[3, 3], [9, 3], [3, 9], [9, 9]]) {
-			stops += "(" + (left + p[0]) + "," + (top + p[1]) + ")"
-		}
-		assert_equal(station_tiles(left + 3, top + 3), stops, what + ", station tiles")
+		assert_equal(block_stations(left, top), "", what + ", stations")
 	}
 }
 

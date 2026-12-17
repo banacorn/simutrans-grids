@@ -15,8 +15,6 @@ scenario.version = "1"
 // a row of flat land, as land_row writes it
 flat <- "0.0.0.0.0.0.0.0.0.0.0.0.0."
 
-const IN_THE_WAY = "Something is in the way of the grid block"
-
 function road()
 {
 	return way_desc_x.get_default_way_desc(wt_road)
@@ -99,7 +97,7 @@ function test_changed_land()
 	assert_block(12, 0, land, "changed land")
 }
 
-// Things that are in the way, and some that are not.
+// A road tool with the wrong road, and things that are not in the way.
 function test_obstacles()
 {
 	// The road tool can have a road chosen that is not on the ground.
@@ -119,57 +117,27 @@ function test_obstacles()
 	assert_equal(work(pl, ground(13, 13)), null, "public road, result")
 	assert_block(12, 12, array(13, flat), "public road")
 
-	// better stops for a block that is there already
-	load_tool("grid_medium_mail")
-	assert_equal(work(pl, ground(13, 13)), null, "better stops, result")
-	assert_block(12, 12, array(13, flat), "better stops")
-	local stop = ground(15, 15).find_object(mo_building).get_desc().get_name()
-	assert_equal(stop, "road_busstop1845medium_post", "better stops, name")
-
 	world.create_player(2, 1)
 	player_x(2).book_cash(100000000)
 	build_way(player_x(2), road(), 27, 15, 29, 15)
-	assert_refused(24, 12, IN_THE_WAY, "road of another company")
+	assert_equal(work(pl, ground(25, 13)), null, "road of another company, result")
+	assert_block(24, 12, array(13, flat), "road of another company")
 
-	local better = building_desc_x("road_busstop1845medium")
-	build_way(pl, road(), 3, 27, 5, 27)
-	assert_equal(command_x.build_station(pl, ground(4, 27), better), null, "build the better stop")
-	load_tool("grid_small_pax")
-	assert_refused(0, 24, IN_THE_WAY, "better stop where a temporary one goes")
-	load_tool("grid_medium_mail")
+	// a stop in the middle of an edge
+	build_way(pl, road(), 2, 27, 4, 27)
+	local stop = building_desc_x("road_busstop1845medium")
+	assert_equal(command_x.build_station(pl, ground(3, 27), stop), null, "build the stop")
+	assert_equal(work(pl, ground(1, 25)), null, "stop, result")
+	assert_block(0, 24, array(13, flat), "stop", false, " (3,27)")
+	assert_equal(work(pl, ground(1, 25)), null, "finished block, result")
+	assert_block(0, 24, array(13, flat), "finished block", false, " (3,27)")
 
 	local sign = sign_desc_x.get_available_signs(wt_road)[0]
 	build_way(pl, road(), 27, 33, 29, 33)
 	assert_equal(command_x.build_sign_at(pl, ground(28, 33), sign), null, "build the sign")
-	assert_refused(24, 24, IN_THE_WAY, "sign where a temporary stop goes")
-	remove_road(27, 33, 29, 33)
-
-	build_way(pl, road(), 28, 26, 28, 27)
-	assert_refused(24, 24, IN_THE_WAY, "side road where a temporary stop goes")
-	remove_road(28, 26, 28, 27)
-
-	build_way(pl, road(), 28, 28, 29, 28)
-	assert_equal(command_x.build_station(pl, ground(28, 28), better), null, "build the close station")
-	assert_refused(24, 24, "Another station is too close to the stops of the grid block", "close station")
-	assert_equal(command_x(tool_remover).work(pl, ground(28, 28)), null, "remove the close station")
-	remove_road(28, 28, 29, 28)
-
-	// a stop on a road tile that touches none of the block's stops
-	build_way(pl, road(), 24, 30, 28, 30)
-	assert_equal(command_x.build_station(pl, ground(27, 30), better), null, "build the distant stop")
-	assert_equal(typeof plan_block(pl, 24, 24, better, road()), "table", "distant stop")
-	assert_equal(command_x(tool_remover).work(pl, ground(27, 30)), null, "remove the distant stop")
-	remove_road(24, 30, 28, 30)
-}
-
-// A city car is on a road tile where a temporary stop goes.
-function test_city_car()
-{
-	build_way(pl, road(), 24, 27, 36, 27)
-	assert_equal(command_x(tool_add_citycar).work(pl, ground(28, 27)), null, "add the city car")
-	assert_equal(ground(28, 27).find_object(mo_city_car) != null, true, "the city car is there")
-	assert_equal(work(pl, ground(25, 25)), null, "city car, result")
-	assert_block(24, 24, array(13, flat), "city car")
+	assert_equal(work(pl, ground(25, 25)), null, "sign, result")
+	assert_block(24, 24, array(13, flat), "sign")
+	assert_equal(ground(28, 33).find_object(mo_roadsign) != null, true, "the sign is still there")
 }
 
 // While a tool is selected, the game saves up operations for it. They are enough for
@@ -191,5 +159,5 @@ function start()
 	load_tool("grid_medium_mail")
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
-	run_tests([test_one_go, test_changed_land, test_obstacles, test_city_car, test_no_pause])
+	run_tests([test_one_go, test_changed_land, test_obstacles, test_no_pause])
 }

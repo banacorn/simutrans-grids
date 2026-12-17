@@ -62,7 +62,7 @@ function test_refused_piece()
 {
 	build_block_without(12, 12, [[9, 3], [3, 9], [9, 9]])
 	local block = read_tiles(pl, 12, 12)
-	local goal = tile_key(9, 3)
+	local goal = tile_key(3, 9)
 	local tile = null
 	foreach (key in find_chain(block, goal)) {
 		// a piece on land, not on a road
@@ -72,7 +72,7 @@ function test_refused_piece()
 	assert_equal(command_x(tool_add_city).work(player_x(1), ground(38, 2)), null, "town")
 	assert_equal(command_x(tool_build_house).work(player_x(1), tile, "1#res_cl0_E0_01_01"), null, "house")
 	assert_equal(build_joined_stop(pl, block, goal), true, "refused piece, result")
-	assert_equal(block_stations(12, 12), " (15,15)(21,15)", "refused piece, stations")
+	assert_equal(block_stations(12, 12), " (15,15)(15,21)", "refused piece, stations")
 	assert_equal(ground(tile.x, tile.y).find_object(mo_building).get_desc().get_name(), "res_cl0_E0_01_01", "house after")
 
 	local line = way_desc_x.get_available_ways(wt_power, st_flat)[0]
@@ -128,6 +128,18 @@ function test_two_stations()
 	assert_equal(work(pl, ground(1, 25)), "The station in this block belongs to another company", "other station, result")
 }
 
+// While a tool is selected, the game saves up operations for it. They are enough for a
+// block without stops, so its stops are there without a pause after the click.
+function test_no_pause()
+{
+	build_block_without(0, 0, [[3, 3], [9, 3], [3, 9], [9, 9]])
+	wait_for_operations()
+	local before = received_operations()
+	assert_equal(work(pl, ground(1, 1)), null, "no pause, result")
+	// the game adds 10000 operations after each pause
+	assert_equal((received_operations() - before) / 10000, 0, "no pause, pauses")
+}
+
 // A town hall on the middle junction keeps the grid tool from joining the stops. The
 // chain goes around it. This test is the last one, because its town could grow.
 function test_town_hall()
@@ -145,5 +157,6 @@ function start()
 	load_tool("grid_medium_mail")
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
-	run_tests([test_empty_block, test_missing_stops, test_refused_piece, test_no_extension, test_two_stations, test_town_hall])
+	run_tests([test_empty_block, test_missing_stops, test_refused_piece, test_no_extension, test_two_stations, test_no_pause,
+		test_town_hall])
 }

@@ -128,6 +128,8 @@ function can_extend(player, tile)
 //             key, and 0 for all others
 //   open      the land that no stop covers, by row
 //   free      the tiles of kinds that are not 0, as bits, see WORD
+//   on_roads  those of them that are ON_ROAD
+//   land_price how many pieces on roads cost as much as one on land
 //   roads     the keys of the tiles inside the outer roads that were ON_ROAD
 //
 // This goes over every tile, so it is written for few script operations: the tiles
@@ -137,12 +139,18 @@ function read_tiles(player, ox, oy)
 	local kinds = array(ROW * ROW, 0)
 	local open = array(GRID_STEP + 1, 0)
 	local free = array(WORDS, 0)
+	local on_roads = array(WORDS, 0)
 	local roads = []
 	local starts = []
 	local extension = pick_extension()
 	local block = {
 		ox = ox, oy = oy, station = null, starts = starts, stop = null, extension = extension,
-		kinds = kinds, open = open, free = free, roads = roads, road_piece = pick_road_piece()
+		kinds = kinds, open = open, free = free, roads = roads, road_piece = pick_road_piece(),
+		on_roads = on_roads, land_price = 1
+	}
+	if (extension != null && block.road_piece != null) {
+		local road_cost = block.road_piece.get_cost() + REMOVE_STOP_COST
+		block.land_price = max((extension.get_cost() + REMOVE_STOP_COST + road_cost / 2) / road_cost, 1)
 	}
 	local station = null
 	// the tiles of a row that are inside the outer roads, as bits
@@ -162,6 +170,7 @@ function read_tiles(player, ox, oy)
 		local key = tile_key(0, row)
 		local open_row = 0
 		local free_row = 0
+		local road_row = 0
 		for (local bit = 1, x = ox; bit <= 1 << GRID_STEP; bit = bit << 1, x++, key++) {
 			square.x = x
 			local tile = square.get_ground_tile()
@@ -220,6 +229,7 @@ function read_tiles(player, ox, oy)
 				if (count == 1 && (!owner.is_valid() || owner.nr == player.nr || owner.nr == 1)) {
 					kinds[key] = ON_ROAD
 					free_row = free_row | bit
+					road_row = road_row | bit
 					if (row % GRID_STEP && bit & inside) roads.append(key)
 				}
 				else {
@@ -232,6 +242,7 @@ function read_tiles(player, ox, oy)
 		}
 		local first = tile_key(0, row)
 		free[first / WORD] = free[first / WORD] | free_row << first % WORD
+		on_roads[first / WORD] = on_roads[first / WORD] | road_row << first % WORD
 		if (row % GRID_STEP) {
 			open[row] = open_row & inside
 		}
@@ -260,6 +271,7 @@ function read_tiles(player, ox, oy)
 			local bit = 1 << key % WORD
 			kinds[key] = ON_ROAD
 			free[key / WORD] = free[key / WORD] | bit
+			on_roads[key / WORD] = on_roads[key / WORD] | bit
 			if ((key / ROW - 1) % GRID_STEP && 1 << key % ROW - 1 & inside) roads.append(key)
 		}
 	}
@@ -327,42 +339,13 @@ function neighbours_of(tiles)
 	]
 }
 
-// Spread from the tiles with these keys over the tiles where a piece of station can
-// stand, one step at a time. A step goes to all 8 neighbours. Stops at goal, if it is not
-// null.
-// Returns { steps, left }, with tiles as in block.free: for each step the tiles that it
-// found first, starting with those of the keys, and the tiles that were not found.
-function spread(block, keys, goal)
-{
-	local left = clone block.free
-	local front = array(WORDS, 0)
-	foreach (key in keys) {
-		local bit = 1 << key % WORD
-		front[key / WORD] = front[key / WORD] | bit
-		left[key / WORD] = left[key / WORD] & ~bit
-	}
-	local steps = [front]
-	local found = true
-	while (found && (goal == null || !(front[goal / WORD] & 1 << goal % WORD))) {
-		found = false
-		front = neighbours_of(front)
-		foreach (i, tiles in left) {
-			front[i] = front[i] & tiles
-			if (front[i]) {
-				left[i] = tiles & ~front[i]
-				found = true
-			}
-		}
-		if (found) steps.append(front)
-	}
-	return { steps = steps, left = left }
-}
-
 // Note that no piece of station can stand on the tile with this key.
 function close_tile(block, key)
 {
 	block.kinds[key] = 0
-	block.free[key / WORD] = block.free[key / WORD] & ~(1 << key % WORD)
+	local others = ~(1 << key % WORD)
+	block.free[key / WORD] = block.free[key / WORD] & others
+	block.on_roads[key / WORD] = block.on_roads[key / WORD] & others
 }
 
 // Choose places for stops among the roads with these keys: again and again the one that
@@ -448,43 +431,97 @@ function plan_stops(block)
 // The keys of the roads inside the outer ones that a chain from these keys can reach.
 function reached_roads(block, keys)
 {
+	local free = block.free
+	local reached = array(WORDS, 0)
+	foreach (key in keys) {
+		reached[key / WORD] = reached[key / WORD] | 1 << key % WORD
+	}
+	local more = true
+	while (more) {
+		more = false
+		local next = neighbours_of(reached)
+		foreach (i, tiles in free) {
+			local all = next[i] & tiles | reached[i]
+			if (all != reached[i]) {
+				reached[i] = all
+				more = true
+			}
+		}
+	}
 	local kinds = block.kinds
-	local left = spread(block, keys, null).left
 	local roads = []
 	foreach (key in block.roads) {
-		if (kinds[key] && !(left[key / WORD] & 1 << key % WORD)) roads.append(key)
+		if (kinds[key] && reached[key / WORD] & 1 << key % WORD) roads.append(key)
 	}
 	return roads
 }
 
-// The keys of a chain from the station to goal, with goal as the last one, or null if
-// there is no way. No other chain has fewer pieces. Where it can go on over a road or over
-// land, it takes the road, because a bus stop is cheaper than a building.
-function find_chain(block, goal)
+// The keys of the cheapest chain from the pieces with these keys to one of the goals, with
+// the goal as the last one, or null if there is no way.
+//
+// The search goes over the tiles in the order of their price, counted in pieces on roads.
+// A piece on land costs as much as some of them, so the search comes to it as many steps
+// later.
+function find_chain(block, keys, goals)
 {
-	if (block.station == null) {
-		return [goal]
+	local price = block.land_price
+	// the tiles that the search has not come to
+	local roads = clone block.on_roads
+	local land = clone block.free
+	foreach (i, tiles in roads) {
+		land[i] = land[i] & ~tiles
 	}
-	local steps = spread(block, block.starts, goal).steps
-	if (!(steps.top()[goal / WORD] & 1 << goal % WORD)) {
-		return null
+	local none = array(WORDS, 0)
+	local front = clone none
+	foreach (key in keys) {
+		front[key / WORD] = front[key / WORD] | 1 << key % WORD
+	}
+	// for each step the tiles that it came to, and their neighbours
+	local steps = [front]
+	local nears = []
+	local goal = null
+	local quiet = 0
+	while (goal == null) {
+		local near = quiet ? none : neighbours_of(front)
+		nears.append(near)
+		local late = nears.len() < price ? none : nears[nears.len() - price]
+		front = [0, 0, 0, 0]
+		quiet++
+		foreach (i, tiles in near) {
+			local road = tiles & roads[i]
+			local other = late[i] & land[i]
+			if (road || other) {
+				roads[i] = roads[i] & ~road
+				land[i] = land[i] & ~other
+				front[i] = road | other
+				quiet = 0
+			}
+		}
+		if (quiet > price) {
+			return null
+		}
+		steps.append(front)
+		if (quiet == 0) {
+			foreach (key in goals) {
+				if (front[key / WORD] & 1 << key % WORD) {
+					goal = key
+					break
+				}
+			}
+		}
 	}
 	local chain = [goal]
 	local key = goal
-	for (local i = steps.len() - 2; i > 0; i--) {
+	local i = steps.len() - 1
+	while ((i -= block.kinds[key] == ON_ROAD ? 1 : price) > 0) {
 		local step = steps[i]
-		local before = null
 		foreach (d in neighbour_keys) {
 			local next = key + d
 			if (step[next / WORD] & 1 << next % WORD) {
-				if (block.kinds[next] == ON_ROAD) {
-					before = next
-					break
-				}
-				if (before == null) before = next
+				key = next
+				break
 			}
 		}
-		key = before
 		chain.append(key)
 	}
 	chain.reverse()
@@ -546,7 +583,7 @@ function build_chain(player, block, chain)
 function build_joined_stop(player, block, goal)
 {
 	while (block.kinds[goal]) {
-		local chain = find_chain(block, goal)
+		local chain = block.station == null ? [goal] : find_chain(block, block.starts, [goal])
 		if (chain == null) {
 			close_tile(block, goal)
 			return false

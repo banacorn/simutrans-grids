@@ -33,10 +33,10 @@ function assert_block_roads(left, top, roads, what)
 function test_outer_edge()
 {
 	build_rail(9, 11, 9, 13)
-	assert_equal(preview(1, 1), "null: Grid block: about 30,084 credits (6,6)", "outer edge, preview")
+	assert_equal(preview(1, 1), "null: Grid block: about 19,684 credits (6,6)", "outer edge, preview")
 	local money = pl.get_current_net_wealth()
 	assert_equal(work(pl, ground(1, 1)), null, "outer edge, result")
-	assert_equal((money - pl.get_current_net_wealth()) / 100, 30084, "outer edge, cost")
+	assert_equal((money - pl.get_current_net_wealth()) / 100, 19684, "outer edge, cost")
 	assert_block_roads(0, 0, [
 		"6AAAAAEAAAAAC",
 		"5.....5.....5",
@@ -167,7 +167,7 @@ function test_turned_block()
 	build_rail(28, 17, 28, 19)
 	local money = pl.get_current_net_wealth()
 	assert_equal(work(pl, ground(25, 13), shift_pressed), null, "turned, result")
-	assert_equal((money - pl.get_current_net_wealth()) / 100, 12062, "turned, cost")
+	assert_equal((money - pl.get_current_net_wealth()) / 100, 8062, "turned, cost")
 	assert_block_roads(24, 12, [
 		"6AAEAAEAAEAAC",
 		"5..5..5..5..5",

@@ -107,20 +107,25 @@ On a hilly map of 100x100 tiles with one town hall, the tool built 60 of the 64 
 
 A block that has to change a road that it shares with a turned block takes a little more. With every second block of the hills scenario turned, the 18 blocks of both patterns took up to 38,648 operations, and none of them needed a pause.
 
-The stop tool needs fewer than 40,000 operations for most blocks, so a click is normally done at once. If the click starts with only 40,000, a block without stops can wait for one step of the game, about 0.2 seconds. The game may pause the tool while it plans, but not while a chain of temporary pieces is there.
+The stop tool needs fewer than 40,000 operations for most blocks, so a click is normally done at once. If the click starts with only 40,000, a block without stops can wait for one step of the game, about 0.2 seconds. The game may pause the tool while it plans, but not while the temporary pieces are there.
 
-`make benchmark` measures a click of the stop tool on 18 blocks. It gives the same numbers every time. `benchmark/results.txt` has every block, and this is the summary from 2026-12-17, before and after the `stop-speedup` branch:
+`make benchmark` measures a click of the stop tool on 18 blocks. It gives the same numbers every time. `benchmark/results.txt` has every block, and this is the summary from 2026-12-17: before the `stop-speedup` branch, after it, and after the `stop-credits` branch:
 
 | Blocks | Credits, average | Credits, most | Operations, average | Operations, most |
 |---|---|---|---|---|
 | 4 on flat land, before | 41,000 | 54,000 | 126,794 | 138,012 |
-| after | 31,000 | 42,000 | 34,457 | 39,795 |
+| after `stop-speedup` | 31,000 | 42,000 | 34,457 | 39,795 |
+| after `stop-credits` | 16,600 | 20,800 | 32,021 | 36,080 |
 | 5 with houses in the way, before | 37,200 | 59,000 | 118,478 | 128,306 |
-| after | 32,000 | 45,000 | 35,019 | 43,161 |
+| after `stop-speedup` | 32,000 | 45,000 | 35,019 | 43,161 |
+| after `stop-credits` | 18,480 | 28,200 | 32,842 | 37,363 |
 | 9 on hills, before | 44,667 | 58,000 | 115,523 | 125,108 |
-| after | 40,667 | 58,000 | 36,288 | 39,983 |
+| after `stop-speedup` | 40,667 | 58,000 | 36,288 | 39,983 |
+| after `stop-credits` | 29,556 | 51,200 | 34,777 | 40,598 |
 
 The old and the new stop tool were also compared on 144 random blocks with houses, railways, ponds, power lines, roads of another company and hills. They read every block the same, and every chain had as many pieces as before. After each click the block had one station. In 141 blocks the stops were as many as before and covered as much land. In the other 3, one stop fewer covered the same land. The new tool took 37,020 operations on average and 45,842 at most.
+
+A temporary piece on a road costs 1,200 credits with its removal, and one on land 4,000. The cheapest possible way to join the same stops was worked out outside the game: it costs 21,644 on average over the 18 blocks, and the tool takes 23,600.
 
 Compare the stops built and the tiles not covered too: a click that builds fewer stops is cheaper, but not better.
 

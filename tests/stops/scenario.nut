@@ -74,7 +74,8 @@ function test_refused_piece()
 	// a house that came after the tool had read the block
 	assert_equal(command_x(tool_add_city).work(player_x(1), ground(38, 2)), null, "town")
 	assert_equal(command_x(tool_build_house).work(player_x(1), tile, "1#res_cl0_E0_01_01"), null, "house")
-	assert_equal(build_joined_stop(pl, block, goal), true, "refused piece, result")
+	assert_equal(build_stops(pl, block, [goal]), 0, "refused piece, result")
+	assert_equal(build_stops(pl, block, [goal]), 1, "other way, result")
 	assert_equal(block_stations(12, 12), " (15,15)(15,21)", "refused piece, stations")
 	assert_equal(ground(tile.x, tile.y).find_object(mo_building).get_desc().get_name(), "res_cl0_E0_01_01", "house after")
 

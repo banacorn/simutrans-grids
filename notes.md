@@ -109,6 +109,16 @@ A block that has to change a road that it shares with a turned block takes a lit
 
 The stop tool took about 93,000 operations for a block on average, and 144,748 at most, on 280 blocks with random town halls, houses, railways, ponds and hills. It may be paused while it plans. The game does not pause it while a chain of temporary pieces is there. After each click the block had one station, and no building or road was lost.
 
+`make benchmark` measures a click of the stop tool on 18 blocks. It gives the same numbers every time. `benchmark/results.txt` has every block, and this is the summary from 2026-12-17, before any work on the cost:
+
+| Blocks | Credits, average | Credits, most | Operations, average | Operations, most |
+|---|---|---|---|---|
+| 4 on flat land | 41,000 | 54,000 | 126,794 | 138,012 |
+| 5 with houses in the way | 37,200 | 59,000 | 118,478 | 128,306 |
+| 9 on hills | 44,667 | 58,000 | 115,523 | 125,108 |
+
+Compare the stops built and the tiles not covered too: a click that builds fewer stops is cheaper, but not better.
+
 ## Keeping it fast
 
 After the first click, which also works out the grid, a click is instant if two things hold: at least 40,000 operations are left when `save_operations` looks, a few operations after the click, which is normal while the tool is selected, and the planning leaves enough of them for the building. Fewer operations than now do not make such a click faster. Before building, the tool wants 3,500 operations and 35 for each slope change (`has_operations`). That is a little more than building takes, so the wait can come back a little before a block reaches 40,000. The dearest block of the hills test takes 36,953 after the first one, so there is not much room.

@@ -13,24 +13,32 @@ scenario.version = "1"
 // a row of flat land, as land_row writes it
 flat <- "0.0.0.0.0.0.0.0.0.0.0.0.0."
 
-// Build the block at (left,top) with the grid tool, then go back to the stop tool and
-// remove the stops on these tiles of the block.
-function build_block_without(left, top, stops, tool = "grid_medium_mail")
+const MEDIUM = "road_busstop1845medium_post"
+
+// Build the block at (left,top) with the grid tool, with only this stop on (3,3), or with
+// none. Then go back to the stop tool.
+function build_block_with(left, top, stop = null)
 {
-	load_tool(tool)
+	load_tool("grid_medium_mail")
 	assert_equal(work(pl, ground(left + 1, top + 1)), null, "grid block")
-	foreach (p in stops) {
-		assert_equal(command_x(tool_remover).work(pl, ground(left + p[0], top + p[1])), null, "remove a stop")
+	foreach (p in [[3, 3], [9, 3], [3, 9], [9, 9]]) {
+		local tile = ground(left + p[0], top + p[1])
+		if (tile.find_object(mo_building) != null) {
+			assert_equal(command_x(tool_remover).work(pl, tile), null, "remove a stop")
+		}
+	}
+	if (stop != null) {
+		assert_equal(command_x.build_station(pl, ground(left + 3, top + 3), building_desc_x(stop)), null, "build a stop")
 	}
 	load_tool("grid_stops")
 	// as in pak192.comic. The map has another value
 	::stop_reach <- @() 2
 }
 
-// A block without stops gets the same four as from the grid tool, as one station.
+// A block without stops gets one in the middle of each quarter, as one station.
 function test_empty_block()
 {
-	build_block_without(0, 0, [[3, 3], [9, 3], [3, 9], [9, 9]])
+	build_block_with(0, 0)
 	assert_equal(work(pl, ground(1, 1)), null, "empty, result")
 	assert_equal(block_stations(0, 0), " (3,3)(9,3)(3,9)(9,9)", "empty, stations")
 	assert_block(0, 0, array(13, flat), "empty")
@@ -43,11 +51,11 @@ function test_empty_block()
 function test_missing_stops()
 {
 	raise(18, 3, 2)
-	build_block_without(12, 0, [[9, 3], [3, 9], [9, 9]])
+	build_block_with(12, 0, MEDIUM)
 	assert_equal(work(pl, ground(13, 1)), null, "missing, result")
 	assert_equal(block_stations(12, 0), " (15,3)(21,3)(15,9)(21,9)", "missing, stations")
 
-	build_block_without(24, 0, [[9, 3], [3, 9], [9, 9]], "grid_small_pax")
+	build_block_with(24, 0, "road_busstop1845small")
 	assert_equal(work(pl, ground(25, 1)), null, "small stops, result")
 	assert_equal(block_stations(24, 0), " (27,3)(33,3)(27,9)(33,9)", "small stops, stations")
 	local stop = ground(33, 9).find_object(mo_building).get_desc().get_name()
@@ -60,7 +68,7 @@ function test_missing_stops()
 // also stays away from power lines and from stations outside the block.
 function test_refused_piece()
 {
-	build_block_without(12, 12, [[9, 3], [3, 9], [9, 9]])
+	build_block_with(12, 12, MEDIUM)
 	local block = read_tiles(pl, 12, 12)
 	local goal = tile_key(3, 9)
 	// the only way goes over land
@@ -96,7 +104,7 @@ function test_refused_piece()
 function test_no_extension()
 {
 	local pick = pick_extension
-	build_block_without(0, 12, [[9, 3], [3, 9], [9, 9]])
+	build_block_with(0, 12, MEDIUM)
 	::pick_extension <- @() null
 	assert_equal(work(pl, ground(1, 13)), null, "only roads, result")
 	assert_equal(block_stations(0, 12), " (3,15)(9,15)(3,21)(9,21)", "only roads, stations")
@@ -116,8 +124,9 @@ function test_no_extension()
 // changes nothing.
 function test_two_stations()
 {
-	build_block_without(12, 24, [])
-	local stop = building_desc_x("road_busstop1845medium_post")
+	build_block_with(12, 24)
+	assert_equal(work(pl, ground(13, 25)), null, "one station, result")
+	local stop = building_desc_x(MEDIUM)
 	assert_equal(command_x(tool_remover).work(pl, ground(15, 27)), null, "remove a stop")
 	assert_equal(block_stations(12, 24), " (21,27)(15,33)(21,33)", "before the second station")
 	assert_equal(command_x.build_station(pl, ground(15, 27), stop), null, "build the second station")
@@ -136,7 +145,7 @@ function test_two_stations()
 // block without stops, so its stops are there without a pause after the click.
 function test_no_pause()
 {
-	build_block_without(0, 0, [[3, 3], [9, 3], [3, 9], [9, 9]])
+	build_block_with(0, 0)
 	wait_for_operations()
 	local before = received_operations()
 	assert_equal(work(pl, ground(1, 1)), null, "no pause, result")
@@ -144,22 +153,32 @@ function test_no_pause()
 	assert_equal((received_operations() - before) / 10000, 0, "no pause, pauses")
 }
 
+// A city car is on a tile where a temporary stop goes. The tool removes it with the stop.
+function test_city_car()
+{
+	build_block_with(0, 0, MEDIUM)
+	assert_equal(command_x(tool_add_citycar).work(pl, ground(4, 3)), null, "add the city car")
+	assert_equal(ground(4, 3).find_object(mo_city_car) != null, true, "the city car is there")
+	assert_equal(work(pl, ground(1, 1)), null, "city car, result")
+	assert_equal(ground(4, 3).find_object(mo_city_car), null, "the city car is gone")
+	assert_equal(block_stations(0, 0), " (3,3)(9,3)(3,9)(9,9)", "city car, stations")
+}
+
 // What three missing stops cost with all of their temporary pieces.
 function test_cost()
 {
-	build_block_without(0, 0, [[9, 3], [3, 9], [9, 9]])
+	build_block_with(0, 0, MEDIUM)
 	local money = pl.get_current_net_wealth()
 	assert_equal(work(pl, ground(1, 1)), null, "cost, result")
 	// in 1/100 credits
 	assert_equal((money - pl.get_current_net_wealth()) / 100, 19800, "cost, credits")
 }
 
-// A town hall on the middle junction keeps the grid tool from joining the stops. The
-// chain goes around it. This test is the last one, because its town could grow.
+// A town hall is on the middle junction. The chain goes around it. This test is the last one, because its town could grow.
 function test_town_hall()
 {
 	assert_equal(command_x(tool_add_city).work(player_x(1), ground(30, 30)), null, "town")
-	build_block_without(24, 24, [])
+	build_block_with(24, 24, MEDIUM)
 	assert_equal(block_stations(24, 24), " (27,27)", "town hall, stations before")
 	assert_equal(work(pl, ground(25, 25)), null, "town hall, result")
 	assert_equal(block_stations(24, 24), " (27,27)(28,27)(33,27)(29,32)(32,32)(27,33)(33,33)", "town hall, stations")
@@ -172,5 +191,5 @@ function start()
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
 	run_tests([test_empty_block, test_missing_stops, test_refused_piece, test_no_extension, test_two_stations, test_no_pause,
-		test_cost, test_town_hall])
+		test_city_car, test_cost, test_town_hall])
 }

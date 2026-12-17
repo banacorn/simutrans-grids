@@ -113,7 +113,6 @@ function test_obstacles()
 	assert_block(24, 0, array(13, flat), "crossing")
 
 	build_way(player_x(1), road(), 15, 15, 17, 15)
-	load_tool("grid_small_mail")
 	assert_equal(work(pl, ground(13, 13)), null, "public road, result")
 	assert_block(12, 12, array(13, flat), "public road")
 
@@ -156,7 +155,7 @@ function test_no_pause()
 
 function start()
 {
-	load_tool("grid_medium_mail")
+	load_tool("grid_roads")
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
 	run_tests([test_one_go, test_changed_land, test_obstacles, test_no_pause])

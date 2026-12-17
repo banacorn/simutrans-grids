@@ -19,7 +19,7 @@ const MEDIUM = "road_busstop1845medium_post"
 // none. Then go back to the stop tool.
 function build_block_with(left, top, stop = null)
 {
-	load_tool("grid_medium_mail")
+	load_tool("grid_roads")
 	assert_equal(work(pl, ground(left + 1, top + 1)), null, "grid block")
 	foreach (p in [[3, 3], [9, 3], [3, 9], [9, 9]]) {
 		local tile = ground(left + p[0], top + p[1])
@@ -187,7 +187,7 @@ function test_town_hall()
 
 function start()
 {
-	load_tool("grid_medium_mail")
+	load_tool("grid_roads")
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
 	run_tests([test_empty_block, test_missing_stops, test_refused_piece, test_no_extension, test_two_stations, test_no_pause,

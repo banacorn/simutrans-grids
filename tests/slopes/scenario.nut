@@ -173,7 +173,7 @@ function test_refusals()
 
 function start()
 {
-	load_tool("grid_medium_mail")
+	load_tool("grid_roads")
 	// in 1/100 credits: enough to shape the land for every test
 	pl.book_cash(100000000000)
 	run_tests([test_preview, test_uneven_roads, test_uneven_stops, test_fixed_tiles, test_refusals])

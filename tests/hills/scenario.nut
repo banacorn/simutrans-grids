@@ -62,7 +62,7 @@ function test_hills()
 
 function start()
 {
-	load_tool("grid_medium_mail")
+	load_tool("grid_roads")
 	pl.book_cash(100000000000)
 	run_tests([test_hills])
 }

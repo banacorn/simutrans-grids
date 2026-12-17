@@ -8,7 +8,7 @@
 // left out.
 function measure_stop_tool(cases)
 {
-	load_tool("grid_medium_mail")
+	load_tool("grid_roads")
 	foreach (i, c in cases) {
 		local left = 12 * (i % 3)
 		local top = 12 * (i / 3)

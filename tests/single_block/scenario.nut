@@ -30,28 +30,26 @@ block_roads <- [
 
 function test_roads()
 {
-	load_tool("grid_medium_mail")
+	load_tool("grid_roads")
 	assert_equal(work(pl, ground(7, 5)), null, "result")
 	assert_roads(block_roads, "one block")
 	remove_blocks(1, 1)
 }
 
-// The tools build no stops.
+// The tool builds no stops.
 function test_no_stops()
 {
-	foreach (tool in ["grid_medium_mail", "grid_medium_pax", "grid_small_mail", "grid_small_pax"]) {
-		load_tool(tool)
-		assert_equal(work(pl, ground(7, 5)), null, tool + ", result")
-		assert_equal(buildings(), "", tool + ", buildings")
-		assert_roads(block_roads, tool)
-		remove_blocks(1, 1)
-	}
+	load_tool("grid_roads")
+	assert_equal(work(pl, ground(7, 5)), null, "no stops, result")
+	assert_equal(buildings(), "", "no stops, buildings")
+	assert_roads(block_roads, "no stops")
+	remove_blocks(1, 1)
 }
 
 // The roads that neighbouring blocks share are already there.
 function test_shared_roads()
 {
-	load_tool("grid_medium_mail")
+	load_tool("grid_roads")
 	local road = way_desc_x.get_default_way_desc(wt_road)
 	assert_equal(command_x.build_road(pl, ground(12, 0), ground(12, 12), road, true, true), null, "shared road x = 12")
 	assert_equal(command_x.build_road(pl, ground(0, 12), ground(12, 12), road, true, true), null, "shared road y = 12")
@@ -62,7 +60,7 @@ function test_shared_roads()
 
 function test_block_off_the_map()
 {
-	load_tool("grid_medium_mail")
+	load_tool("grid_roads")
 	assert_equal(work(pl, ground(13, 13)), "The grid block does not fit on the map", "result")
 	assert_no_roads("block off the map")
 }

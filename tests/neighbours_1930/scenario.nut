@@ -26,18 +26,15 @@ function neighbour_roads()
 
 function test_neighbours()
 {
-	foreach (tool in ["grid_medium_mail", "grid_medium_pax", "grid_small_mail", "grid_small_pax"]) {
-		load_tool(tool)
-		// (12,12) is the corner that all four blocks share. It belongs to the
-		// block to the right and below.
-		foreach (pos in [[1, 1], [13, 1], [1, 13], [12, 12]]) {
-			assert_equal(work(pl, ground(pos[0], pos[1])), null, tool + ", result")
-		}
-		assert_roads(neighbour_roads(), tool)
-
-		assert_equal(buildings(), "", tool + ", buildings")
-		remove_blocks(2, 2)
+	load_tool("grid_roads")
+	// (12,12) is the corner that all four blocks share. It belongs to the block to the
+	// right and below.
+	foreach (pos in [[1, 1], [13, 1], [1, 13], [12, 12]]) {
+		assert_equal(work(pl, ground(pos[0], pos[1])), null, "neighbours, result")
 	}
+	assert_roads(neighbour_roads(), "neighbours")
+	assert_equal(buildings(), "", "neighbours, buildings")
+	remove_blocks(2, 2)
 }
 
 function start()

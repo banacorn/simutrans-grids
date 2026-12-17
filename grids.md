@@ -37,7 +37,7 @@ A block is 13×13 tiles, counted from (0, 0) at its top left corner. `#` is road
 - **Building land:** 8 slots of 5×2 tiles, 80 tiles in total.
 - **Stops:** (3, 3), (9, 3), (3, 9) and (9, 9). Each stop covers 5×5 tiles, so together they cover every slot, with no overlap.
 - **Spacing:** neighbouring blocks share their outer road, so the grid repeats every 12 tiles.
-- **Snap point:** the grid starts at map coordinate (0, 0). Clicking a tile inside a block builds the roads of that whole block. The stops come with a second click, with the stop tool.
+- **Snap point:** the grid starts at map coordinate (0, 0). The Grids toolbar has two buttons. With "Grid block: roads", clicking a tile inside a block builds the roads of that whole block. With "Grid block: stops", a second click adds the stops.
 - **Turned blocks:** a click with Shift builds the block turned by 90 degrees, with x and y swapped. Its roads are x = 0, 3, 6, 9, 12 and y = 0, 6, 12, and its slots are 2×5 tiles. The places for the stops are the same.
 
 ## Slopes
@@ -70,7 +70,7 @@ A tile is blocked if there is water on it, if a bridge or tunnel is too close ab
 
 ## Adding the stops
 
-The stop tool has a button of its own. A click adds stops to the block until they cover all land inside its outer roads, as far as that is possible. In a whole block without stops, those are the 4 in the drawing. It works with the roads that are there, also those that the player built, so it also covers the slots of other shapes that a gap and a detour leave.
+A click with the stop tool adds stops to the block until they cover all land inside its outer roads, as far as that is possible. In a whole block without stops, those are the 4 in the drawing. It works with the roads that are there, also those that the player built, so it also covers the slots of other shapes that a gap and a detour leave.
 
 The stops of a block become one station, the same way as by hand: a new stop that touches a station (diagonally counts) becomes part of it, and removing the stops in between does not split the station. The game's merge tool is not used: it only joins stops closer than `allow_merge_distant_halt`, which is 2, and these stops are 6 tiles apart.
 

@@ -240,7 +240,7 @@ function test_town_hall()
 
 function start()
 {
-	load_tool("grid_medium_mail")
+	load_tool("grid_roads")
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
 	run_tests([test_outer_edge, test_inner_edge, test_limits, test_stop_edge, test_junction,

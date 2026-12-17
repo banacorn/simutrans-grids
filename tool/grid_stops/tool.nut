@@ -528,44 +528,74 @@ function find_chain(block, keys, goals)
 	return chain
 }
 
-// Build the pieces of a chain, and then remove all of them but the last one, which is
-// the new stop. If a piece cannot be built or does not join the station, remove all of
-// them, and take its tile out of the kinds. Returns whether the stop is there, or an
-// error message if a piece could not be removed.
-function build_chain(player, block, chain)
+// The pieces that join stops on these tiles to the station, as keys. Each one touches the
+// station or a piece before it. A chain can start at any piece of the chains before it, so
+// they share pieces. The next chain goes to the stop that is the cheapest to join.
+function join_stops(block, goals)
 {
-	local goal = chain.top()
+	local tree = clone block.starts
+	local pieces = []
+	local left = clone goals
+	if (block.station == null) {
+		pieces.append(left.remove(0))
+		tree.append(pieces[0])
+	}
+	while (left.len() > 0) {
+		local chain = find_chain(block, tree, left)
+		if (chain == null) {
+			break
+		}
+		tree.extend(chain)
+		pieces.extend(chain)
+		left.remove(left.find(chain.top()))
+	}
+	return pieces
+}
+
+// Build the pieces, and then remove all of them but the stops on the goals. If a piece
+// cannot be built or does not join the station, take its tile out of the kinds, and leave
+// out the pieces after it. Returns how many stops are there, or an error message if a
+// piece could not be removed.
+function build_stops(player, block, goals)
+{
+	local pieces = join_stops(block, goals)
+	// The game does not pause the script while the pieces are there.
+	while (get_ops_remaining() < PIECE_OPS * (pieces.len() + 1)) {
+		sleep()
+	}
+	local temporary = []
 	local built = []
-	foreach (key in chain) {
+	foreach (key in pieces) {
 		local tile = tile_of(block, key)
+		local is_goal = goals.find(key) != null
 		// The map may have changed since the tool read it. The game would accept a stop
 		// that is there already.
 		if (tile.find_object(mo_building) != null
-			|| command_x.build_station(player, tile, key == goal ? block.stop : block.kinds[key] == ON_ROAD ? block.road_piece : block.extension) != null) {
+			|| command_x.build_station(player, tile, is_goal ? block.stop : block.kinds[key] == ON_ROAD ? block.road_piece : block.extension) != null) {
 			close_tile(block, key)
 			break
 		}
-		built.append(key)
 		local station = tile_of(block, key).get_halt().id
 		if (block.station == null) {
 			block.station = station
 		}
 		// On the outer roads a piece can join a station outside the block instead.
 		if (station != block.station) {
+			temporary.append(key)
 			close_tile(block, key)
 			break
 		}
-	}
-	local done = built.len() == chain.len() && block.kinds[goal] != 0
-	if (done) {
-		built.pop()
-		close_tile(block, goal)
-		block.starts.append(goal)
-		cover(block, goal % ROW - 1, goal / ROW - 1)
+		if (is_goal) {
+			close_tile(block, key)
+			built.append(key)
+		}
+		else {
+			temporary.append(key)
+		}
 	}
 	local remover = command_x(tool_remover)
 	local err = null
-	foreach (key in built) {
+	foreach (key in temporary) {
 		// the tool removes one thing at a time, and a city car before the stop
 		while (tile_of(block, key).find_object(mo_building) != null) {
 			local remove_err = remover.work(player, tile_of(block, key))
@@ -575,29 +605,15 @@ function build_chain(player, block, chain)
 			}
 		}
 	}
-	return err == null ? done : err
-}
-
-// Build a stop that joins the station. If a chain cannot be built, try another one.
-// Returns whether the stop is there, or an error message if temporary pieces are left.
-function build_joined_stop(player, block, goal)
-{
-	while (block.kinds[goal]) {
-		local chain = block.station == null ? [goal] : find_chain(block, block.starts, [goal])
-		if (chain == null) {
-			close_tile(block, goal)
-			return false
-		}
-		// The game does not pause the script while the chain is there.
-		while (get_ops_remaining() < PIECE_OPS * (chain.len() + 1)) {
-			sleep()
-		}
-		local result = build_chain(player, block, chain)
-		if (result != false) {
-			return result
-		}
+	if (err != null) {
+		return err
 	}
-	return false
+	// not earlier, because it takes operations
+	foreach (key in built) {
+		block.starts.append(key)
+		cover(block, key % ROW - 1, key / ROW - 1)
+	}
+	return built.len()
 }
 
 // The game calls this for a click on the tile at pos. There is no second click, see
@@ -620,21 +636,20 @@ function do_work(player, pos, end, keys)
 		return "Stops cover all land of this block already"
 	}
 	local count = 0
-	local failed = false
-	do {
-		failed = false
-		foreach (key in plan_stops(block)) {
-			local result = build_joined_stop(player, block, key)
-			if (typeof result == "string") {
-				return result
-			}
-			if (!result) {
-				// without this stop, others may be better
-				failed = true
-				break
-			}
-			count++
+	while (true) {
+		local goals = plan_stops(block)
+		if (goals.len() == 0) {
+			break
 		}
-	} while (failed)
+		local built = build_stops(player, block, goals)
+		if (typeof built == "string") {
+			return built
+		}
+		count += built
+		if (built == goals.len()) {
+			break
+		}
+		// without the stops that are missing, others may be better
+	}
 	return count > 0 ? null : "There is no place for another stop in this block"
 }

@@ -49,6 +49,26 @@ function pick_same_stop(name)
 	return pick_stop(names)
 }
 
+// The cheapest stop that can be built on a road now. It is only for temporary pieces, so
+// it does not matter what it is for or how much fits in. A terminus cannot stand on a
+// road that goes on.
+function pick_road_piece()
+{
+	local best = null
+	foreach (good in good_desc_list_x()) {
+		local group = good.get_catg_index()
+		foreach (desc in building_desc_x.get_available_stations(building_desc_x.station, wt_road, good)) {
+			if (!desc.is_terminus() && desc.can_be_built_aboveground() && (best == null || desc.get_cost() < best.get_cost())) {
+				best = desc
+			}
+		}
+		if (group > 1) {
+			break
+		}
+	}
+	return best
+}
+
 // The ground of the tile with this key.
 function tile_of(block, key)
 {
@@ -103,6 +123,7 @@ function can_extend(player, tile)
 //   stop      the kind of stop to build: the same as the station has, or DEFAULT_STOP.
 //             null if there is none that can be built now
 //   extension the building for the temporary pieces on land, or null
+//   road_piece the stop for the temporary pieces on roads
 //   kinds     ON_LAND or ON_ROAD for the tiles where a piece of station can stand, by
 //             key, and 0 for all others
 //   open      the land that no stop covers, by row
@@ -121,7 +142,7 @@ function read_tiles(player, ox, oy)
 	local extension = pick_extension()
 	local block = {
 		ox = ox, oy = oy, station = null, starts = starts, stop = null, extension = extension,
-		kinds = kinds, open = open, free = free, roads = roads
+		kinds = kinds, open = open, free = free, roads = roads, road_piece = pick_road_piece()
 	}
 	local station = null
 	// the tiles of a row that are inside the outer roads, as bits
@@ -483,7 +504,7 @@ function build_chain(player, block, chain)
 		// The map may have changed since the tool read it. The game would accept a stop
 		// that is there already.
 		if (tile.find_object(mo_building) != null
-			|| command_x.build_station(player, tile, block.kinds[key] == ON_ROAD ? block.stop : block.extension) != null) {
+			|| command_x.build_station(player, tile, key == goal ? block.stop : block.kinds[key] == ON_ROAD ? block.road_piece : block.extension) != null) {
 			close_tile(block, key)
 			break
 		}

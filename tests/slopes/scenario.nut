@@ -54,7 +54,7 @@ function test_preview()
 	raise(12, 15, 1)
 	raise(13, 15, 1)
 	assert_equal(is_valid_pos(pl, ground(13, 13), null), 1, "clicks that the tool needs")
-	assert_equal(preview(13, 13), "null: Grid block: about 25,689 credits (18,18)", "preview, text")
+	assert_equal(preview(13, 13), "null: Grid block: about 6,089 credits (18,18)", "preview, text")
 	assert_equal(marked(), block_markers(12, 12), "preview, markers")
 	assert_no_roads("preview")
 	assert_equal(buildings(), "", "preview, buildings")
@@ -69,9 +69,9 @@ function test_preview()
 	assert_equal(marked(), block_markers(12, 12), "second step, markers")
 
 	// a preview of another block, and a block that cannot be built
-	assert_equal(preview(1, 1), "null: Grid block: about 19,689 credits (6,6)", "flat block, text")
+	assert_equal(preview(1, 1), "null: Grid block: about 89 credits (6,6)", "flat block, text")
 	assert_equal(marked(), block_markers(0, 0), "flat block, markers")
-	assert_equal(preview(1, 1, shift_pressed), "null: Grid block: about 19,689 credits (6,6)", "turned block, text")
+	assert_equal(preview(1, 1, shift_pressed), "null: Grid block: about 89 credits (6,6)", "turned block, text")
 	assert_equal(marked(), block_markers(0, 0, true), "turned block, markers")
 	assert_equal(preview(37, 37), "The grid block does not fit on the map: ", "refused preview, text")
 	init(pl)
@@ -97,8 +97,8 @@ function test_uneven_roads()
 	assert_equal(marked(), "", "uneven roads, markers")
 }
 
-// The junction (30,15) is one level above the stop (33,15), so there are ramps
-// where the temporary stops go.
+// The junction (30,15) is one level above the place for a stop at (33,15), so there are
+// ramps on both sides of it.
 function test_uneven_stops()
 {
 	raise(27, 15, 1)
@@ -164,11 +164,10 @@ function test_refusals()
 	assert_refused(24, 24, "The land is too steep for a grid block", "tower")
 
 	raise(3, 27, 2)
-	// Enough for the 25 slope changes. The last 2 come after the roads and stops,
-	// which use up some of it.
+	// Enough for the 25 slope changes, but not for the roads too.
 	local wealth = pl.get_current_net_wealth()
 	pl.book_cash(25 * command_x.slope_get_price(slope.flat) - wealth)
-	assert_refused(0, 24, "Not enough money for the grid block: it costs about 69,684 credits", "money for the land only")
+	assert_refused(0, 24, "Not enough money for the grid block: it costs about 50,076 credits", "money for the land only")
 	pl.book_cash(wealth)
 }
 

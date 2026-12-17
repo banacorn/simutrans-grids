@@ -33,10 +33,10 @@ function assert_block_roads(left, top, roads, what)
 function test_outer_edge()
 {
 	build_rail(9, 11, 9, 13)
-	assert_equal(preview(1, 1), "null: Grid block: about 19,684 credits (6,6)", "outer edge, preview")
+	assert_equal(preview(1, 1), "null: Grid block: about 84 credits (6,6)", "outer edge, preview")
 	local money = pl.get_current_net_wealth()
 	assert_equal(work(pl, ground(1, 1)), null, "outer edge, result")
-	assert_equal((money - pl.get_current_net_wealth()) / 100, 19684, "outer edge, cost")
+	assert_equal((money - pl.get_current_net_wealth()) / 100, 84, "outer edge, cost")
 	assert_block_roads(0, 0, [
 		"6AAAAAEAAAAAC",
 		"5.....5.....5",
@@ -52,15 +52,12 @@ function test_outer_edge()
 		"5.....5.....5",
 		"3AAAAA9.....1"
 	], "outer edge")
-	assert_equal(station_tiles(3, 3), "(3,3)(9,3)(3,9)(9,9)", "outer edge, station tiles")
 
 	assert_equal(work(pl, ground(1, 13)), null, "block below, result")
 	assert_equal(block_road_row(0, 12, 0), "6AAAAAC.....4", "block below, roads in row 0")
-	assert_equal(station_tiles(3, 15), "(3,15)(9,15)(3,21)(9,21)", "block below, station tiles")
 }
 
-// The edge between (18,0) and (18,3) is left out, and the one below it is a step first,
-// because (18,3) is above the land.
+// The edge between (18,0) and (18,3) is left out, and (18,3) is above the land.
 function test_inner_edge()
 {
 	build_rail(17, 1, 19, 1)
@@ -87,7 +84,6 @@ function test_inner_edge()
 	foreach (y, row in land) {
 		assert_equal(land_row(12, y), row, "inner edge, land in row " + y)
 	}
-	assert_equal(station_tiles(15, 3), "(15,3)(21,3)(15,9)(21,9)", "inner edge, station tiles")
 }
 
 // Without the edge between (6,12) and (12,12), a limit on the height of (6,12) reaches
@@ -108,8 +104,8 @@ function test_limits()
 	assert_equal(high[to], 8, "limits, height of (12,12)")
 }
 
-// The edge between (24,3) and (30,3) has a stop. The other three still join. Another
-// station touches only the tiles that would have the missing stops.
+// The edge between (24,3) and (30,3) is the only way to the place for a stop on it. Another
+// station is next to it.
 function test_stop_edge()
 {
 	build_rail(25, 2, 25, 4)
@@ -133,11 +129,9 @@ function test_stop_edge()
 		"5.....5.....5",
 		"3AAAAABAAAAA9"
 	], "stop edge")
-	assert_equal(block_stations(24, 0), " (28,2) (33,3)(27,9)(33,9)", "stop edge, stations")
 }
 
-// The junction (18,18) is blocked, so the four edges that meet there are left out, and
-// nothing joins the stops. A block has only one station, so only one stop is built.
+// The junction (18,18) is blocked, so the four edges that meet there are left out.
 function test_junction()
 {
 	build_rail(17, 18, 19, 18)
@@ -157,17 +151,15 @@ function test_junction()
 		"5.....5.....5",
 		"3AAAAABAAAAA9"
 	], "junction")
-	assert_equal(block_stations(12, 12), " (15,15)", "junction, stations")
 }
 
-// The edge between (27,18) and (30,18) would join the two stops on the left. Only the two
-// stops on the right and the temporary ones between them are built and paid for.
+// The edge between (27,18) and (30,18) is left out of a turned block, and not paid for.
 function test_turned_block()
 {
 	build_rail(28, 17, 28, 19)
 	local money = pl.get_current_net_wealth()
 	assert_equal(work(pl, ground(25, 13), shift_pressed), null, "turned, result")
-	assert_equal((money - pl.get_current_net_wealth()) / 100, 8062, "turned, cost")
+	assert_equal((money - pl.get_current_net_wealth()) / 100, 62, "turned, cost")
 	assert_block_roads(24, 12, [
 		"6AAEAAEAAEAAC",
 		"5..5..5..5..5",
@@ -183,7 +175,6 @@ function test_turned_block()
 		"5..5..5..5..5",
 		"3AABAABAABAA9"
 	], "turned")
-	assert_equal(block_stations(24, 12), " (33,15)(33,21)", "turned, stations")
 }
 
 // The water covers the inner roads, so only the outer ones are built.
@@ -205,7 +196,6 @@ function test_lake()
 	roads[0] = "6AAAAAAAAAAAC"
 	roads[12] = "3AAAAAAAAAAA9"
 	assert_block_roads(0, 24, roads, "lake")
-	assert_equal(block_stations(0, 24), "", "lake, stations")
 }
 
 // A bridge is one level above (18,28).
@@ -223,7 +213,6 @@ function test_bridge()
 	assert_equal(block_road_row(12, 24, 3), "7AAAAABAAAAAD", "bridge, roads in row 3")
 	assert_equal(block_road_row(12, 24, 5), "5...........5", "bridge, roads in row 5")
 	assert_equal(block_road_row(12, 24, 6), "7AAAAAEAAAAAD", "bridge, roads in row 6")
-	assert_equal(block_stations(12, 24), " (15,33)(21,33)", "bridge, stations")
 }
 
 // Without any edge, there is nothing to build.
@@ -247,7 +236,6 @@ function test_town_hall()
 	assert_equal(block_road_row(24, 24, 3), "7AAAAABAAAAAD", "town hall, roads in row 3")
 	assert_equal(block_road_row(24, 24, 6), "5...........5", "town hall, roads in row 6")
 	assert_equal(block_road_row(24, 24, 9), "7AAAAAEAAAAAD", "town hall, roads in row 9")
-	assert_equal(block_stations(24, 24), " (27,27)", "town hall, stations")
 }
 
 function start()

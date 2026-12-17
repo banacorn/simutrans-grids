@@ -36,23 +36,14 @@ function test_roads()
 	remove_blocks(1, 1)
 }
 
-// For each tool, the four stops are one station, and the temporary stops are gone.
-function test_stops()
+// The tools build no stops.
+function test_no_stops()
 {
-	local tools = [
-		{ name = "grid_medium_mail", stop = "road_busstop2001medium_post", mail = true },
-		{ name = "grid_medium_pax", stop = "road_busstop2001medium", mail = false },
-		{ name = "grid_small_mail", stop = "road_busstop2001small_post", mail = true },
-		{ name = "grid_small_pax", stop = "road_busstop2001small", mail = false }
-	]
-	foreach (tool in tools) {
-		load_tool(tool.name)
-		assert_equal(work(pl, ground(7, 5)), null, tool.name + ", result")
-		local stop = " " + tool.stop + " "
-		assert_equal(buildings(), "(3,3)" + stop + "(9,3)" + stop + "(3,9)" + stop + "(9,9)" + stop, tool.name + ", buildings")
-		assert_equal(station_tiles(3, 3), "(3,3)(9,3)(3,9)(9,9)", tool.name + ", station tiles")
-		assert_equal(halt_x.get_halt(ground(3, 3), pl).accepts_good(good_desc_x.mail), tool.mail, tool.name + ", accepts mail")
-		assert_roads(block_roads, tool.name)
+	foreach (tool in ["grid_medium_mail", "grid_medium_pax", "grid_small_mail", "grid_small_pax"]) {
+		load_tool(tool)
+		assert_equal(work(pl, ground(7, 5)), null, tool + ", result")
+		assert_equal(buildings(), "", tool + ", buildings")
+		assert_roads(block_roads, tool)
 		remove_blocks(1, 1)
 	}
 }
@@ -78,5 +69,5 @@ function test_block_off_the_map()
 
 function start()
 {
-	run_tests([test_roads, test_stops, test_shared_roads, test_block_off_the_map])
+	run_tests([test_roads, test_no_stops, test_shared_roads, test_block_off_the_map])
 }

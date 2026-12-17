@@ -107,15 +107,20 @@ On a hilly map of 100x100 tiles with one town hall, the tool built 60 of the 64 
 
 A block that has to change a road that it shares with a turned block takes a little more. With every second block of the hills scenario turned, the 18 blocks of both patterns took up to 38,648 operations, and none of them needed a pause.
 
-The stop tool took about 93,000 operations for a block on average, and 144,748 at most, on 280 blocks with random town halls, houses, railways, ponds and hills. It may be paused while it plans. The game does not pause it while a chain of temporary pieces is there. After each click the block had one station, and no building or road was lost.
+The stop tool needs fewer than 40,000 operations for most blocks, so a click is normally done at once. If the click starts with only 40,000, a block without stops can wait for one step of the game, about 0.2 seconds. The game may pause the tool while it plans, but not while a chain of temporary pieces is there.
 
-`make benchmark` measures a click of the stop tool on 18 blocks. It gives the same numbers every time. `benchmark/results.txt` has every block, and this is the summary from 2026-12-17, before any work on the cost:
+`make benchmark` measures a click of the stop tool on 18 blocks. It gives the same numbers every time. `benchmark/results.txt` has every block, and this is the summary from 2026-12-17, before and after the `stop-speedup` branch:
 
 | Blocks | Credits, average | Credits, most | Operations, average | Operations, most |
 |---|---|---|---|---|
-| 4 on flat land | 41,000 | 54,000 | 126,794 | 138,012 |
-| 5 with houses in the way | 37,200 | 59,000 | 118,478 | 128,306 |
-| 9 on hills | 44,667 | 58,000 | 115,523 | 125,108 |
+| 4 on flat land, before | 41,000 | 54,000 | 126,794 | 138,012 |
+| after | 31,000 | 42,000 | 34,457 | 39,795 |
+| 5 with houses in the way, before | 37,200 | 59,000 | 118,478 | 128,306 |
+| after | 32,000 | 45,000 | 35,019 | 43,161 |
+| 9 on hills, before | 44,667 | 58,000 | 115,523 | 125,108 |
+| after | 40,667 | 58,000 | 36,288 | 39,983 |
+
+The old and the new stop tool were also compared on 144 random blocks with houses, railways, ponds, power lines, roads of another company and hills. They read every block the same, and every chain had as many pieces as before. After each click the block had one station. In 141 blocks the stops were as many as before and covered as much land. In the other 3, one stop fewer covered the same land. The new tool took 37,020 operations on average and 45,842 at most.
 
 Compare the stops built and the tiles not covered too: a click that builds fewer stops is cheaper, but not better.
 
@@ -132,6 +137,7 @@ After the first click, which also works out the grid, a click is instant if two 
 - **The block is read in one pass** (`read_block`): the land, objects, stations and bridges together. The map is read again only where it has to be: for a tile with something on it that needs a closer look (`find_obstacle`), for the four stops if a station is near (`has_stops`), and for bridges at the new height of a tile (`find_changes`).
 - **The heights need one pass.** `grid_links` lists the roads between flat tiles in an order in which one pass carries a limit from any flat tile to all the others, if the block has no gaps. Around a gap, `limit_ramps` repeats it until nothing changes. The old code went through all ramps until nothing changed.
 - **Gaps are cut out of the grid.** If a road tile is blocked, `leave_gaps` takes its edges out of the `grid_*` tables, and the rest of the plan works with what is left. `use_grid(grid_whole)` puts everything back at the next plan. A block without gaps pays only for that, about 400 operations.
+- **The stop tool works with rows of tiles.** The land that is not covered, and the tiles where a piece can stand, are one number for each row, with a bit for each tile. So `spread` takes a step of the search for a whole row at once, and `choose_stops` counts the tiles of a row with two lookups in `bit_counts`. `read_tiles` goes over the block once, and looks closer only at tiles with something on them.
 - **The plan knows the height of every tile**, so `build_block` does not look up the ground. It only looks whether a temporary stop is gone.
 
 ### What has to stay

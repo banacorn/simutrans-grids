@@ -140,6 +140,16 @@ function test_no_pause()
 	assert_equal((received_operations() - before) / 10000, 0, "no pause, pauses")
 }
 
+// What three missing stops cost with all of their temporary pieces.
+function test_cost()
+{
+	build_block_without(0, 0, [[9, 3], [3, 9], [9, 9]])
+	local money = pl.get_current_net_wealth()
+	assert_equal(work(pl, ground(1, 1)), null, "cost, result")
+	// in 1/100 credits
+	assert_equal((money - pl.get_current_net_wealth()) / 100, 32200, "cost, credits")
+}
+
 // A town hall on the middle junction keeps the grid tool from joining the stops. The
 // chain goes around it. This test is the last one, because its town could grow.
 function test_town_hall()
@@ -158,5 +168,5 @@ function start()
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
 	run_tests([test_empty_block, test_missing_stops, test_refused_piece, test_no_extension, test_two_stations, test_no_pause,
-		test_town_hall])
+		test_cost, test_town_hall])
 }

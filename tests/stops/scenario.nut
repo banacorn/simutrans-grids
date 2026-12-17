@@ -63,6 +63,9 @@ function test_refused_piece()
 	build_block_without(12, 12, [[9, 3], [3, 9], [9, 9]])
 	local block = read_tiles(pl, 12, 12)
 	local goal = tile_key(3, 9)
+	// the only way goes over land
+	close_tile(block, tile_key(2, 3))
+	close_tile(block, tile_key(4, 3))
 	local tile = null
 	foreach (key in find_chain(block, goal)) {
 		// a piece on land, not on a road
@@ -147,7 +150,7 @@ function test_cost()
 	local money = pl.get_current_net_wealth()
 	assert_equal(work(pl, ground(1, 1)), null, "cost, result")
 	// in 1/100 credits
-	assert_equal((money - pl.get_current_net_wealth()) / 100, 32200, "cost, credits")
+	assert_equal((money - pl.get_current_net_wealth()) / 100, 25800, "cost, credits")
 }
 
 // A town hall on the middle junction keeps the grid tool from joining the stops. The

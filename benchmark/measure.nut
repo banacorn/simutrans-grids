@@ -37,7 +37,7 @@ function measure_stop_tool(cases)
 		local credits = (money - pl.get_current_net_wealth()) / 100
 		assert_equal(result, null, c.name + ", result")
 		// this also fails if the block has two stations
-		local open = read_tiles(pl, left, top).open.filter(@(i, is_open) is_open).len()
+		local open = read_tiles(pl, left, top).open.reduce(@(sum, row) sum + bit_counts[row & 63] + bit_counts[row >> 6], 0)
 		print("benchmark: " + c.name + ": " + credits + " credits, " + operations + " operations, stops built: "
 			+ (count_stops(left, top) - before) + ", tiles not covered: " + open)
 	}

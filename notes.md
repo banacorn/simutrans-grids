@@ -13,7 +13,7 @@ File names and line numbers are from the source of Simutrans 125.0.1, in `build/
 - A new stop looks for a station that the player can use: first on its own tile at any height, then along its road, and then at all 8 neighbours. A station that happens to be next to a stop can therefore take it.
 - Removing the stops in between does not split a station.
 - The merge tool only joins stops closer than `allow_merge_distant_halt`, which is 2 (`simtool.cc:7588`).
-- A stop can replace another one only if it has a higher capacity (`simtool.cc:5285`). A player who holds Ctrl can also build a smaller one. The grid tool cannot.
+- A stop can replace another one only if it has a higher capacity (`simtool.cc:5285`). A player who holds Ctrl can also build a smaller one.
 
 ### Changing the land
 
@@ -69,6 +69,8 @@ File names and line numbers are from the source of Simutrans 125.0.1, in `build/
 - In a network game every command pauses the script, so a block cannot be built in one go there.
 
 ## Measurements
+
+The operations of a grid block in this part are from before the `split-stops` branch, when the grid tool also built the stops and joined them. It does less now.
 
 The tool needs about 34,000 operations for a block on hills, down from about 226,000 before the `speedup` branch. The block is there 4 to 9 ms after the click, where it took about 3.5 seconds. The milliseconds are from a copy of the game without graphics, changed to select the tool and click, not from the Steam game. That change of the game is not in the repository. Operations are counted exactly: the same scenario gives the same numbers every time.
 
@@ -127,6 +129,8 @@ The old and the new stop tool were also compared on 144 random blocks with house
 
 A temporary piece on a road costs 1,200 credits with its removal, and one on land 4,000. The cheapest possible way to join the same stops was worked out outside the game: it costs 21,644 on average over the 18 blocks, and the tool takes 23,600.
 
+Since the `split-stops` branch, the grid tool builds no stops. So 4 of the 5 blocks with houses start without any, and cost more than in this table.
+
 Compare the stops built and the tiles not covered too: a click that builds fewer stops is cheaper, but not better.
 
 ## Keeping it fast
@@ -139,18 +143,18 @@ After the first click, which also works out the grid, a click is instant if two 
 - **A pause can be seen.** `get_ops_total() + get_ops_remaining()` changes only when the game adds operations (`received_operations`). It does that after every pause of a script that ran out of them. It does not after a `sleep()` with 40,000 or more left, so do not sleep between the plan and the building. Look for a pause after the check of the operations that are left (`has_operations`), not before it. The other way round, a pause between the two goes unnoticed.
 - **The second try.** If there was a pause, or too few operations are left to build, the tool saves up almost 50,000 and plans again. It does not trust a refusal from a plan with a pause in it either. A refusal from the second try is returned.
 - **The grid is worked out once**, in `prepare_grid` on the first click, and once more on the first click with Shift, for turned blocks. Doing it while the file loads failed in the tests with "script took too long", because the `include` there gets no operations of its own. When the game loads the tool itself, the 100,000 would be enough, and the first click would not have to pay for the grid. That is not tried, and the tests would need another way to load the tool.
-- **The block is read in one pass** (`read_block`): the land, objects, stations and bridges together. The map is read again only where it has to be: for a tile with something on it that needs a closer look (`find_obstacle`), for the four stops if a station is near (`has_stops`), and for bridges at the new height of a tile (`find_changes`).
+- **The block is read in one pass** (`read_block`): the land, objects, stations and bridges together. The map is read again only where it has to be: for a tile with something on it that needs a closer look (`find_obstacle`), and for bridges at the new height of a tile (`find_changes`).
 - **The heights need one pass.** `grid_links` lists the roads between flat tiles in an order in which one pass carries a limit from any flat tile to all the others, if the block has no gaps. Around a gap, `limit_ramps` repeats it until nothing changes. The old code went through all ramps until nothing changed.
 - **Gaps are cut out of the grid.** If a road tile is blocked, `leave_gaps` takes its edges out of the `grid_*` tables, and the rest of the plan works with what is left. `use_grid(grid_whole)` puts everything back at the next plan. A block without gaps pays only for that, about 400 operations.
 - **The stop tool works with many tiles at once.** The land that is not covered is one number for each row, with a bit for each tile, so `choose_stops` counts the tiles of a row with two lookups in `bit_counts`. The tiles where a piece can stand are four numbers for the whole block, with four rows in each, so `neighbours_of` takes a step of a search for all tiles at once. That needs a game with 64-bit numbers in scripts, which every 64-bit build has. `read_tiles` goes over the block once, and looks closer only at tiles with something on them.
-- **The plan knows the height of every tile**, so `build_block` does not look up the ground. It only looks whether a temporary stop is gone.
+- **The plan knows the height of every tile**, so `build_block` does not look up the ground.
 
 ### What has to stay
 
-- **The result.** Every block gets the same heights, roads and stops, at the same cost, and is refused with the same message. If several messages apply, the first one in the present order wins.
+- **The result.** Every block gets the same heights and roads, at the same cost, and is refused with the same message. If several messages apply, the first one in the present order wins.
 - **No pause between reading the land and building.** Without that, a change on the map can leave half a block.
 - **`harmless_objects`.** Everything that is not listed there is in the way, except for the roads, crossings and stops that `find_obstacle` allows. Do not turn it into a list of what is in the way.
-- **The names that the tests use.** `tests/whole_block/scenario.nut` replaces `plan_block(player, ox, oy, stop, road)`, `build_block(player, plan)` and `default_road()`, sets `change_count` in the plan, and calls `wait_for_operations()`.
+- **The names that the tests use.** `tests/whole_block/scenario.nut` replaces `plan_block(player, ox, oy, road)`, `build_block(player, plan)` and `default_road()`, sets `change_count` in the plan, and calls `wait_for_operations()`.
 
 ### What costs operations
 
@@ -196,13 +200,13 @@ import sys
 text = open(sys.argv[1]).read()
 marks = [
     ("\t\tlocal received = received_operations()\n", "start"),
-    ("\tlocal land = read_block(player, ox, oy, stop)\n", "choose the stop and road"),
+    ("\tlocal land = read_block(player, ox, oy)\n", "choose the road"),
     ("\tlocal limits = null\n", "read the block"),
     ("\tlocal heights = choose_heights(land, limits)\n", "fixed tiles"),
     ("\tlocal shapes = find_changes(land, heights, ox, oy)\n", "heights"),
     ("\t// order_changes updates the heights", "changes"),
     ("\t// Only slope changes need the player", "order of changes"),
-    ("\t\tlocal refused = typeof plan", "price and road pieces"),
+    ("\t\tlocal refused = typeof plan", "price"),
 ]
 for before, name in marks:
     assert text.count(before) == 1, name
@@ -258,7 +262,6 @@ grep -E 'phase|block \(' "$COPY/build/test-hills.log"
 
 - **Rivers and railways.** The tool leaves out every edge with another way on it, unless the road already crosses it. On the pakset's demo map rivers and canals were in the way of at least 43 of 210 blocks. Whether the game can build a crossing depends on the speeds of both ways and the year. `way_planner_x.is_allowed_step` checks that for two neighbouring tiles, but does not promise that building works. The tool does not use it. Not tried.
 - **The edge of the map.** The outermost tiles cannot be reshaped, and the grid starts at (0, 0). On a map with hills at its edge, many of the blocks there are refused.
-- **A finished block with ramps where temporary stops go** cannot be clicked again, for example for better stops. A flat one can.
 - **Many clicks at once.** With one click in each of 5 steps in a row, 4 of the 5 blocks were built. The game gives only about 50,000 operations per second.
 - **Freeplay.** If the land has to change, a player with too little money is refused, although the game would allow it.
 - **Unknown refusals.** If the game refuses a command for a reason that the tool does not check, such as a rule of a scenario, the block stays unfinished.

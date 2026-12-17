@@ -7,29 +7,6 @@ const GRID_STEP = 12
 grid_road_xs <- [0, 6, 12]
 grid_road_ys <- [0, 3, 6, 9, 12]
 
-// The stops in building order. Each one touches an earlier one, so it joins the
-// same station. Stops cannot be built on junctions, so the chain passes them
-// diagonally.
-grid_stop_chain <- [
-	[3, 3], [4, 3], [5, 3], [6, 4], [7, 3], [8, 3], [9, 3],
-	[6, 5], [5, 6], [6, 7], [6, 8],
-	[5, 9], [4, 9], [3, 9], [7, 9], [8, 9], [9, 9]
-]
-
-// The stops that do not stay stand on pairs of tiles. (4,6) has no stop, but the
-// stop on (5,6) needs a road that leads somewhere.
-grid_pairs <- [
-	[[4, 3], [5, 3]], [[7, 3], [8, 3]],
-	[[6, 4], [6, 5]], [[4, 6], [5, 6]], [[6, 7], [6, 8]],
-	[[4, 9], [5, 9]], [[7, 9], [8, 9]]
-]
-
-// The stops that stay. The others only join them into one station.
-function is_permanent_stop(x, y)
-{
-	return (x == 3 || x == 9) && (y == 3 || y == 9)
-}
-
 // The game refuses to set a tile's slope if the tile then differs by more levels
 // than this from a tile to the north, east, south or west.
 const MAX_CLIFF = 4
@@ -51,8 +28,8 @@ function tile_key(x, y)
 // Tiles are named by their tile_key, and points by their place in grid_points.
 //
 // The 15x15 tiles of a block and the ring around it, as rows. null is land that the
-// block leaves alone. "near" tiles touch a stop. For a road tile:
-//   flat, stop      whether it has to be flat, and whether it gets a stop
+// block leaves alone. For a road tile:
+//   flat, junction  whether it has to be flat, and whether it is a junction or corner
 //   vertical        whether its road runs from north to south
 //   before, after   the points at the two ends of its road, north or west first
 grid_rows <- null
@@ -74,14 +51,6 @@ grid_long_roads <- null
 // one of their tiles. In this order, one pass carries a limit on the height of any flat
 // tile to all the others, if the grid has no gaps.
 grid_links <- null
-
-// The pairs of grid_pairs, with the points before, between and after their two tiles
-// a and b.
-grid_pair_points <- null
-
-// The places of the stops, and of the stops that do not stay, as { x, y, key }.
-grid_stop_spots <- null
-grid_temporary_spots <- null
 
 // The whole roads, from a to b.
 grid_roads <- null
@@ -112,26 +81,17 @@ function prepare_grid(turned = false)
 	}
 	// The loops below work on the grid that is not turned. key_of and spot swap x and y.
 	local key_of = turned ? @(x, y) tile_key(y, x) : tile_key
-	local stops = {}
 	local kinds = array(ROW * ROW)
-	foreach (p in grid_stop_chain) {
-		stops[key_of(p[0], p[1])] <- true
-		for (local y = p[1] - 1; y <= p[1] + 1; y++) {
-			for (local x = p[0] - 1; x <= p[0] + 1; x++) {
-				kinds[key_of(x, y)] = { road = false, near = true }
-			}
-		}
-	}
 	local points = []
-	local add_tile = function(x, y, flat, vertical, before, after) {
+	local add_tile = function(x, y, flat, junction, vertical, before, after) {
 		local key = key_of(x, y)
 		kinds[key] = {
-			x = turned ? y : x, y = turned ? x : y, road = true, near = kinds[key] != null, stop = key in stops,
-			flat = flat, vertical = vertical != turned, before = before, after = after
+			x = turned ? y : x, y = turned ? x : y, flat = flat, junction = junction,
+			vertical = vertical != turned, before = before, after = after
 		}
 	}
 
-	// the flat tiles: junctions, corners and the stops that stay
+	// the flat tiles: junctions, corners and the places for stops
 	local flat_xs = [[0, 6, 12], [0, 3, 6, 9, 12], [0, 6, 12], [0, 3, 6, 9, 12], [0, 6, 12]]
 	local point_at = {}
 	foreach (row, xs in flat_xs) {
@@ -139,7 +99,7 @@ function prepare_grid(turned = false)
 			local i = points.len()
 			point_at[key_of(x, 3 * row)] <- i
 			points.append({ key = key_of(x, 3 * row), side = 0 })
-			add_tile(x, 3 * row, true, false, i, i)
+			add_tile(x, 3 * row, true, x % 6 == 0, false, i, i)
 		}
 	}
 
@@ -156,7 +116,7 @@ function prepare_grid(turned = false)
 				after = points.len()
 				points.append({ key = key_of(x + i * dx, y + i * dy), side = (dx == 0) != turned ? SIDE_SOUTH : SIDE_EAST })
 			}
-			add_tile(x + i * dx, y + i * dy, false, dx == 0, before, after)
+			add_tile(x + i * dx, y + i * dy, false, false, dx == 0, before, after)
 			before = after
 		}
 		local edge = points.len() - 1
@@ -205,34 +165,17 @@ function prepare_grid(turned = false)
 
 	local road_keys = []
 	foreach (key, kind in kinds) {
-		if (kind != null && kind.road) {
+		if (kind != null) {
 			road_keys.append(key)
 		}
 	}
 	local spot = @(p) { x = turned ? p[1] : p[0], y = turned ? p[0] : p[1], key = key_of(p[0], p[1]) }
-	// The game cannot pause a script inside map or filter, so this is a loop.
-	local stop_spots = []
-	local temporary_spots = []
-	foreach (p in grid_stop_chain) {
-		stop_spots.append(spot(p))
-		if (!is_permanent_stop(p[0], p[1])) {
-			temporary_spots.append(spot(p))
-		}
-	}
 	local roads = []
 	foreach (x in grid_road_xs) {
 		roads.append({ a = spot([x, 0]), b = spot([x, GRID_STEP]) })
 	}
 	foreach (y in grid_road_ys) {
 		roads.append({ a = spot([0, y]), b = spot([GRID_STEP, y]) })
-	}
-	local pair_points = []
-	foreach (pair in grid_pairs) {
-		local a = spot(pair[0])
-		local b = spot(pair[1])
-		pair_points.append({
-			a = a, b = b, before = kinds[a.key].before, middle = kinds[a.key].after, after = kinds[b.key].after
-		})
 	}
 	local sides = []
 	foreach (x in [0, GRID_STEP]) {
@@ -266,7 +209,6 @@ function prepare_grid(turned = false)
 	made = {
 		rows = rows, kinds = kinds, road_keys = road_keys, points = points,
 		short_roads = short_roads, long_roads = long_roads, links = links,
-		pair_points = pair_points, stop_spots = stop_spots, temporary_spots = temporary_spots,
 		roads = roads, sides = sides, edges = edges
 	}
 	grids[turned ? 1 : 0] = made
@@ -284,9 +226,6 @@ function use_grid(made)
 	grid_short_roads = made.short_roads
 	grid_long_roads = made.long_roads
 	grid_links = made.links
-	grid_pair_points = made.pair_points
-	grid_stop_spots = made.stop_spots
-	grid_temporary_spots = made.temporary_spots
 	grid_roads = made.roads
 	grid_sides = made.sides
 	grid_edges = made.edges
@@ -320,64 +259,6 @@ function leave_gaps(blocked)
 		}
 	}
 
-	// The stops on the other edges stay in the same order. A temporary stop that touches
-	// fewer than two others joins nothing. The stops form a tree, so one pass from each
-	// end finds them all.
-	local stands = {}
-	foreach (spot in grid_stop_spots) {
-		if (spot.key in built) stands[spot.key] <- true
-	}
-	local temporary_spots = grid_temporary_spots
-	local count = temporary_spots.len()
-	for (local i = 1 - count; i < count; i++) {
-		local key = temporary_spots[abs(i)].key
-		if (key in stands) {
-			local touching = 0
-			foreach (d in [-ROW - 1, -ROW, -ROW + 1, -1, 1, ROW - 1, ROW, ROW + 1]) {
-				if (key + d in stands) touching++
-			}
-			if (touching < 2) delete stands[key]
-		}
-	}
-
-	// A block has only one station, so only the piece of the chain with the most stops
-	// that stay is built. Every stop touches an earlier one or starts a new piece.
-	local pieces = []
-	foreach (spot in grid_stop_spots) {
-		if (!(spot.key in stands)) {
-			continue
-		}
-		local piece = null
-		foreach (other in pieces) {
-			foreach (d in [-ROW - 1, -ROW, -ROW + 1, -1, 1, ROW - 1, ROW, ROW + 1]) {
-				if (spot.key + d in other.keys) piece = other
-			}
-		}
-		if (piece == null) {
-			piece = { keys = {}, size = 0 }
-			pieces.append(piece)
-		}
-		piece.keys[spot.key] <- true
-		if (is_permanent_stop(spot.x, spot.y)) piece.size++
-	}
-	local largest = { keys = {}, size = 0 }
-	foreach (piece in pieces) {
-		if (piece.size > largest.size) largest = piece
-	}
-	stands = largest.keys
-
-	local standing = function(spots) {
-		local list = []
-		foreach (spot in spots) {
-			if (spot.key in stands) list.append(spot)
-		}
-		return list
-	}
-	local pair_points = []
-	foreach (pair in grid_pair_points) {
-		if (pair.a.key in stands || pair.b.key in stands) pair_points.append(pair)
-	}
-
 	local road_keys = []
 	foreach (key in grid_road_keys) {
 		if (key in built) road_keys.append(key)
@@ -399,9 +280,6 @@ function leave_gaps(blocked)
 	foreach (side in grid_sides) {
 		if (side.keys[0] in built && side.keys[4] in built) sides.append(side)
 	}
-	grid_stop_spots = standing(grid_stop_spots)
-	grid_temporary_spots = standing(temporary_spots)
-	grid_pair_points = pair_points
 	grid_road_keys = road_keys
 	grid_short_roads = short_roads
 	grid_long_roads = long_roads
@@ -442,9 +320,9 @@ function ramp_shape(heights, vertical)
 }
 
 // The objects that can be on a road tile without being in the way: always if true,
-// and only where the tool builds no stop if false. The tool that removes the
-// temporary stops would remove a sign first. Everything that is not listed is in
-// the way, so that nothing can be forgotten.
+// and only where no stop goes if false. The tool that removes the temporary stops would
+// remove a sign first. Everything that is not listed is in the way, so that nothing can
+// be forgotten.
 harmless_objects <- {
 	[mo_tree] = true,
 	[mo_groundobj] = true,
@@ -464,12 +342,10 @@ const NO_STOP = 1
 const NO_ROAD = 2
 
 // Look for something in the way on a road tile of the block. kind is its entry in
-// grid_kinds. Returns NO_ROAD, NO_STOP if only a stop cannot be built, or 0.
-function find_obstacle(player, tile, kind, stop)
+// grid_kinds, and gets_stop says whether a stop goes there too. Returns NO_ROAD, NO_STOP
+// if only a stop cannot be built, or 0.
+function find_obstacle(player, tile, kind, gets_stop = false)
 {
-	local gets_stop = kind.stop
-	// neither a junction nor a stop
-	local plain = !gets_stop && !kind.flat
 	local along = kind.vertical ? dir.northsouth : dir.eastwest
 	local dirs = tile.get_way_dirs(wt_road)
 	// A stop cannot be built on a junction.
@@ -490,52 +366,20 @@ function find_obstacle(player, tile, kind, stop)
 			continue
 		}
 		// another way, if the road already crosses it
-		if ((type == mo_way || type == mo_crossing) && (plain || gets_stop) && dirs == along
+		if ((type == mo_way || type == mo_crossing) && !kind.junction && dirs == along
 			&& tile.find_object(mo_crossing) != null) {
 			if (gets_stop) found = NO_STOP
 			continue
 		}
 		// the player's own stop, if the road already goes straight through it
-		if (type == mo_building && (plain || gets_stop) && dirs == along && tile.get_halt() != null
+		if (type == mo_building && !kind.junction && dirs == along && tile.get_halt() != null
 			&& object.get_owner().nr == player.nr) {
-			local desc = object.get_desc()
-			local can_stay = desc.get_name() == stop.get_name() || desc.get_capacity() < stop.get_capacity()
-			if (gets_stop && !(kind.flat && can_stay)) found = NO_STOP
+			if (gets_stop) found = NO_STOP
 			continue
 		}
 		return NO_ROAD
 	}
 	return found
-}
-
-// Whether one of the tiles with these keys is on or next to a stop that gets built.
-function touch_stops(keys)
-{
-	foreach (spot in grid_stop_spots) {
-		foreach (d in [-ROW - 1, -ROW, -ROW + 1, -1, 0, 1, ROW - 1, ROW, ROW + 1]) {
-			if (keys.find(spot.key + d) != null) {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// Whether the four stops of the block are there already, as one station.
-function has_stops(ox, oy)
-{
-	local halt_at = @(x, y) square_x(ox + x, oy + y).get_ground_tile().get_halt()
-	local first = halt_at(3, 3)
-	if (first == null) {
-		return false
-	}
-	foreach (p in [[9, 3], [3, 9], [9, 9]]) {
-		local halt = halt_at(p[0], p[1])
-		if (halt == null || halt.id != first.id) {
-			return false
-		}
-	}
-	return true
 }
 
 const SOMETHING_IN_THE_WAY = "Something is in the way of the grid block"
@@ -558,10 +402,7 @@ const CLEAR_ABOVE = 1
 //   fixed       the keys of the road tiles that the game does not reshape: those at
 //               the edge of the map and those with a road straight through them
 //   road_cost   the price of all roads that are there
-//   no_stops    the keys of the tiles where a road can be built, but not the stop
-//   near        the keys of the tiles on or next to a stop of the block that have a
-//               station of the player
-function read_block(player, ox, oy, stop)
+function read_block(player, ox, oy)
 {
 	local zs = array(ROW * ROW)
 	local slopes = array(ROW * ROW, slope.flat)
@@ -569,8 +410,6 @@ function read_block(player, ox, oy, stop)
 	local fixed = []
 	local road_cost = 0
 	local blocked = {}
-	local no_stops = []
-	local near = []
 
 	local size = world.get_size()
 	local right = size.x - 1
@@ -608,11 +447,7 @@ function read_block(player, ox, oy, stop)
 			local tile = square.get_ground_tile()
 			local z = tile.z
 			zs[++key] = z
-			// at any height, because the game joins stops at any height
-			if (kind && kind.near && square.get_player_halt(player)) {
-				near.append(key)
-			}
-			if (!kind || !kind.road) {
+			if (!kind) {
 				if (tile.is_water()) {
 					if (water == null) {
 						water = {}
@@ -640,21 +475,15 @@ function read_block(player, ox, oy, stop)
 					is_fixed = true
 					if (object.get_waytype() == wt_road) {
 						road_cost += object.get_desc().get_cost()
-						if (!kind.stop) {
-							continue
-						}
+						continue
 					}
 				}
-				if (type in harmless && (harmless[type] || !kind.stop)) {
+				if (type in harmless) {
 					continue
 				}
-				local found = find_obstacle(player, tile, kind, stop)
-				if (found == NO_ROAD) {
+				if (find_obstacle(player, tile, kind) == NO_ROAD) {
 					blocked[key] <- SOMETHING_IN_THE_WAY
 					break
-				}
-				if (found == NO_STOP) {
-					no_stops.append(key)
 				}
 			}
 			if (is_fixed) {
@@ -667,7 +496,7 @@ function read_block(player, ox, oy, stop)
 	}
 	return {
 		zs = zs, slopes = slopes, water = water, fixed = fixed, road_cost = road_cost,
-		blocked = blocked, no_stops = no_stops, near = near
+		blocked = blocked
 	}
 }
 
@@ -955,40 +784,13 @@ function choose_heights(land, limits)
 }
 
 // Work out which tiles have to change for these heights of the points.
-// Returns an error message, or a table:
-//   steps   the entries of grid_pair_points that will not be two flat tiles at the
-//           same height. Stops cannot be built on ramps, so these pairs are steps
-//           first: flat, with cliffs around them
-//   first   the shapes while the steps are there, as [key, height, slope], without
-//           the tiles that already have their shape
-//   second  the final shapes of the tiles that are steps first
+// Returns an error message, or the shapes that the tiles get, as [key, height, slope],
+// without the tiles that already have their shape.
 function find_changes(land, heights, ox, oy)
 {
 	local zs = land.zs
 	local slopes = land.slopes
-	local steps = []
-	local step_heights = {}
-	foreach (pair in grid_pair_points) {
-		local before = heights[pair.before]
-		local middle = heights[pair.middle]
-		local after = heights[pair.after]
-		if (before != middle || middle != after) {
-			steps.append(pair)
-			local z = min(before, min(middle, after))
-			step_heights[pair.a.key] <- z
-			step_heights[pair.b.key] <- z
-		}
-	}
-	if (steps.len() > 0) {
-		foreach (key in land.fixed) {
-			if (key in step_heights) {
-				return ROAD_DOES_NOT_FIT
-			}
-		}
-	}
-
-	local first = []
-	local second = []
+	local shapes = []
 	local clear = true
 	local water = land.water
 	local below = CLEAR_BELOW + settings.get_way_height_clearance()
@@ -1011,38 +813,23 @@ function find_changes(land, heights, ox, oy)
 		else if (z < end) {
 			tile_slope = kind.vertical ? up_south : up_east
 		}
-		local lowest = z
-		local changes = z != ground || tile_slope != slopes[key]
-		if (key in step_heights) {
-			local low = step_heights[key]
-			if (z != low || tile_slope != slope.flat) {
-				second.append([key, z, tile_slope])
-			}
-			if (low != ground || slopes[key] != slope.flat) {
-				first.append([key, low, slope.flat])
-				lowest = low
-				changes = true
-			}
-		}
-		else if (changes) {
-			first.append([key, z, tile_slope])
-		}
-		if (!changes) {
+		if (z == ground && tile_slope == slopes[key]) {
 			continue
 		}
+		shapes.append([key, z, tile_slope])
 
 		// A flat tile at the height of the water can become water.
 		if (water != null) {
 			foreach (d in [-ROW - 1, -ROW, -ROW + 1, -1, 1, ROW - 1, ROW, ROW + 1]) {
-				if (key + d in water && lowest <= zs[key + d]) {
+				if (key + d in water && z <= zs[key + d]) {
 					return "There is water in the way of the grid block"
 				}
 			}
 		}
 		// read_block looked for bridges and tunnels around the ground as it is now
-		if (lowest < ground || z > ground) {
+		if (z != ground) {
 			local square = square_x(ox + kind.x, oy + kind.y)
-			for (local at = lowest - below; at < ground - below; at++) {
+			for (local at = z - below; at < ground - below; at++) {
 				if (square.get_tile_at_height(at)) clear = false
 			}
 			for (local at = z + above; at > ground + above; at--) {
@@ -1053,7 +840,7 @@ function find_changes(land, heights, ox, oy)
 	if (!clear) {
 		return SOMETHING_IN_THE_WAY
 	}
-	return { steps = steps, first = first, second = second }
+	return shapes
 }
 
 // Put the slope changes that give the tiles these shapes in an order that the game
@@ -1134,95 +921,17 @@ function order_changes(zs, slopes, shapes, changes)
 	return total
 }
 
-// The pieces of all roads, from a to b. A step is a piece of its own, because its
-// road cannot climb the cliffs at its ends.
-function cut_roads(steps)
-{
-	if (steps.len() == 0) {
-		return grid_roads
-	}
-	local pieces = []
-	foreach (road in grid_roads) {
-		local vertical = road.a.x == road.b.x
-		local dx = vertical ? 0 : 1
-		local dy = vertical ? 1 : 0
-		local start = road.a
-		foreach (step in steps) {
-			if (step.a.key < road.a.key || step.a.key > road.b.key) {
-				continue
-			}
-			if (vertical ? step.a.x != road.a.x || step.b.x != road.a.x : step.a.y != road.a.y || step.b.y != road.a.y) {
-				continue
-			}
-			local end = { x = step.a.x - dx, y = step.a.y - dy, key = tile_key(step.a.x - dx, step.a.y - dy) }
-			// a junction between two steps is also part of the road that crosses
-			if (end.key > start.key) {
-				pieces.append({ a = start, b = end })
-			}
-			pieces.append(step)
-			start = { x = step.b.x + dx, y = step.b.y + dy, key = tile_key(step.b.x + dx, step.b.y + dy) }
-		}
-		// an edge can end with a step
-		if (start.key < road.b.key) {
-			pieces.append({ a = start, b = road.b })
-		}
-	}
-	return pieces
-}
-
-// The first of the named bus stops that can be built now, or null.
-function pick_stop(names)
-{
-	local available = building_desc_x.get_available_stations(building_desc_x.station, wt_road, good_desc_x.passenger)
-	foreach (name in names) {
-		foreach (stop in available) {
-			if (stop.get_name() == name) {
-				return stop
-			}
-		}
-	}
-	return null
-}
-
-// The cheapest stop that can be built on a road now. It is only for temporary pieces, so
-// it does not matter what it is for or how much fits in. A terminus cannot stand on a
-// road that goes on.
-function pick_road_piece()
-{
-	local best = null
-	foreach (good in good_desc_list_x()) {
-		local group = good.get_catg_index()
-		foreach (desc in building_desc_x.get_available_stations(building_desc_x.station, wt_road, good)) {
-			if (!desc.is_terminus() && desc.can_be_built_aboveground() && (best == null || desc.get_cost() < best.get_cost())) {
-				best = desc
-			}
-		}
-		if (group > 1) {
-			break
-		}
-	}
-	return best
-}
-
-// Prices in 1/100 credits that scripts cannot read. Removing a stop costs
-// cost_multiply_remove_haus in the pakset's simuconf.tab. Clearing a tile costs less
-// than this: the dearest stone in the pakset and 4 trees cost 140000.
-const REMOVE_STOP_COST = 100000
+// The most that clearing a tile costs, in 1/100 credits. Scripts cannot read all of the
+// prices: the dearest stone in the pakset and 4 trees cost 140000.
 const CLEAR_TILE_COST = 200000
 
 // The most that a block can cost, in 1/100 credits. change_count is the number of
-// slope changes, and piece is the temporary stop.
-function block_cost(land, stop, piece, road, change_count, steps)
+// slope changes.
+function block_cost(land, road, change_count)
 {
 	local tile_count = grid_road_keys.len()
-	// the road of a step is laid twice and removed once, 2 tiles each time
-	local road_count = tile_count + 4 * steps.len()
-	local removed = grid_stop_chain.len() - 4
 	return change_count * command_x.slope_get_price(slope.flat)
-		+ road_count * road.get_cost()
-		+ tile_count * CLEAR_TILE_COST
-		+ 4 * stop.get_cost()
-		+ removed * (piece.get_cost() + REMOVE_STOP_COST)
+		+ tile_count * (road.get_cost() + CLEAR_TILE_COST)
 		// replacing a road costs the price of the dearer one
 		+ land.road_cost
 }
@@ -1236,12 +945,8 @@ const STONE_COST = 100000
 function estimate_cost(plan)
 {
 	local road_cost = plan.road.get_cost()
-	local stop_cost = plan.stop.get_cost()
 	local tree_cost = tree_desc_x.get_price()
-	// the road of a step is removed and laid again, 2 tiles each time
 	local cost = plan.change_count * command_x.slope_get_price(slope.flat)
-		+ 4 * plan.steps.len() * road_cost
-		+ grid_temporary_spots.len() * (plan.piece.get_cost() + REMOVE_STOP_COST)
 	local freed = {}
 	foreach (side in plan.freed) {
 		foreach (key in side.keys) {
@@ -1275,16 +980,6 @@ function estimate_cost(plan)
 			cost += max(old_road.get_cost(), road_cost)
 		}
 	}
-	foreach (spot in grid_stop_spots) {
-		// the temporary stops are counted above
-		if (!grid_kinds[spot.key].flat) {
-			continue
-		}
-		local building = square_x(plan.ox + spot.x, plan.oy + spot.y).get_ground_tile().find_object(mo_building)
-		if (building == null || building.get_desc().get_name() != plan.stop.get_name()) {
-			cost += stop_cost
-		}
-	}
 	return cost
 }
 
@@ -1303,14 +998,14 @@ function credits_text(amount)
 // Work out everything that building a block needs, without changing the map.
 // ox and oy are the map coordinates of the block's tile (0,0).
 // Returns a table for build_block, or an error message.
-function plan_block(player, ox, oy, stop, road)
+function plan_block(player, ox, oy, road)
 {
-	local plan = shape_block(player, ox, oy, stop, road)
+	local plan = shape_block(player, ox, oy, road)
 	if (typeof plan == "string") {
 		return plan
 	}
-	// Only slope changes need the player to have money, but some come after the
-	// roads and stops. Without changes, a player in debt can still build.
+	// Only slope changes need the player to have money. Without changes, a player in
+	// debt can still build.
 	if (plan.change_count > 0) {
 		local money = player.get_current_net_wealth()
 		if (plan.most_cost > money) {
@@ -1324,10 +1019,10 @@ function plan_block(player, ox, oy, stop, road)
 }
 
 // The part of plan_block that does not look at the player's money.
-function shape_block(player, ox, oy, stop, road)
+function shape_block(player, ox, oy, road)
 {
 	use_grid(grid_whole)
-	local land = read_block(player, ox, oy, stop)
+	local land = read_block(player, ox, oy)
 	if (land.blocked.len() > 0) {
 		local err = leave_gaps(land.blocked)
 		if (err != null) {
@@ -1338,15 +1033,6 @@ function shape_block(player, ox, oy, stop, road)
 			if (grid_road_keys.find(key) != null) fixed.append(key)
 		}
 		land.fixed = fixed
-	}
-	foreach (spot in land.no_stops.len() > 0 ? grid_stop_spots : []) {
-		if (land.no_stops.find(spot.key) != null) {
-			return SOMETHING_IN_THE_WAY
-		}
-	}
-	// A new stop could join another station instead.
-	if (land.near.len() > 0 && touch_stops(land.near) && !has_stops(ox, oy)) {
-		return "Another station is too close to the stops of the grid block"
 	}
 	local limits = null
 	land.freed <- []
@@ -1370,37 +1056,22 @@ function shape_block(player, ox, oy, stop, road)
 	}
 	// order_changes updates the heights and slopes of the land
 	local changes = []
-	local count = order_changes(land.zs, land.slopes, shapes.first, changes)
-	local step_zs = clone land.zs
-	local step_changes = []
-	local step_count = count == null ? null : order_changes(land.zs, land.slopes, shapes.second, step_changes)
-	if (step_count == null) {
+	local change_count = order_changes(land.zs, land.slopes, shapes, changes)
+	if (change_count == null) {
 		return "The land is too steep for a grid block"
 	}
-	local change_count = count + step_count
-	local piece = pick_road_piece()
 	return {
 		ox = ox,
 		oy = oy,
-		stop = stop,
-		// the temporary stop, which is never dearer
-		piece = piece,
 		road = road,
 		change_count = change_count,
 		// the most that the block can cost
-		most_cost = block_cost(land, stop, piece, road, change_count, shapes.steps),
-		// the slope changes before the roads, the pairs of tiles that are steps
-		// then, and the changes that make ramps of them
+		most_cost = block_cost(land, road, change_count),
 		changes = changes,
-		steps = shapes.steps,
 		// the sides whose road has to go before the land changes
 		freed = land.freed,
-		step_changes = step_changes,
-		// the heights of the tiles while the steps are there, and at the end
-		step_zs = step_zs,
-		zs = land.zs,
-		// the roads while the steps are there
-		pieces = cut_roads(shapes.steps)
+		// the heights of the tiles at the end
+		zs = land.zs
 	}
 }
 
@@ -1408,8 +1079,7 @@ function shape_block(player, ox, oy, stop, road)
 // that has fewer than FULL_OPS, it adds 10000.
 const FULL_OPS = 40000
 
-// The operations that build_block needs: for the roads and stops, and for each
-// slope change.
+// The operations that build_block needs: for the roads, and for each slope change.
 const BUILD_OPS = 3500
 const CHANGE_OPS = 35
 
@@ -1445,19 +1115,15 @@ function default_road()
 	return way_desc_x.get_default_way_desc(wt_road)
 }
 
-// Whether the game can build this stop now, and this road on the ground.
-function is_available(stop, road)
+// Whether the game can build this road on the ground now.
+function is_available(road)
 {
-	local contains = function(list, desc) {
-		foreach (other in list) {
-			if (other.get_name() == desc.get_name()) {
-				return true
-			}
+	foreach (other in way_desc_x.get_available_ways(wt_road, st_flat)) {
+		if (other.get_name() == road.get_name()) {
+			return true
 		}
-		return false
 	}
-	return contains(building_desc_x.get_available_stations(building_desc_x.station, wt_road, good_desc_x.passenger), stop)
-		&& contains(way_desc_x.get_available_ways(wt_road, st_flat), road)
+	return false
 }
 
 // Whether the block can be built without a pause.
@@ -1494,7 +1160,7 @@ function build_block(player, plan)
 {
 	local ox = plan.ox
 	local oy = plan.oy
-	local zs = plan.step_zs
+	local zs = plan.zs
 	// Moving these costs fewer operations than making new ones for every command.
 	local pos = tile_x(0, 0, 0)
 	local end = coord3d(0, 0, 0)
@@ -1502,17 +1168,6 @@ function build_block(player, plan)
 		pos.x = ox + spot.x
 		pos.y = oy + spot.y
 		pos.z = zs[spot.key]
-	}
-	local build_roads = function(pieces) {
-		foreach (piece in pieces) {
-			move(pos, piece.a)
-			move(end, piece.b)
-			local err = command_x.build_road(player, pos, end, plan.road, true, true)
-			if (err != null) {
-				return err
-			}
-		}
-		return null
 	}
 
 	// The junctions at the ends keep their heights, so the plan knows them already.
@@ -1531,68 +1186,29 @@ function build_block(player, plan)
 	if (err != null) {
 		return err
 	}
-	err = build_roads(plan.pieces)
-	if (err != null) {
-		return err
-	}
-
-	foreach (spot in grid_stop_spots) {
-		move(pos, spot)
-		// only the stops that stay are on flat tiles of the grid
-		err = command_x.build_station(player, pos, grid_kinds[spot.key].flat ? plan.stop : plan.piece)
+	foreach (road in grid_roads) {
+		move(pos, road.a)
+		move(end, road.b)
+		err = command_x.build_road(player, pos, end, plan.road, true, true)
 		if (err != null) {
 			return err
 		}
 	}
-	local remover = command_x(tool_remover)
-	foreach (spot in grid_temporary_spots) {
-		move(pos, spot)
-		// The tool removes one thing at a time, and a city car before the stop.
-		while (pos.find_object(mo_building) != null) {
-			err = remover.work(player, pos)
-			if (err != null) {
-				return err
-			}
-		}
-	}
-	if (plan.steps.len() == 0) {
-		return null
-	}
-
-	// The stops are joined, so the steps can become ramps.
-	foreach (step in plan.steps) {
-		move(pos, step.a)
-		move(end, step.b)
-		err = way_remover.work(player, pos, end, "" + wt_road)
-		if (err != null) {
-			return err
-		}
-	}
-	err = change_land(player, ox, oy, plan.step_changes)
-	if (err != null) {
-		return err
-	}
-	zs = plan.zs
-	return build_roads(grid_roads)
+	return null
 }
 
-// The stop and the road for the block at (ox,oy): the first available of the named
-// bus stops, and the road of the road tool.
-// Returns { stop, road }, or an error message.
-function choose_parts(ox, oy, stop_names)
+// The road for the block at (ox,oy): the one of the road tool.
+// Returns the road, or an error message.
+function choose_road(ox, oy)
 {
-	local stop = pick_stop(stop_names)
-	if (stop == null) {
-		return "No such bus stop is available yet"
-	}
 	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
 		return "The grid block does not fit on the map"
 	}
 	local road = default_road()
-	if (road == null || !is_available(stop, road)) {
+	if (road == null || !is_available(road)) {
 		return "Choose a road on the ground with the road tool first"
 	}
-	return { stop = stop, road = road }
+	return road
 }
 
 // The block that the last preview marked, as { x, y } of its tile (0,0), or null.
@@ -1648,13 +1264,13 @@ function show_news(player, text, pos)
 // Mark the road tiles of the block, show in the news line about what the block
 // costs, and build nothing.
 // Returns null, or why the block cannot be built.
-function preview_block(player, ox, oy, stop_names)
+function preview_block(player, ox, oy)
 {
-	local parts = choose_parts(ox, oy, stop_names)
-	if (typeof parts == "string") {
-		return parts
+	local road = choose_road(ox, oy)
+	if (typeof road == "string") {
+		return road
 	}
-	local plan = shape_block(player, ox, oy, parts.stop, parts.road)
+	local plan = shape_block(player, ox, oy, road)
 	if (typeof plan == "string") {
 		return plan
 	}
@@ -1668,21 +1284,21 @@ function preview_block(player, ox, oy, stop_names)
 // What a click on the tile at pos does: build its block, or only show a preview if
 // Ctrl is pressed. With Shift, the block is turned by 90 degrees. On a Mac, the Command key counts as Ctrl.
 // Returns null, or an error message.
-function click_grid_block(player, pos, keys, stop_names)
+function click_grid_block(player, pos, keys)
 {
 	outline = null
 	local turned = (keys & shift_pressed) != 0
 	if ((keys & ctrl_pressed) == 0) {
-		return build_grid_block(player, pos, stop_names, turned)
+		return build_grid_block(player, pos, turned)
 	}
 	prepare_grid(turned)
-	return preview_block(player, pos.x / GRID_STEP * GRID_STEP, pos.y / GRID_STEP * GRID_STEP, stop_names)
+	return preview_block(player, pos.x / GRID_STEP * GRID_STEP, pos.y / GRID_STEP * GRID_STEP)
 }
 
-// Build the block that the tile at pos belongs to, with the first available of
-// the named bus stops. turned says whether the block is turned by 90 degrees.
+// Build the block that the tile at pos belongs to. turned says whether the block is
+// turned by 90 degrees.
 // Returns null, or an error message.
-function build_grid_block(player, pos, stop_names, turned)
+function build_grid_block(player, pos, turned)
 {
 	local ox = pos.x / GRID_STEP * GRID_STEP
 	local oy = pos.y / GRID_STEP * GRID_STEP
@@ -1693,11 +1309,11 @@ function build_grid_block(player, pos, stop_names, turned)
 		// Nothing can change on the map while the script is not paused. So the plan
 		// is good if there was no pause since here.
 		local received = received_operations()
-		local parts = choose_parts(ox, oy, stop_names)
-		if (typeof parts == "string") {
-			return parts
+		local road = choose_road(ox, oy)
+		if (typeof road == "string") {
+			return road
 		}
-		local plan = plan_block(player, ox, oy, parts.stop, parts.road)
+		local plan = plan_block(player, ox, oy, road)
 		local refused = typeof plan == "string"
 		// Look for a pause last: one could come before has_operations, but not after
 		// it, because then enough operations are left.

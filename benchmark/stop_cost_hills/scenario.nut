@@ -12,17 +12,16 @@ scenario.version = "1"
 function measure_hills()
 {
 	raise_hills()
-	local all = [[3, 3], [9, 3], [3, 9], [9, 9]]
 	measure_stop_tool([
 		{ name = "hills, 1 stop missing", missing = [[9, 9]] },
 		{ name = "hills, 2 stops missing in a row", missing = [[3, 9], [9, 9]] },
 		{ name = "hills, 2 stops missing in a column", missing = [[9, 3], [9, 9]] },
 		{ name = "hills, 2 stops missing across", missing = [[3, 3], [9, 9]] },
 		{ name = "hills, 3 stops missing", missing = [[9, 3], [3, 9], [9, 9]] },
-		{ name = "hills, no stops, block (24,12)", missing = all },
-		{ name = "hills, no stops, block (0,24)", missing = all },
-		{ name = "hills, no stops, block (12,24)", missing = all },
-		{ name = "hills, no stops, block (24,24)", missing = all }
+		{ name = "hills, no stops, block (24,12)", missing = [] },
+		{ name = "hills, no stops, block (0,24)", missing = [] },
+		{ name = "hills, no stops, block (12,24)", missing = [] },
+		{ name = "hills, no stops, block (24,24)", missing = [] }
 	])
 }
 

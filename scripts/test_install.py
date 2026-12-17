@@ -13,10 +13,7 @@ REPO = Path(__file__).resolve().parent.parent
 PRISTINE = MAIN + REST
 LINKS = {
     "grids-icons.pak": str(REPO / "build/grids-icons.pak"),
-    "tool/grid_medium_mail": str(REPO / "tool/grid_medium_mail"),
-    "tool/grid_medium_pax": str(REPO / "tool/grid_medium_pax"),
-    "tool/grid_small_mail": str(REPO / "tool/grid_small_mail"),
-    "tool/grid_small_pax": str(REPO / "tool/grid_small_pax"),
+    "tool/grid_roads": str(REPO / "tool/grid_roads"),
     "tool/grid_stops": str(REPO / "tool/grid_stops"),
 }
 
@@ -50,6 +47,12 @@ class InstallTest(unittest.TestCase):
 
     def test_install_again(self):
         self.run_script("install")
+        self.run_script("install")
+        self.assert_installed(PRISTINE)
+
+    def test_install_removes_old_tools(self):
+        (self.addons / "tool").mkdir(parents=True)
+        (self.addons / "tool/grid_old").symlink_to(REPO / "tool/grid_old")
         self.run_script("install")
         self.assert_installed(PRISTINE)
 

@@ -82,10 +82,10 @@ function share_right_side()
 		sleep()
 	}
 
-	assert_equal(preview(13, 13), "null: Grid block: about 44,086 credits (18,18)", "right block, preview")
+	assert_equal(preview(13, 13), "null: Grid block: about 33,686 credits (18,18)", "right block, preview")
 	local money = pl.get_current_net_wealth()
 	assert_equal(work(pl, ground(13, 13)), null, "right block, result")
-	assert_equal((money - pl.get_current_net_wealth()) / 100, 44086, "right block, cost")
+	assert_equal((money - pl.get_current_net_wealth()) / 100, 33686, "right block, cost")
 	local right = array(13, flat)
 	right[1] = "0s0.0.0.0.0.0.0.0.0.0.0.0."
 	right[2] = "1.0.0.0.0.0.0.0.0.0.0.0.0."

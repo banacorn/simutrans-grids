@@ -8,6 +8,9 @@
 #                                    make test uses a build without graphics,
 #                                    which opens no window. This also checks the
 #                                    toolbars of the installed mod
+#   test.sh <program> <game folder> <folder>
+#                                    run only the scenarios in that folder of the
+#                                    repository, such as benchmark
 #
 # The game gets its own user folder, build/test-user, so your settings, saves and
 # addons are not touched.
@@ -23,6 +26,7 @@ if [ $# -gt 0 ]; then
 fi
 USER_DIR="$REPO/build/test-user"
 SCENARIOS="$USER_DIR/addons/pak192.comic/scenario"
+FOLDER="$REPO/${3:-tests}"
 TIMEOUT=120
 PID=
 
@@ -94,7 +98,10 @@ run_scenario() {
 	# The scenarios include "../helpers" and the tools "../grid_block", so both go
 	# next to the scenario folder.
 	cp "$REPO/tool/grid_block.nut" "$REPO/tests/helpers.nut" "$SCENARIOS/" || return 1
-	cp "$REPO/tests/$name"/* "$REPO/build/simutrans-src/tests/empty-16x16.sve" "$SCENARIOS/$name/" || return 1
+	cp "$FOLDER/$name"/* "$REPO/build/simutrans-src/tests/empty-16x16.sve" "$SCENARIOS/$name/" || return 1
+	if [ -f "$FOLDER/measure.nut" ]; then
+		cp "$FOLDER/measure.nut" "$SCENARIOS/" || return 1
+	fi
 	for tool in "$REPO"/tool/*/tool.nut; do
 		cp "$tool" "$SCENARIOS/$name/$(basename "$(dirname "$tool")").nut" || return 1
 	done
@@ -165,10 +172,10 @@ run_toolbar() {
 	echo "ok: toolbar"
 }
 
-if [ $# -gt 0 ]; then
+if [ $# -eq 2 ]; then
 	run_toolbar || exit 1
 fi
-for folder in "$REPO"/tests/*/; do
+for folder in "$FOLDER"/*/; do
 	run_scenario "$(basename "$folder")" || exit 1
 	stop_game
 done

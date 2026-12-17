@@ -1,5 +1,5 @@
-title=Grid block: add missing stops
-tooltip=Grid block: add missing stops
+title=Grid block: stops
+tooltip=Grid block: stops
 type=two_click
 menu=grids
 icon=GridsStops

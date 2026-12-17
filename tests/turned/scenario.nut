@@ -147,7 +147,7 @@ function test_shared_side()
 
 function start()
 {
-	load_tool("grid_medium_mail")
+	load_tool("grid_roads")
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
 	run_tests([test_turned_block, test_shared_side])

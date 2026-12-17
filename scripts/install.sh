@@ -19,6 +19,16 @@ has_grids() {
 	grep -qF '(grids)' "$MENUCONF"
 }
 
+# Remove the links to this repository's tools, also those of tools that it no longer has.
+remove_links() {
+	local link
+	for link in "$ADDONS"/tool/*; do
+		if [ -L "$link" ] && [[ "$(readlink "$link")" == "$REPO/tool/"* ]]; then
+			rm "$link"
+		fi
+	done
+}
+
 install() {
 	has_grids || cp "$MENUCONF" "$BACKUP"
 	local new
@@ -26,6 +36,7 @@ install() {
 	python3 "$REPO/scripts/menuconf.py" < "$BACKUP" > "$new"
 
 	mkdir -p "$ADDONS/tool"
+	remove_links
 	for tool in "$REPO"/tool/grid_*/; do
 		ln -sfn "${tool%/}" "$ADDONS/tool/$(basename "$tool")"
 	done
@@ -36,9 +47,7 @@ install() {
 }
 
 uninstall() {
-	for tool in "$REPO"/tool/grid_*/; do
-		rm -f "$ADDONS/tool/$(basename "$tool")"
-	done
+	remove_links
 	rm -f "$ADDONS/grids-icons.pak"
 	if has_grids; then
 		cp "$BACKUP" "$MENUCONF"

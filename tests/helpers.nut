@@ -190,9 +190,9 @@ function block_road_row(left, top, y)
 	return row
 }
 
-// The block at (left,top) has the given land, all its roads, and its four stops
-// as one station. land holds its 13 rows, as land_row writes them.
-function assert_block(left, top, land, what, turned = false)
+// The block at (left,top) has the given land, all its roads, and these stations, as
+// block_stations writes them. land holds its 13 rows, as land_row writes them.
+function assert_block(left, top, land, what, turned = false, stations = "")
 {
 	local plain = turned ? "5..5..5..5..5" : "5.....5.....5"
 	local first = turned ? "6AAEAAEAAEAAC" : "6AAAAAEAAAAAC"
@@ -212,11 +212,7 @@ function assert_block(left, top, land, what, turned = false)
 		}
 		assert_equal(block_road_row(left, top, y), roads, what + ", roads in row " + y)
 	}
-	local stops = ""
-	foreach (p in [[3, 3], [9, 3], [3, 9], [9, 9]]) {
-		stops += "(" + (left + p[0]) + "," + (top + p[1]) + ")"
-	}
-	assert_equal(station_tiles(left + 3, top + 3), stops, what + ", station tiles")
+	assert_equal(block_stations(left, top), stations, what + ", stations")
 }
 
 // The tool refuses to build the block at (left,top), and changes nothing in it.

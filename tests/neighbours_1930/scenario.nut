@@ -26,37 +26,16 @@ function neighbour_roads()
 
 function test_neighbours()
 {
-	local tools = [
-		{ name = "grid_medium_mail", stop = "road_busstop1845medium_post" },
-		{ name = "grid_medium_pax", stop = "road_busstop1845medium" },
-		{ name = "grid_small_mail", stop = "road_busstop1845small_post" },
-		{ name = "grid_small_pax", stop = "road_busstop1845small" }
-	]
-	local stops = [
-		"(3,3)", "(9,3)", "(15,3)", "(21,3)",
-		"(3,9)", "(9,9)", "(15,9)", "(21,9)",
-		"(3,15)", "(9,15)", "(15,15)", "(21,15)",
-		"(3,21)", "(9,21)", "(15,21)", "(21,21)"
-	]
-	foreach (tool in tools) {
-		load_tool(tool.name)
+	foreach (tool in ["grid_medium_mail", "grid_medium_pax", "grid_small_mail", "grid_small_pax"]) {
+		load_tool(tool)
 		// (12,12) is the corner that all four blocks share. It belongs to the
 		// block to the right and below.
 		foreach (pos in [[1, 1], [13, 1], [1, 13], [12, 12]]) {
-			assert_equal(work(pl, ground(pos[0], pos[1])), null, tool.name + ", result")
+			assert_equal(work(pl, ground(pos[0], pos[1])), null, tool + ", result")
 		}
-		assert_roads(neighbour_roads(), tool.name)
+		assert_roads(neighbour_roads(), tool)
 
-		local expected = ""
-		foreach (pos in stops) {
-			expected += pos + " " + tool.stop + " "
-		}
-		assert_equal(buildings(), expected, tool.name + ", buildings")
-
-		assert_equal(station_tiles(3, 3), "(3,3)(9,3)(3,9)(9,9)", tool.name + ", first station")
-		assert_equal(station_tiles(15, 3), "(15,3)(21,3)(15,9)(21,9)", tool.name + ", second station")
-		assert_equal(station_tiles(3, 15), "(3,15)(9,15)(3,21)(9,21)", tool.name + ", third station")
-		assert_equal(station_tiles(15, 15), "(15,15)(21,15)(15,21)(21,21)", tool.name + ", fourth station")
+		assert_equal(buildings(), "", tool + ", buildings")
 		remove_blocks(2, 2)
 	}
 }

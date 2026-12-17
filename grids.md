@@ -45,7 +45,7 @@ A block is 13×13 tiles, counted from (0, 0) at its top left corner. `#` is road
 The 4 stops are joined with a chain of touching stops, the same way as by hand. A new stop that touches a station (diagonally counts) becomes part of it, and removing the stops in between does not split the station.
 
 1. Lay the roads.
-2. Build the 4 stops and the 13 temporary stops as one chain, each new stop touching the one before it or another stop already in the chain.
+2. Build the 4 stops and the 13 temporary stops as one chain, each new stop touching the one before it or another stop already in the chain. The temporary ones are the cheapest road stop that there is, such as a loading bay.
 3. Remove the 13 temporary stops.
 
 Stops can't be built on junctions, so the chain passes them diagonally.

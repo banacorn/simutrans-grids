@@ -233,8 +233,10 @@ function use_grid(made)
 
 // Take the edges with a blocked tile or end out of the grid, until the next use_grid.
 // blocked holds the keys of the tiles where no road can be built, with the reasons.
+// outward holds the keys of the tiles at the edge of the block whose road already
+// leaves the block.
 // Returns null, or an error message.
-function leave_gaps(blocked)
+function leave_gaps(blocked, outward = {})
 {
 	// the tiles that still get a road
 	local built = {}
@@ -404,6 +406,8 @@ const CLEAR_ABOVE = 1
 //   road_cost   the price of all roads that are there
 //   roads       the road that is on each road tile, by key
 //   dearest_road the price of the dearest of them, or 0
+//   outward     the keys of the road tiles at the edge of the block whose road
+//               already leaves the block, as a table
 function read_block(player, ox, oy)
 {
 	local zs = array(ROW * ROW)
@@ -413,6 +417,7 @@ function read_block(player, ox, oy)
 	local road_cost = 0
 	local roads = {}
 	local dearest_road = 0
+	local outward = {}
 	local blocked = {}
 
 	local size = world.get_size()
@@ -482,6 +487,12 @@ function read_block(player, ox, oy)
 						road_cost += desc.get_cost()
 						dearest_road = max(dearest_road, desc.get_cost())
 						roads[key] <- desc
+						// the directions that leave the block at this tile
+						local out = (y == oy ? dir.north : 0) | (x == ox + GRID_STEP ? dir.east : 0)
+							| (y == oy + GRID_STEP ? dir.south : 0) | (x == ox ? dir.west : 0)
+						if ((tile.get_way_dirs(wt_road) & out) != 0) {
+							outward[key] <- true
+						}
 						continue
 					}
 				}
@@ -503,7 +514,7 @@ function read_block(player, ox, oy)
 	}
 	return {
 		zs = zs, slopes = slopes, water = water, fixed = fixed, road_cost = road_cost,
-		roads = roads, dearest_road = dearest_road,
+		roads = roads, dearest_road = dearest_road, outward = outward,
 		blocked = blocked
 	}
 }
@@ -1107,7 +1118,7 @@ function shape_block(player, ox, oy, road)
 	use_grid(grid_whole)
 	local land = read_block(player, ox, oy)
 	if (land.blocked.len() > 0) {
-		local err = leave_gaps(land.blocked)
+		local err = leave_gaps(land.blocked, land.outward)
 		if (err != null) {
 			return err
 		}

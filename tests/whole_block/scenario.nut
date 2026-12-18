@@ -70,6 +70,7 @@ function test_one_go()
 	assert_equal(work(pl, ground(1, 1)), null, "one go, result")
 	build_block = build
 	assert_equal(pauses, 0, "one go, pauses")
+	assert_second_click(1, 1, 0, "one go")
 }
 
 // The land changes in a pause after the tool has planned the block.
@@ -88,9 +89,10 @@ function test_changed_land()
 		}
 		return plan
 	}
-	assert_equal(build_at(13, 1, "changed land"), null, "changed land, result")
+	assert_equal(build_at(13, 1, "changed land", 0, false), null, "changed land, result")
 	plan_block = make_plan
 	assert_equal(plans, 2, "changed land, plans")
+	assert_second_click(13, 1, 0, "changed land")
 
 	local land = array(13, flat)
 	land[3] = "0.0e0w0.0.0.0.0.0.0.0.0.0."
@@ -153,6 +155,7 @@ function test_no_pause()
 	// the game adds 10000 operations after each pause
 	assert_equal((get_ops_remaining() + get_ops_total() - before) / 10000, 0, "no pause, pauses")
 	assert_roads_kept(roads, road_ways(0, 12), "no pause")
+	assert_second_click(1, 13, 0, "no pause")
 }
 
 function start()

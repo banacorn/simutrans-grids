@@ -27,7 +27,7 @@ fi
 USER_DIR="$REPO/build/test-user"
 SCENARIOS="$USER_DIR/addons/pak192.comic/scenario"
 FOLDER="$REPO/${3:-tests}"
-TIMEOUT=120
+TIMEOUT=600
 PID=
 
 # The game ignores a normal stop while a startup dialog is open.

@@ -70,12 +70,13 @@ A tile is blocked if there is water on it, if a bridge or tunnel is too close ab
 
 ## Adding the stops
 
-A click with the stop tool adds stops to the block until they cover all land inside its outer roads, as far as that is possible. In a whole block without stops, those are the 4 in the drawing. It works with the roads that are there, also those that the player built, so it also covers the slots of other shapes that a gap and a detour leave.
+A click with the stop tool adds stops to each quarter of the block: the 5×5 tiles around (3, 3), (9, 3), (3, 9) and (9, 9). A quarter gets 1 or 2 new stops that cover all of its land, houses included, or none. In a whole block without stops, those are the 4 in the drawing. The tool builds no roads: where a gap leaves a quarter without a road in the right place, the player adds a detour or a short stub, and clicks again. The tiles between the quarters, where a road is missing, belong to no quarter. A second click on the same block changes nothing.
 
 The stops of a block become one station, the same way as by hand: a new stop that touches a station (diagonally counts) becomes part of it, and removing the stops in between does not split the station. The game's merge tool is not used: it only joins stops closer than `allow_merge_distant_halt`, which is 2, and these stops are 6 tiles apart.
 
 - The stops that are there stay. New ones are of the same kind, or medium ones with mail if the block has none.
-- A stop needs a flat, straight piece of road inside the outer roads. The tool takes the place that covers the most open land first, and goes on until no place covers any more.
+- A stop needs a flat, straight piece of road inside the outer roads. For each quarter the tool tries one place, the closest to the middle first, and then pairs. Land that other stops cover already counts as covered, so a quarter that stops of the next one make coverable gets its stops in the same click.
+- If a quarter keeps only part of its new stops, for example because a chain cannot reach one of them, the tool removes the others again.
 - Every new stop joins the station of the block. The tool looks for the cheapest chain of temporary pieces that touch each other: station buildings on free land, and stops on flat, straight roads. A building costs about as much as three stops, so the chain often goes around by road. For the pieces on roads it takes the cheapest road stop that there is, such as a loading bay. The chains of one click share their pieces: each one can start at any piece that is there already, and the stop that is the cheapest to join comes next. The tool removes all pieces at the end. In years without such a building, the chain has only stops on roads.
 - If no chain can reach a place, for example because it would have to cross a road on a slope, no stop is built there. So the block still has only one station.
 - If the block has two different stations already, or one that you may not use because it belongs to another company, the tool refuses it and changes nothing.

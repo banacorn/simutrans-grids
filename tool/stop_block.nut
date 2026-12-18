@@ -1,5 +1,5 @@
-// Adds stops to a block until they cover all of its land, for example after a gap and
-// a detour. grids.md describes the rules. Keys are those of tile_key.
+// Adds stops to the quarters of a block: 1 or 2 new ones that cover all land of a quarter,
+// or none. grids.md describes the rules. Keys are those of tile_key.
 
 // for a block without stops
 const DEFAULT_STOP = "road_busstop1845medium_post"
@@ -21,6 +21,10 @@ const WORD = 60
 const WORDS = 4
 
 neighbour_keys <- [-ROW, -1, 1, ROW, -ROW - 1, -ROW + 1, ROW - 1, ROW + 1]
+
+// The middles of the quarters of a block. A quarter is the 5x5 tiles around its middle.
+// The tiles between the quarters belong to none of them.
+QUARTERS <- [[3, 3], [9, 3], [3, 9], [9, 9]]
 
 // The land that no stop covers is a list with a number for each row of a block. Its bits
 // are the tiles of the row, with the lowest for x = 0. Only the tiles inside the outer
@@ -328,11 +332,36 @@ function reached_bits(x)
 // Note that a stop at (x,y) of the block covers its land.
 function cover(block, x, y)
 {
+	cover_rows(block.open, x, y)
+}
+
+// Note that a stop at (x,y) covers these rows of open land.
+function cover_rows(open, x, y)
+{
 	local reach = stop_reach()
 	local bits = ~reached_bits(x)
 	for (local row = max(y - reach, 0); row <= min(y + reach, GRID_STEP); row++) {
-		block.open[row] = block.open[row] & bits
+		open[row] = open[row] & bits
 	}
+}
+
+// The open land of the quarter with this middle: its 5 rows, with only its tiles.
+function quarter_open(open, middle)
+{
+	local bits = 31 << middle[0] - 2
+	local top = middle[1] - 2
+	return [open[top] & bits, open[top + 1] & bits, open[top + 2] & bits, open[top + 3] & bits, open[top + 4] & bits]
+}
+
+// Whether some quarter has land that no stop covers.
+function has_open_quarter(open)
+{
+	foreach (middle in QUARTERS) {
+		if (quarter_open(open, middle).reduce(@(all, row) all | row)) {
+			return true
+		}
+	}
+	return false
 }
 
 // All neighbours of these tiles, and the tiles themselves, with bits as in block.free. Some
@@ -364,72 +393,125 @@ function close_tile(block, key)
 	block.on_roads[key / WORD] = block.on_roads[key / WORD] & others
 }
 
-// Choose places for stops among the roads with these keys: again and again the one that
-// covers most of the land that is still open.
-// Returns { stops, covered }: their keys, and how many tiles they cover.
+// The rows of a quarter, as quarter_open gives them, that a stop at place does not cover.
+function rows_left(rows, top, place)
+{
+	local left = clone rows
+	for (local i = 0; i < 5; i++) {
+		if (top + i >= place.first && top + i <= place.last) {
+			left[i] = left[i] & ~place.bits
+		}
+	}
+	return left
+}
+
+// The 1 or 2 places among these that cover all of the rows of a quarter, as quarter_open
+// gives them, or null. One place is tried before two.
+function cover_quarter(rows, top, places)
+{
+	local reach = stop_reach()
+	local lefts = []
+	foreach (place in places) {
+		local left = rows_left(rows, top, place)
+		if (left.reduce(@(all, row) all | row) == 0) {
+			return [place]
+		}
+		lefts.append(left)
+	}
+	foreach (i, place in places) {
+		// The second place has to reach the box around the land that is left.
+		local left = lefts[i]
+		local first = 0
+		while (left[first] == 0) first++
+		local last = 4
+		while (left[last] == 0) last--
+		local bits = left.reduce(@(all, row) all | row)
+		local low = 0
+		while (!(bits & 1 << low)) low++
+		local high = GRID_STEP
+		while (!(bits & 1 << high)) high--
+		foreach (other in places) {
+			if (other != place && other.x - reach <= low && other.x + reach >= high
+				&& other.y - reach <= top + first && other.y + reach >= top + last) {
+				return [place, other]
+			}
+		}
+	}
+	return null
+}
+
+// Choose places for stops among the roads with these keys: for each quarter 1 or 2 that
+// cover all of its land, or none. A quarter that the stops of a later one make coverable
+// gets its stops in the next pass.
+// Returns { stops, covered, quarters }: their keys, how many tiles they cover, and for
+// each stop the index of its quarter in QUARTERS.
 function choose_stops(block, roads)
 {
 	local counts = bit_counts
 	local reach = stop_reach()
 	local open = clone block.open
-	local bits = []
-	for (local x = 0; x <= GRID_STEP; x++) {
-		bits.append(reached_bits(x))
-	}
 	local places = []
 	foreach (key in roads) {
 		local x = key % ROW - 1
 		local y = key / ROW - 1
 		places.append({
-			key = key, bits = bits[x], first = y > reach ? y - reach : 0,
-			last = y + reach < GRID_STEP ? y + reach : GRID_STEP, most = ROW * ROW
+			key = key, x = x, y = y, bits = reached_bits(x), first = y > reach ? y - reach : 0,
+			last = y + reach < GRID_STEP ? y + reach : GRID_STEP
 		})
 	}
 	local stops = []
+	local quarters = []
 	local covered = 0
-	local all = @(rows, row) rows | row
-	while (open.reduce(all)) {
-		local best = null
-		local most = 0
-		foreach (place in places) {
-			// It never covers more than it did in an earlier round.
-			if (place.most <= most) {
+	local more = true
+	while (more) {
+		more = false
+		foreach (index, middle in QUARTERS) {
+			local rows = quarter_open(open, middle)
+			if (rows.reduce(@(all, row) all | row) == 0) {
 				continue
 			}
-			local gain = 0
-			local reached = place.bits
-			local last = place.last
-			for (local row = place.first; row <= last; row++) {
-				local tiles = open[row] & reached
-				if (tiles) gain += counts[tiles & 63] + counts[tiles >> 6]
+			// the places that reach the quarter, the closest to its middle first, then by key
+			local near = []
+			local distances = []
+			foreach (place in places) {
+				local dx = place.x > middle[0] ? place.x - middle[0] : middle[0] - place.x
+				local dy = place.y > middle[1] ? place.y - middle[1] : middle[1] - place.y
+				if (dx > reach + 2 || dy > reach + 2 || stops.find(place.key) != null) {
+					continue
+				}
+				local i = near.len()
+				while (i > 0 && distances[i - 1] > dx + dy) i--
+				near.insert(i, place)
+				distances.insert(i, dx + dy)
 			}
-			place.most = gain
-			if (gain > most) {
-				most = gain
-				best = place
+			local chosen = cover_quarter(rows, middle[1] - 2, near)
+			if (chosen == null) {
+				continue
 			}
-		}
-		if (best == null) {
-			break
-		}
-		stops.append(best.key)
-		covered += most
-		for (local row = best.first; row <= best.last; row++) {
-			open[row] = open[row] & ~best.bits
+			foreach (place in chosen) {
+				stops.append(place.key)
+				quarters.append(index)
+				for (local row = place.first; row <= place.last; row++) {
+					local tiles = open[row] & place.bits
+					if (tiles) covered += counts[tiles & 63] + counts[tiles >> 6]
+					open[row] = open[row] & ~place.bits
+				}
+			}
+			more = true
 		}
 	}
-	return { stops = stops, covered = covered }
+	return { stops = stops, covered = covered, quarters = quarters }
 }
 
 // Choose the stops to build. All of them can be joined into one station.
-// Returns their keys.
+// Returns them as choose_stops does.
 function plan_stops(block)
 {
 	if (block.station != null) {
-		return choose_stops(block, reached_roads(block, block.starts)).stops
+		return choose_stops(block, reached_roads(block, block.starts))
 	}
 	// Without a station, the stops go to the part of the block where they cover most.
-	local best = { stops = [], covered = 0 }
+	local best = { stops = [], covered = 0, quarters = [] }
 	local seen = {}
 	foreach (key in block.roads) {
 		if (block.kinds[key] && !(key in seen)) {
@@ -441,7 +523,7 @@ function plan_stops(block)
 			if (chosen.covered > best.covered) best = chosen
 		}
 	}
-	return best.stops
+	return best
 }
 
 // The keys of the roads inside the outer ones that a chain from these keys can reach.
@@ -632,6 +714,44 @@ function build_stops(player, block, goals)
 	return built.len()
 }
 
+// Remove the new stops of each quarter that the stops that stay do not cover all of, until
+// every quarter with new stops is covered. open is the land that no stop covered before the
+// click, chosen is what plan_stops returned, and added the keys of the stops that were built.
+// Returns how many stay, or an error message.
+function keep_whole_quarters(player, block, open, chosen, added)
+{
+	local kept = clone added
+	local remover = command_x(tool_remover)
+	local changed = true
+	while (changed) {
+		changed = false
+		local rows = clone open
+		foreach (key in kept) {
+			cover_rows(rows, key % ROW - 1, key / ROW - 1)
+		}
+		foreach (index, middle in QUARTERS) {
+			if (quarter_open(rows, middle).reduce(@(all, row) all | row) == 0) {
+				continue
+			}
+			foreach (i, key in chosen.stops) {
+				local at = kept.find(key)
+				if (chosen.quarters[i] != index || at == null) {
+					continue
+				}
+				kept.remove(at)
+				changed = true
+				while (tile_of(block, key).find_object(mo_building) != null) {
+					local err = remover.work(player, tile_of(block, key))
+					if (err != null) {
+						return err
+					}
+				}
+			}
+		}
+	}
+	return kept.len()
+}
+
 // The game calls this for a click on the tile at pos. There is no second click, see
 // is_valid_pos.
 function do_work(player, pos, end, keys)
@@ -648,24 +768,20 @@ function do_work(player, pos, end, keys)
 	if (block.stop == null) {
 		return "No such bus stop is available yet"
 	}
-	if (block.open.reduce(@(all, row) all | row) == 0) {
+	if (!has_open_quarter(block.open)) {
 		return "Stops cover all land of this block already"
 	}
-	local count = 0
-	while (true) {
-		local goals = plan_stops(block)
-		if (goals.len() == 0) {
-			break
-		}
-		local built = build_stops(player, block, goals)
-		if (typeof built == "string") {
-			return built
-		}
-		count += built
-		if (built == goals.len()) {
-			break
-		}
-		// without the stops that are missing, others may be better
+	// One plan only: another one could give a quarter a third stop.
+	local chosen = plan_stops(block)
+	local open = clone block.open
+	local before = block.starts.len()
+	local built = chosen.stops.len() == 0 ? 0 : build_stops(player, block, chosen.stops)
+	if (typeof built == "string") {
+		return built
+	}
+	local count = keep_whole_quarters(player, block, open, chosen, block.starts.slice(before))
+	if (typeof count == "string") {
+		return count
 	}
 	return count > 0 ? null : "There is no place for another stop in this block"
 }

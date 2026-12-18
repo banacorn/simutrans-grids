@@ -1,0 +1,69 @@
+// Tests the rule of the stop tool for each quarter of a block: 1 or 2 new stops that cover
+// all of its land, or none. A second click changes nothing. The map is the flat one of
+// tests/stops, and every test uses a block of its own.
+
+include("../helpers")
+
+map.file = "flat-40x40.sve"
+
+scenario.short_description = "Grid tool tests: quarters"
+scenario.author = "grids"
+scenario.version = "1"
+
+// Build the roads of the block at (left,top) with the grid tool.
+function build_roads(left, top)
+{
+	load_tool("grid_roads")
+	assert_equal(work(pl, ground(left + 1, top + 1)), null, "grid block")
+}
+
+// The tool leaves the end tiles of its route, so this goes from one junction to the next.
+function remove_road(x1, y1, x2, y2)
+{
+	assert_equal(command_x(tool_remove_way).work(pl, ground(x1, y1), ground(x2, y2), "" + wt_road), null, "remove a road")
+}
+
+// Click the block at (left,top) with the stop tool twice. The second click changes nothing.
+function add_stops(left, top, stations, second, what)
+{
+	load_tool("grid_stops")
+	// as in pak192.comic. The map has another value
+	::stop_reach <- @() 2
+	assert_equal(work(pl, ground(left + 1, top + 1)), null, what + ", result")
+	assert_equal(block_stations(left, top), stations, what + ", stations")
+	assert_equal(work(pl, ground(left + 1, top + 1)), second, what + ", second result")
+	assert_equal(block_stations(left, top), stations, what + ", stations after the second click")
+}
+
+// Without the middle road, no 2 stops can cover the north-west quarter, so it gets none.
+function test_no_middle()
+{
+	build_roads(0, 0)
+	remove_road(0, 3, 6, 3)
+	add_stops(0, 0, " (9,3)(3,9)(9,9)", "There is no place for another stop in this block", "no middle")
+}
+
+// A stub from the top and the road below cover the north-west quarter with 2 stops.
+function test_stub()
+{
+	build_roads(12, 0)
+	remove_road(12, 3, 18, 3)
+	local road = way_desc_x.get_default_way_desc(wt_road)
+	assert_equal(command_x.build_road(pl, ground(15, 0), ground(15, 2), road, true, true), null, "stub")
+	add_stops(12, 0, " (15,2)(21,3)(15,6)(15,9)(21,9)", "Stops cover all land of this block already", "stub")
+}
+
+// Where a road between two quarters is missing, its tiles belong to no quarter.
+function test_missing_strip()
+{
+	build_roads(24, 0)
+	remove_road(30, 0, 30, 6)
+	add_stops(24, 0, " (27,3)(33,3)(27,9)(33,9)", "Stops cover all land of this block already", "missing strip")
+}
+
+function start()
+{
+	// in 1/100 credits: enough for every test
+	pl.book_cash(100000000000)
+	run_tests([test_no_middle, test_stub, test_missing_strip])
+}

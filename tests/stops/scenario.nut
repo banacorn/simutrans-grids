@@ -109,14 +109,15 @@ function test_no_extension()
 	assert_equal(work(pl, ground(1, 13)), null, "only roads, result")
 	assert_equal(block_stations(0, 12), " (3,15)(9,15)(3,21)(9,21)", "only roads, stations")
 
-	// Two pieces of road that nothing joins: the longer one covers more land.
+	// Two pieces of road that nothing joins: the longer one covers more land. Its stops cover
+	// 2 quarters, and nothing covers the tiles between them.
 	local road = way_desc_x.get_default_way_desc(wt_road)
 	assert_equal(command_x.build_road(pl, ground(27, 15), ground(28, 15), road, true, true), null, "short road")
 	assert_equal(command_x.build_road(pl, ground(26, 21), ground(33, 21), road, true, true), null, "long road")
 	assert_equal(work(pl, ground(25, 13)), null, "two roads, result")
-	assert_equal(block_stations(24, 12), " (27,21)(28,21)(33,21)", "two roads, stations")
+	assert_equal(block_stations(24, 12), " (27,21)(33,21)", "two roads, stations")
 	assert_equal(work(pl, ground(25, 13)), "There is no place for another stop in this block", "other road, result")
-	assert_equal(block_stations(24, 12), " (27,21)(28,21)(33,21)", "other road, stations")
+	assert_equal(block_stations(24, 12), " (27,21)(33,21)", "other road, stations")
 	::pick_extension <- pick
 }
 
@@ -181,7 +182,7 @@ function test_town_hall()
 	build_block_with(24, 24, MEDIUM)
 	assert_equal(block_stations(24, 24), " (27,27)", "town hall, stations before")
 	assert_equal(work(pl, ground(25, 25)), null, "town hall, result")
-	assert_equal(block_stations(24, 24), " (27,27)(28,27)(33,27)(29,32)(32,32)(27,33)(33,33)", "town hall, stations")
+	assert_equal(block_stations(24, 24), " (27,27)(33,27)(27,33)(33,33)", "town hall, stations")
 	assert_equal(ground(30, 30).find_object(mo_building).get_desc().get_name(), "tow_fw_01", "town hall")
 }
 

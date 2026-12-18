@@ -238,8 +238,6 @@ function use_grid(made)
 // Returns null, or an error message.
 function leave_gaps(blocked, outward = {})
 {
-	// the tiles that still get a road
-	local built = {}
 	local edges = []
 	foreach (edge in grid_edges) {
 		local free = !(edge.a.key in blocked) && !(edge.b.key in blocked)
@@ -248,11 +246,37 @@ function leave_gaps(blocked, outward = {})
 		}
 		if (free) {
 			edges.append(edge)
-			built[edge.a.key] <- true
-			built[edge.b.key] <- true
-			foreach (key in edge.keys) {
-				built[key] <- true
+		}
+	}
+	// An edge whose end no other road meets would end at nothing, so it goes too, unless
+	// a road leaves the block there. Without it, another edge can end at nothing.
+	local meeting = {}
+	foreach (edge in edges) {
+		foreach (key in [edge.a.key, edge.b.key]) {
+			meeting[key] <- (key in meeting ? meeting[key] : 0) + 1
+		}
+	}
+	local dead = @(key) meeting[key] == 1 && !(key in outward)
+	local dropped = true
+	while (dropped) {
+		dropped = false
+		foreach (i, edge in edges) {
+			if (dead(edge.a.key) || dead(edge.b.key)) {
+				meeting[edge.a.key]--
+				meeting[edge.b.key]--
+				edges.remove(i)
+				dropped = true
+				break
 			}
+		}
+	}
+	// the tiles that still get a road
+	local built = {}
+	foreach (edge in edges) {
+		built[edge.a.key] <- true
+		built[edge.b.key] <- true
+		foreach (key in edge.keys) {
+			built[key] <- true
 		}
 	}
 	if (edges.len() == 0) {

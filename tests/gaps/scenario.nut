@@ -35,7 +35,7 @@ function test_outer_edge()
 	build_rail(9, 11, 9, 13)
 	assert_equal(preview(1, 1), "null: Grid block: about 84 credits (6,6)", "outer edge, preview")
 	local money = pl.get_current_net_wealth()
-	assert_equal(work(pl, ground(1, 1)), null, "outer edge, result")
+	assert_equal(build_at(1, 1, "outer edge"), null, "outer edge, result")
 	assert_equal((money - pl.get_current_net_wealth()) / 100, 84, "outer edge, cost")
 	assert_block_roads(0, 0, [
 		"6AAAAAEAAAAAC",
@@ -53,7 +53,7 @@ function test_outer_edge()
 		"3AAAAA9.....1"
 	], "outer edge")
 
-	assert_equal(work(pl, ground(1, 13)), null, "block below, result")
+	assert_equal(build_at(1, 13, "block below"), null, "block below, result")
 	assert_equal(block_road_row(0, 12, 0), "6AAAAAC.....4", "block below, roads in row 0")
 }
 
@@ -62,7 +62,7 @@ function test_inner_edge()
 {
 	build_rail(17, 1, 19, 1)
 	raise(18, 3, 2)
-	assert_equal(work(pl, ground(13, 1)), null, "inner edge, result")
+	assert_equal(build_at(13, 1, "inner edge"), null, "inner edge, result")
 	assert_block_roads(12, 0, [
 		"6AAAAAAAAAAAC",
 		"5...........5",
@@ -113,7 +113,7 @@ function test_stop_edge()
 	assert_equal(command_x.build_road(pl, ground(27, 2), ground(28, 2), road, true, true), null, "build road")
 	local stop = building_desc_x("road_busstop1845medium")
 	assert_equal(command_x.build_station(pl, ground(28, 2), stop), null, "build the other station")
-	assert_equal(work(pl, ground(25, 1)), null, "stop edge, result")
+	assert_equal(build_at(25, 1, "stop edge"), null, "stop edge, result")
 	assert_block_roads(24, 0, [
 		"6AAAAAEAAAAAC",
 		"5.....5.....5",
@@ -135,7 +135,7 @@ function test_stop_edge()
 function test_junction()
 {
 	build_rail(17, 18, 19, 18)
-	assert_equal(work(pl, ground(13, 13)), null, "junction, result")
+	assert_equal(build_at(13, 13, "junction"), null, "junction, result")
 	assert_block_roads(12, 12, [
 		"6AAAAAEAAAAAC",
 		"5.....5.....5",
@@ -158,7 +158,7 @@ function test_turned_block()
 {
 	build_rail(28, 17, 28, 19)
 	local money = pl.get_current_net_wealth()
-	assert_equal(work(pl, ground(25, 13), shift_pressed), null, "turned, result")
+	assert_equal(build_at(25, 13, "turned", shift_pressed), null, "turned, result")
 	assert_equal((money - pl.get_current_net_wealth()) / 100, 62, "turned, cost")
 	assert_block_roads(24, 12, [
 		"6AAEAAEAAEAAC",
@@ -191,7 +191,7 @@ function test_lake()
 		}
 	}
 	assert_equal(ground(6, 30).is_water(), true, "lake")
-	assert_equal(work(pl, ground(1, 25)), null, "lake, result")
+	assert_equal(build_at(1, 25, "lake"), null, "lake, result")
 	local roads = array(13, "5...........5")
 	roads[0] = "6AAAAAAAAAAAC"
 	roads[12] = "3AAAAAAAAAAA9"
@@ -209,7 +209,7 @@ function test_bridge()
 	local bridge = bridge_desc_x.get_available_bridges(wt_road)[0]
 	assert_equal(command_x.build_bridge(pl, ground(17, 28), ground(19, 28), bridge), null, "build the bridge")
 	assert_equal(square_x(18, 28).get_tile_at_height(1).is_bridge(), true, "the bridge is there")
-	assert_equal(work(pl, ground(13, 25)), null, "bridge, result")
+	assert_equal(build_at(13, 25, "bridge"), null, "bridge, result")
 	assert_equal(block_road_row(12, 24, 3), "7AAAAABAAAAAD", "bridge, roads in row 3")
 	assert_equal(block_road_row(12, 24, 5), "5...........5", "bridge, roads in row 5")
 	assert_equal(block_road_row(12, 24, 6), "7AAAAAEAAAAAD", "bridge, roads in row 6")
@@ -231,7 +231,7 @@ function test_town_hall()
 {
 	assert_equal(command_x(tool_add_city).work(player_x(1), ground(30, 30)), null, "town")
 	assert_equal(ground(30, 30).find_object(mo_building).get_desc().get_name(), "tow_fw_01", "town hall")
-	assert_equal(work(pl, ground(25, 25)), null, "town hall, result")
+	assert_equal(build_at(25, 25, "town hall"), null, "town hall, result")
 	assert_equal(ground(30, 30).find_object(mo_building).get_desc().get_name(), "tow_fw_01", "town hall after")
 	assert_equal(block_road_row(24, 24, 3), "7AAAAABAAAAAD", "town hall, roads in row 3")
 	assert_equal(block_road_row(24, 24, 6), "5...........5", "town hall, roads in row 6")

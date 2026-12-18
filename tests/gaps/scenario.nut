@@ -91,7 +91,8 @@ function test_inner_edge()
 function test_limits()
 {
 	prepare_grid()
-	assert_equal(leave_gaps({ [tile_key(9, 12)] = "blocked" }), null, "limits, gap")
+	// A road leaves the block at (12,12), so the road to it stays.
+	assert_equal(leave_gaps({ [tile_key(9, 12)] = "blocked" }, { [tile_key(12, 12)] = true }), null, "limits, gap")
 	local from = null
 	local to = null
 	foreach (i, point in grid_points) {

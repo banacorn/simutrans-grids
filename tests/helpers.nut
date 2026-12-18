@@ -314,9 +314,9 @@ function assert_roads_kept(before, after, what)
 }
 
 // Click on the tile at (x,y) with the road tool, and check that nothing outside its
-// block changes, and that its roads keep their type and owner. Returns the result of
-// the click.
-function build_at(x, y, what, keys = 0)
+// block changes, and that its roads keep their type and owner. If the block is built
+// and again is true, a second click changes nothing. Returns the result of the click.
+function build_at(x, y, what, keys = 0, again = true)
 {
 	local left = x / 12 * 12
 	local top = y / 12 * 12
@@ -325,7 +325,20 @@ function build_at(x, y, what, keys = 0)
 	local result = work(pl, ground(x, y), keys)
 	assert_equal(map_changes(before, map_state(), left, top), "", what + ", changes outside the block")
 	assert_roads_kept(roads, road_ways(left, top), what)
+	if (result == null && again) {
+		assert_second_click(x, y, keys, what)
+	}
 	return result
+}
+
+// A second click on the tile at (x,y), whose block is built, changes nothing on the
+// map and costs nothing.
+function assert_second_click(x, y, keys, what)
+{
+	local before = map_state()
+	local money = pl.get_current_net_wealth()
+	assert_equal(work(pl, ground(x, y), keys), null, what + ", second click, result")
+	assert_map_unchanged(before, money, what + ", second click")
 }
 
 // Nothing on the map and none of the player's money changed since before.

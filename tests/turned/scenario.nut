@@ -76,7 +76,7 @@ function share_right_side()
 	while (ground(12, 14).find_object(mo_car) == null) {
 		sleep()
 	}
-	assert_refused(12, 12, "A vehicle is on a road that the grid block has to change", "bus on the shared road")
+	assert_refused(12, 12, "A vehicle is on a road that the grid block has to change", "bus on the shared road", true)
 	convoy.destroy(pl)
 	while (ground(12, 14).find_object(mo_car) != null || ground(12, 15).find_object(mo_car) != null) {
 		sleep()

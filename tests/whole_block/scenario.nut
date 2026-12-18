@@ -67,9 +67,11 @@ function test_one_go()
 		return result
 	}
 	raise(3, 3, 1)
+	local dirs = road_dirs(0, 0)
 	assert_equal(work(pl, ground(1, 1)), null, "one go, result")
 	build_block = build
 	assert_equal(pauses, 0, "one go, pauses")
+	assert_no_dead_ends(dirs, road_dirs(0, 0), "one go")
 	assert_second_click(1, 1, 0, "one go")
 }
 
@@ -149,12 +151,14 @@ function test_no_pause()
 	raise(6, 18, 2)
 	raise(9, 21, 3)
 	local roads = road_ways(0, 12)
+	local dirs = road_dirs(0, 12)
 	wait_for_operations()
 	local before = get_ops_remaining() + get_ops_total()
 	assert_equal(work(pl, ground(1, 13)), null, "no pause, result")
 	// the game adds 10000 operations after each pause
 	assert_equal((get_ops_remaining() + get_ops_total() - before) / 10000, 0, "no pause, pauses")
 	assert_roads_kept(roads, road_ways(0, 12), "no pause")
+	assert_no_dead_ends(dirs, road_dirs(0, 12), "no pause")
 	assert_second_click(1, 13, 0, "no pause")
 }
 

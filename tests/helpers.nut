@@ -276,6 +276,18 @@ function map_changes(before, after, left = null, top = null)
 	return changes
 }
 
+// Click on the tile at (x,y) with the road tool, and check that nothing outside its
+// block changes. Returns the result of the click.
+function build_at(x, y, what, keys = 0)
+{
+	local left = x / 12 * 12
+	local top = y / 12 * 12
+	local before = map_state()
+	local result = work(pl, ground(x, y), keys)
+	assert_equal(map_changes(before, map_state(), left, top), "", what + ", changes outside the block")
+	return result
+}
+
 // Nothing on the map and none of the player's money changed since before.
 function assert_map_unchanged(before, money, what)
 {

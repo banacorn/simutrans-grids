@@ -31,7 +31,7 @@ block_roads <- [
 function test_roads()
 {
 	load_tool("grid_roads")
-	assert_equal(work(pl, ground(7, 5)), null, "result")
+	assert_equal(build_at(7, 5, "block"), null, "result")
 	assert_roads(block_roads, "one block")
 	remove_blocks(1, 1)
 }
@@ -40,7 +40,7 @@ function test_roads()
 function test_no_stops()
 {
 	load_tool("grid_roads")
-	assert_equal(work(pl, ground(7, 5)), null, "no stops, result")
+	assert_equal(build_at(7, 5, "no stops"), null, "no stops, result")
 	assert_equal(buildings(), "", "no stops, buildings")
 	assert_roads(block_roads, "no stops")
 	remove_blocks(1, 1)
@@ -53,7 +53,7 @@ function test_shared_roads()
 	local road = way_desc_x.get_default_way_desc(wt_road)
 	assert_equal(command_x.build_road(pl, ground(12, 0), ground(12, 12), road, true, true), null, "shared road x = 12")
 	assert_equal(command_x.build_road(pl, ground(0, 12), ground(12, 12), road, true, true), null, "shared road y = 12")
-	assert_equal(work(pl, ground(0, 0)), null, "result")
+	assert_equal(build_at(0, 0, "block"), null, "result")
 	assert_roads(block_roads, "block next to others")
 	remove_blocks(1, 1)
 }

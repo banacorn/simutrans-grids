@@ -88,7 +88,7 @@ function test_changed_land()
 		}
 		return plan
 	}
-	assert_equal(work(pl, ground(13, 1)), null, "changed land, result")
+	assert_equal(build_at(13, 1, "changed land"), null, "changed land, result")
 	plan_block = make_plan
 	assert_equal(plans, 2, "changed land, plans")
 
@@ -109,32 +109,32 @@ function test_obstacles()
 	// a crossing that is there already
 	build_way(pl, road(), 24, 1, 24, 3)
 	build_way(pl, rail(), 23, 2, 25, 2)
-	assert_equal(work(pl, ground(25, 1)), null, "crossing, result")
+	assert_equal(build_at(25, 1, "crossing"), null, "crossing, result")
 	assert_block(24, 0, array(13, flat), "crossing")
 
 	build_way(player_x(1), road(), 15, 15, 17, 15)
-	assert_equal(work(pl, ground(13, 13)), null, "public road, result")
+	assert_equal(build_at(13, 13, "public road"), null, "public road, result")
 	assert_block(12, 12, array(13, flat), "public road")
 
 	world.create_player(2, 1)
 	player_x(2).book_cash(100000000)
 	build_way(player_x(2), road(), 27, 15, 29, 15)
-	assert_equal(work(pl, ground(25, 13)), null, "road of another company, result")
+	assert_equal(build_at(25, 13, "road of another company"), null, "road of another company, result")
 	assert_block(24, 12, array(13, flat), "road of another company")
 
 	// a stop in the middle of an edge
 	build_way(pl, road(), 2, 27, 4, 27)
 	local stop = building_desc_x("road_busstop1845medium")
 	assert_equal(command_x.build_station(pl, ground(3, 27), stop), null, "build the stop")
-	assert_equal(work(pl, ground(1, 25)), null, "stop, result")
+	assert_equal(build_at(1, 25, "stop"), null, "stop, result")
 	assert_block(0, 24, array(13, flat), "stop", false, " (3,27)")
-	assert_equal(work(pl, ground(1, 25)), null, "finished block, result")
+	assert_equal(build_at(1, 25, "finished block"), null, "finished block, result")
 	assert_block(0, 24, array(13, flat), "finished block", false, " (3,27)")
 
 	local sign = sign_desc_x.get_available_signs(wt_road)[0]
 	build_way(pl, road(), 27, 33, 29, 33)
 	assert_equal(command_x.build_sign_at(pl, ground(28, 33), sign), null, "build the sign")
-	assert_equal(work(pl, ground(25, 25)), null, "sign, result")
+	assert_equal(build_at(25, 25, "sign"), null, "sign, result")
 	assert_block(24, 24, array(13, flat), "sign")
 	assert_equal(ground(28, 33).find_object(mo_roadsign) != null, true, "the sign is still there")
 }

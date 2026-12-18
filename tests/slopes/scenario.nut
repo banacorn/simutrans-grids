@@ -85,7 +85,7 @@ function test_preview()
 // Only roads at the left edge of the block need ramps.
 function test_uneven_roads()
 {
-	assert_equal(work(pl, ground(13, 13)), null, "uneven roads, result")
+	assert_equal(build_at(13, 13, "uneven roads"), null, "uneven roads, result")
 
 	local land = array(13, flat)
 	land[2] = "0s0.0.0.0.0.0.0.0.0.0.0.0."
@@ -105,7 +105,7 @@ function test_uneven_stops()
 	raise(28, 15, 1)
 	raise(29, 15, 1)
 	raise(30, 15, 2)
-	assert_equal(work(pl, ground(25, 13)), null, "uneven stops, result")
+	assert_equal(build_at(25, 13, "uneven stops"), null, "uneven stops, result")
 
 	local land = array(13, flat)
 	land[2] = "0.0.0.0.0.0.0s0.0.0.0.0.0."
@@ -123,7 +123,7 @@ function test_fixed_tiles()
 			raise(x, y, 3)
 		}
 	}
-	assert_equal(work(pl, ground(13, 25)), null, "shared road, result")
+	assert_equal(build_at(13, 25, "shared road"), null, "shared road, result")
 	local land = array(13, "3.3.3.3.3.3.3.3.3.3.3.3.3.")
 	land[0] = flat
 	land[1] = "0s3.3.3.3.3.0s3.3.3.3.3.0s"
@@ -135,7 +135,7 @@ function test_fixed_tiles()
 	raise(1, 3, 4)
 	raise(2, 3, 4)
 	raise(3, 3, 4)
-	assert_equal(work(pl, ground(1, 1)), null, "map edge, result")
+	assert_equal(build_at(1, 1, "map edge"), null, "map edge, result")
 	land = array(13, flat)
 	land[3] = "0.0e1.1.0w0.0.0.0.0.0.0.0."
 	assert_block(0, 0, land, "map edge")

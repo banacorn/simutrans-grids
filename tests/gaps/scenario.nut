@@ -33,10 +33,11 @@ function assert_block_roads(left, top, roads, what)
 function test_outer_edge()
 {
 	build_rail(9, 11, 9, 13)
-	assert_equal(preview(1, 1), "null: Grid block: about 84 credits (6,6)", "outer edge, preview")
+	local price = preview(1, 1)
 	local money = pl.get_current_net_wealth()
 	assert_equal(build_at(1, 1, "outer edge"), null, "outer edge, result")
-	assert_equal((money - pl.get_current_net_wealth()) / 100, 84, "outer edge, cost")
+	assert_equal(price, "null: Grid block: about 81 credits (6,6)", "outer edge, preview")
+	assert_equal((money - pl.get_current_net_wealth()) / 100, 81, "outer edge, cost")
 	assert_block_roads(0, 0, [
 		"6AAAAAEAAAAAC",
 		"5.....5.....5",
@@ -47,14 +48,14 @@ function test_outer_edge()
 		"7AAAAAFAAAAAD",
 		"5.....5.....5",
 		"5.....5.....5",
-		"7AAAAAFAAAAAD",
-		"5.....5.....5",
-		"5.....5.....5",
-		"3AAAAA9.....1"
+		"7AAAAAFAAAAA9",
+		"5.....5......",
+		"5.....5......",
+		"3AAAAA9......"
 	], "outer edge")
 
 	assert_equal(build_at(1, 13, "block below"), null, "block below, result")
-	assert_equal(block_road_row(0, 12, 0), "6AAAAAC.....4", "block below, roads in row 0")
+	assert_equal(block_road_row(0, 12, 0), "6AAAAAC......", "block below, roads in row 0")
 }
 
 // The edge between (18,0) and (18,3) is left out, and (18,3) is above the land.

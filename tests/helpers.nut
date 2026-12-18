@@ -322,13 +322,38 @@ function build_at(x, y, what, keys = 0, again = true)
 	local top = y / 12 * 12
 	local before = map_state()
 	local roads = road_ways(left, top)
+	local dirs = road_dirs(left, top)
 	local result = work(pl, ground(x, y), keys)
 	assert_equal(map_changes(before, map_state(), left, top), "", what + ", changes outside the block")
 	assert_roads_kept(roads, road_ways(left, top), what)
+	assert_no_dead_ends(dirs, road_dirs(left, top), what)
 	if (result == null && again) {
 		assert_second_click(x, y, keys, what)
 	}
 	return result
+}
+
+// The road directions of each tile of the block at (left,top), by "(x,y)".
+function road_dirs(left, top)
+{
+	local dirs = {}
+	for (local y = top; y <= top + 12; y++) {
+		for (local x = left; x <= left + 12; x++) {
+			dirs["(" + x + "," + y + ")"] <- ground(x, y).get_way_dirs(wt_road)
+		}
+	}
+	return dirs
+}
+
+// No road that changed between before and after ends at its tile: a road there that
+// goes in one direction only is a dead end.
+function assert_no_dead_ends(before, after, what)
+{
+	foreach (place, dirs in after) {
+		if (dirs != before[place] && (dirs == dir.north || dirs == dir.east || dirs == dir.south || dirs == dir.west)) {
+			throw what + ", dead end at " + place
+		}
+	}
 }
 
 // A second click on the tile at (x,y), whose block is built, changes nothing on the

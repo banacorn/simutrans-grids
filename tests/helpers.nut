@@ -215,9 +215,86 @@ function assert_block(left, top, land, what, turned = false, stations = "")
 	assert_equal(block_stations(left, top), stations, what + ", stations")
 }
 
-// The tool refuses to build the block at (left,top), and changes nothing in it.
-function assert_refused(left, top, message, what)
+// The objects that move by themselves, which map_state leaves out.
+moving_objects <- [mo_pointer, mo_cloud, mo_pedestrian, mo_city_car, mo_car, mo_train, mo_monorail,
+	mo_maglev, mo_narrowgauge, mo_ship, mo_airplane, mo_moving_object]
+
+// The height of a tile and every object on it that does not move by itself, as text.
+function tile_state(tile)
 {
+	local text = "" + tile.z
+	foreach (object in tile.get_objects()) {
+		local type = object.get_type()
+		if (moving_objects.find(type) != null) {
+			continue
+		}
+		local owner = object.get_owner()
+		text += " " + type + ":" + object.get_name() + "@" + (owner != null && owner.is_valid() ? owner.nr : "-")
+		if (type == mo_way) {
+			text += "#" + tile.get_way_dirs(object.get_waytype())
+		}
+	}
+	return text
+}
+
+// Every square of the map, row by row: the slope and state of its ground tile, and
+// the state of the tiles up to 4 levels above and below it, such as a bridge.
+function map_state()
+{
+	local state = []
+	for (local y = 0; y < world.get_size().y; y++) {
+		for (local x = 0; x < world.get_size().x; x++) {
+			local square = square_x(x, y)
+			local tile = square.get_ground_tile()
+			local text = tile.get_slope() + "/" + tile_state(tile)
+			for (local z = tile.z - 4; z <= tile.z + 4; z++) {
+				local other = z != tile.z ? square.get_tile_at_height(z) : null
+				if (other) {
+					text += " | " + tile_state(other)
+				}
+			}
+			state.append(text)
+		}
+	}
+	return state
+}
+
+// The squares that differ between two map_states, as text. With left, only the squares
+// outside the block at (left,top).
+function map_changes(before, after, left = null, top = null)
+{
+	local width = world.get_size().x
+	local changes = ""
+	foreach (i, text in before) {
+		local x = i % width
+		local y = i / width
+		local inside = left != null && x >= left && x <= left + 12 && y >= top && y <= top + 12
+		if (text != after[i] && !inside) {
+			changes += (changes == "" ? "" : ", ") + "(" + x + "," + y + ") [" + text + "] -> [" + after[i] + "]"
+		}
+	}
+	return changes
+}
+
+// Nothing on the map and none of the player's money changed since before.
+function assert_map_unchanged(before, money, what)
+{
+	assert_equal(map_changes(before, map_state()), "", what + ", map")
+	assert_equal(pl.get_current_net_wealth(), money, what + ", money")
+}
+
+// The tool refuses to build the block at (left,top), and changes nothing on the map.
+// With moving, a vehicle drives and pays while the map would be read, so only the block
+// is compared, without the money.
+function assert_refused(left, top, message, what, moving = false)
+{
+	if (!moving) {
+		local before = map_state()
+		local money = pl.get_current_net_wealth()
+		assert_equal(work(pl, ground(left + 1, top + 1)), message, what + ", result")
+		assert_map_unchanged(before, money, what)
+		return
+	}
 	local state = function() {
 		local all = buildings()
 		for (local y = 0; y <= 12; y++) {

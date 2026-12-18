@@ -146,11 +146,13 @@ function test_no_pause()
 	raise(3, 15, 1)
 	raise(6, 18, 2)
 	raise(9, 21, 3)
+	local roads = road_ways(0, 12)
 	wait_for_operations()
 	local before = get_ops_remaining() + get_ops_total()
 	assert_equal(work(pl, ground(1, 13)), null, "no pause, result")
 	// the game adds 10000 operations after each pause
 	assert_equal((get_ops_remaining() + get_ops_total() - before) / 10000, 0, "no pause, pauses")
+	assert_roads_kept(roads, road_ways(0, 12), "no pause")
 }
 
 function start()

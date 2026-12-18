@@ -276,15 +276,55 @@ function map_changes(before, after, left = null, top = null)
 	return changes
 }
 
+// The roads in the block at (left,top), as "<name>@<owner>" by place: "(x,y)" on the
+// ground, whose height can change, and "(x,y,z)" up to 4 levels above or below it.
+function road_ways(left, top)
+{
+	local ways = {}
+	local add = function(tile, place) {
+		foreach (object in tile.get_objects()) {
+			if (object.get_type() == mo_way && object.get_waytype() == wt_road) {
+				local owner = object.get_owner()
+				ways[place] <- object.get_name() + "@" + (owner != null && owner.is_valid() ? owner.nr : "-")
+			}
+		}
+	}
+	for (local y = top; y <= top + 12; y++) {
+		for (local x = left; x <= left + 12; x++) {
+			local square = square_x(x, y)
+			local tile = square.get_ground_tile()
+			add(tile, "(" + x + "," + y + ")")
+			for (local z = tile.z - 4; z <= tile.z + 4; z++) {
+				local other = z != tile.z ? square.get_tile_at_height(z) : null
+				if (other) {
+					add(other, "(" + x + "," + y + "," + z + ")")
+				}
+			}
+		}
+	}
+	return ways
+}
+
+// Every road of before is still there, with its type and owner.
+function assert_roads_kept(before, after, what)
+{
+	foreach (place, way in before) {
+		assert_equal(place in after ? after[place] : "no road", way, what + ", road at " + place)
+	}
+}
+
 // Click on the tile at (x,y) with the road tool, and check that nothing outside its
-// block changes. Returns the result of the click.
+// block changes, and that its roads keep their type and owner. Returns the result of
+// the click.
 function build_at(x, y, what, keys = 0)
 {
 	local left = x / 12 * 12
 	local top = y / 12 * 12
 	local before = map_state()
+	local roads = road_ways(left, top)
 	local result = work(pl, ground(x, y), keys)
 	assert_equal(map_changes(before, map_state(), left, top), "", what + ", changes outside the block")
+	assert_roads_kept(roads, road_ways(left, top), what)
 	return result
 }
 

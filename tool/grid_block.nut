@@ -402,6 +402,8 @@ const CLEAR_ABOVE = 1
 //   fixed       the keys of the road tiles that the game does not reshape: those at
 //               the edge of the map and those with a road straight through them
 //   road_cost   the price of all roads that are there
+//   roads       the road that is on each road tile, by key
+//   dearest_road the price of the dearest of them, or 0
 function read_block(player, ox, oy)
 {
 	local zs = array(ROW * ROW)
@@ -409,6 +411,8 @@ function read_block(player, ox, oy)
 	local water = null
 	local fixed = []
 	local road_cost = 0
+	local roads = {}
+	local dearest_road = 0
 	local blocked = {}
 
 	local size = world.get_size()
@@ -474,7 +478,10 @@ function read_block(player, ox, oy)
 				if (type == mo_way) {
 					is_fixed = true
 					if (object.get_waytype() == wt_road) {
-						road_cost += object.get_desc().get_cost()
+						local desc = object.get_desc()
+						road_cost += desc.get_cost()
+						dearest_road = max(dearest_road, desc.get_cost())
+						roads[key] <- desc
 						continue
 					}
 				}
@@ -496,6 +503,7 @@ function read_block(player, ox, oy)
 	}
 	return {
 		zs = zs, slopes = slopes, water = water, fixed = fixed, road_cost = road_cost,
+		roads = roads, dearest_road = dearest_road,
 		blocked = blocked
 	}
 }
@@ -931,9 +939,79 @@ function block_cost(land, road, change_count)
 {
 	local tile_count = grid_road_keys.len()
 	return change_count * command_x.slope_get_price(slope.flat)
-		+ tile_count * (road.get_cost() + CLEAR_TILE_COST)
+		// a tile can get a slower road first, see road_passes
+		+ tile_count * (road.get_cost() + CLEAR_TILE_COST + land.dearest_road)
 		// replacing a road costs the price of the dearer one
 		+ land.road_cost
+}
+
+// The two passes that lay the road from road.a to road.b. The game keeps a road that is
+// there only if it has the same type or is faster, so the first pass lays the slowest of
+// the block's road and the roads on its tiles: it keeps all of them and joins them. On a
+// tie, a road that is there wins. Then the block's road goes over each run of 2 or more
+// tiles that had no road. roads holds the road on each tile, by key.
+// Returns { slowest, tiles, runs }: tiles are { x, y, key } from a to b, and runs are
+// [first, last] places in tiles, empty if slowest is the block's road.
+function road_passes(road, block_road, roads)
+{
+	local a = road.a
+	local b = road.b
+	local dx = b.x <=> a.x
+	local dy = b.y <=> a.y
+	local name = block_road.get_name()
+	local tiles = []
+	local slowest = block_road
+	local x = a.x
+	local y = a.y
+	while (true) {
+		local key = tile_key(x, y)
+		tiles.append({ x = x, y = y, key = key })
+		if (key in roads) {
+			local other = roads[key]
+			local speed = other.get_topspeed()
+			local least = slowest.get_topspeed()
+			if (speed < least || (speed == least && slowest.get_name() == name && other.get_name() != name)) {
+				slowest = other
+			}
+		}
+		if (x == b.x && y == b.y) {
+			break
+		}
+		x += dx
+		y += dy
+	}
+	local runs = []
+	if (slowest.get_name() != name) {
+		local first = null
+		foreach (i, tile in tiles) {
+			if (!(tile.key in roads)) {
+				if (first == null) first = i
+				if (i == tiles.len() - 1 || tiles[i + 1].key in roads) {
+					if (i > first) runs.append([first, i])
+					first = null
+				}
+			}
+		}
+	}
+	return { slowest = slowest, tiles = tiles, runs = runs }
+}
+
+// What laying this road on the tile with this key costs, as the game charges it, in
+// 1/100 credits. current holds the road on each tile, and is updated. keep_faster says
+// whether a faster road stays.
+function lay_cost(current, key, road, keep_faster)
+{
+	if (!(key in current)) {
+		current[key] <- road
+		return road.get_cost()
+	}
+	local old = current[key]
+	if (old.get_name() == road.get_name() || (keep_faster && old.get_topspeed() > road.get_topspeed())) {
+		return 0
+	}
+	current[key] = road
+	// replacing a road costs the price of the dearer one
+	return max(old.get_cost(), road.get_cost())
 }
 
 // The price of the dearest stone in the pakset, in 1/100 credits.
@@ -944,7 +1022,6 @@ const STONE_COST = 100000
 // too many operations for a click that builds.
 function estimate_cost(plan)
 {
-	local road_cost = plan.road.get_cost()
 	local tree_cost = tree_desc_x.get_price()
 	local cost = plan.change_count * command_x.slope_get_price(slope.flat)
 	local freed = {}
@@ -968,16 +1045,22 @@ function estimate_cost(plan)
 				old_road = object.get_desc()
 			}
 		}
-		if (old_road == null) {
-			cost += road_cost
-		}
-		else if (key in freed) {
+		if (old_road != null && key in freed) {
 			// removing a road costs as much as laying it
-			cost += old_road.get_cost() + road_cost
+			cost += old_road.get_cost()
 		}
-		else if (old_road.get_name() != plan.road.get_name()) {
-			// replacing a road costs the price of the dearer one
-			cost += max(old_road.get_cost(), road_cost)
+	}
+	// the passes of build_block, in its order
+	local current = clone plan.roads
+	foreach (road in grid_roads) {
+		local passes = road_passes(road, plan.road, plan.roads)
+		foreach (tile in passes.tiles) {
+			cost += lay_cost(current, tile.key, passes.slowest, true)
+		}
+		foreach (run in passes.runs) {
+			for (local i = run[0]; i <= run[1]; i++) {
+				cost += lay_cost(current, passes.tiles[i].key, plan.road, false)
+			}
 		}
 	}
 	return cost
@@ -1046,6 +1129,12 @@ function shape_block(player, ox, oy, road)
 			return ROAD_DOES_NOT_FIT
 		}
 	}
+	// The road of a freed side goes, and comes back as the block's road.
+	foreach (side in land.freed) {
+		foreach (key in side.keys) {
+			if (key in land.roads) delete land.roads[key]
+		}
+	}
 	local heights = choose_heights(land, limits)
 	if (heights == null) {
 		return "The edges of the grid block are too far apart in height"
@@ -1070,6 +1159,8 @@ function shape_block(player, ox, oy, road)
 		changes = changes,
 		// the sides whose road has to go before the land changes
 		freed = land.freed,
+		// the road on each tile that keeps it, by key
+		roads = land.roads,
 		// the heights of the tiles at the end
 		zs = land.zs
 	}
@@ -1187,11 +1278,21 @@ function build_block(player, plan)
 		return err
 	}
 	foreach (road in grid_roads) {
+		local passes = road_passes(road, plan.road, plan.roads)
 		move(pos, road.a)
 		move(end, road.b)
-		err = command_x.build_road(player, pos, end, plan.road, true, true)
+		// Without keep_city_roads, the game keeps a road that is faster.
+		err = command_x.build_road(player, pos, end, passes.slowest, true, false)
 		if (err != null) {
 			return err
+		}
+		foreach (run in passes.runs) {
+			move(pos, passes.tiles[run[0]])
+			move(end, passes.tiles[run[1]])
+			err = command_x.build_road(player, pos, end, plan.road, true, true)
+			if (err != null) {
+				return err
+			}
 		}
 	}
 	return null

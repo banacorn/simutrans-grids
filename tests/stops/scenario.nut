@@ -204,8 +204,9 @@ function test_changed_map()
 	assert_equal(command_x(tool_remover).work(pl, other), null, "changed map, remove the other stop")
 }
 
-// The game pauses the script in every plan, so the tool gives up and changes nothing.
-function test_too_much()
+// The game pauses the script while the tool plans, and nothing changes in the pause. So the
+// tool builds what it planned.
+function test_pause()
 {
 	build_block_with(0, 0)
 	local state = stop_state(0, 0)
@@ -216,11 +217,35 @@ function test_too_much()
 		pause()
 		return join(block, goals)
 	}
-	assert_equal(work(pl, ground(1, 1)), "The stops are too much to build in one go", "too much, result")
+	local result = work(pl, ground(1, 1))
+	join_stops = join
+	assert_equal(result, null, "pause, result")
+	assert_equal(joins, 1, "pause, plans")
+	assert_equal(block_stations(0, 0), " (3,3)(9,3)(3,9)(9,9)", "pause, stations")
+	assert_only_stops(state, 0, 0, "pause")
+	assert_second_stop_click(1, 1, "pause")
+}
+
+// The block changes in a pause of every plan, so the tool gives up and changes nothing.
+function test_too_much()
+{
+	build_block_with(0, 0)
+	local road = way_desc_x.get_default_way_desc(wt_road)
+	local state = null
+	local join = join_stops
+	local joins = 0
+	join_stops = function(block, goals) {
+		joins++
+		assert_equal(command_x.build_road(pl, ground(1, joins), ground(2, joins), road, true, true), null, "too much, road")
+		state = stop_state(0, 0)
+		pause()
+		return join(block, goals)
+	}
+	local result = work(pl, ground(1, 1))
+	join_stops = join
+	assert_equal(result, "The stops are too much to build in one go", "too much, result")
 	assert_equal(joins, 2, "too much, plans")
 	assert_nothing_changed(state, 0, 0, "too much")
-	assert_second_stop_click(1, 1, "too much")
-	join_stops = join
 }
 
 function start()
@@ -229,5 +254,5 @@ function start()
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
 	run_tests([test_empty_block, test_missing_stops, test_refused_piece, test_no_extension, test_two_stations, test_no_pause,
-		test_city_car, test_cost, test_changed_map, test_too_much])
+		test_city_car, test_cost, test_changed_map, test_pause, test_too_much])
 }

@@ -397,6 +397,26 @@ function assert_refused(left, top, message, what, moving = false)
 	assert_equal(state(), before, what + ", land, roads and buildings")
 }
 
+// Build the block at (left,top) with the grid tool, with only this stop on (3,3), or with
+// none. Then go back to the stop tool.
+function build_block_with(left, top, stop = null)
+{
+	load_tool("grid_roads")
+	assert_equal(work(pl, ground(left + 1, top + 1)), null, "grid block")
+	foreach (p in [[3, 3], [9, 3], [3, 9], [9, 9]]) {
+		local tile = ground(left + p[0], top + p[1])
+		if (tile.find_object(mo_building) != null) {
+			assert_equal(command_x(tool_remover).work(pl, tile), null, "remove a stop")
+		}
+	}
+	if (stop != null) {
+		assert_equal(command_x.build_station(pl, ground(left + 3, top + 3), building_desc_x(stop)), null, "build a stop")
+	}
+	load_tool("grid_stops")
+	// as in pak192.comic. The map has another value
+	::stop_reach <- @() 2
+}
+
 // Remove a group of blocks that starts at (0,0).
 function remove_blocks(columns, rows)
 {

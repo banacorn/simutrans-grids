@@ -15,26 +15,6 @@ flat <- "0.0.0.0.0.0.0.0.0.0.0.0.0."
 
 const MEDIUM = "road_busstop1845medium_post"
 
-// Build the block at (left,top) with the grid tool, with only this stop on (3,3), or with
-// none. Then go back to the stop tool.
-function build_block_with(left, top, stop = null)
-{
-	load_tool("grid_roads")
-	assert_equal(work(pl, ground(left + 1, top + 1)), null, "grid block")
-	foreach (p in [[3, 3], [9, 3], [3, 9], [9, 9]]) {
-		local tile = ground(left + p[0], top + p[1])
-		if (tile.find_object(mo_building) != null) {
-			assert_equal(command_x(tool_remover).work(pl, tile), null, "remove a stop")
-		}
-	}
-	if (stop != null) {
-		assert_equal(command_x.build_station(pl, ground(left + 3, top + 3), building_desc_x(stop)), null, "build a stop")
-	}
-	load_tool("grid_stops")
-	// as in pak192.comic. The map has another value
-	::stop_reach <- @() 2
-}
-
 // A block without stops gets one in the middle of each quarter, as one station.
 function test_empty_block()
 {
@@ -175,22 +155,11 @@ function test_cost()
 	assert_equal((money - pl.get_current_net_wealth()) / 100, 19800, "cost, credits")
 }
 
-// A town hall is on the middle junction. The chain goes around it. This test is the last one, because its town could grow.
-function test_town_hall()
-{
-	assert_equal(command_x(tool_add_city).work(player_x(1), ground(30, 30)), null, "town")
-	build_block_with(24, 24, MEDIUM)
-	assert_equal(block_stations(24, 24), " (27,27)", "town hall, stations before")
-	assert_equal(work(pl, ground(25, 25)), null, "town hall, result")
-	assert_equal(block_stations(24, 24), " (27,27)(33,27)(27,33)(33,33)", "town hall, stations")
-	assert_equal(ground(30, 30).find_object(mo_building).get_desc().get_name(), "tow_fw_01", "town hall")
-}
-
 function start()
 {
 	load_tool("grid_roads")
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
 	run_tests([test_empty_block, test_missing_stops, test_refused_piece, test_no_extension, test_two_stations, test_no_pause,
-		test_city_car, test_cost, test_town_hall])
+		test_city_car, test_cost])
 }

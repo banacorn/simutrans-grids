@@ -462,12 +462,17 @@ function choose_stops(block, roads)
 	local stops = []
 	local quarters = []
 	local covered = 0
+	// how much open land each quarter had when no stops could cover it
+	local failed = array(QUARTERS.len(), 0)
 	local more = true
 	while (more) {
 		more = false
 		foreach (index, middle in QUARTERS) {
 			local rows = quarter_open(open, middle)
-			if (rows.reduce(@(all, row) all | row) == 0) {
+			local land = 0
+			foreach (row in rows) land += counts[row & 63] + counts[row >> 6]
+			// Open land only shrinks, so the same number means the same land.
+			if (land == 0 || land == failed[index]) {
 				continue
 			}
 			// the places that reach the quarter, the closest to its middle first, then by key
@@ -486,6 +491,7 @@ function choose_stops(block, roads)
 			}
 			local chosen = cover_quarter(rows, middle[1] - 2, near)
 			if (chosen == null) {
+				failed[index] = land
 				continue
 			}
 			foreach (place in chosen) {

@@ -410,12 +410,13 @@ function still_objects(tile)
 }
 
 // What the checks of a stop click compare: the map, the money, the station tiles of the
-// map, and the objects of the empty tiles of the block at (left,top). Both lists are by
-// the index of the tile in map_state.
+// map, the objects of the empty tiles of the block at (left,top), and what the tool reads
+// of that block. Both lists are by the index of the tile in map_state.
 function stop_state(left, top)
 {
 	local width = world.get_size().x
-	local state = { map = map_state(), money = pl.get_current_net_wealth(), stations = {}, empty = {} }
+	local state = { map = map_state(), money = pl.get_current_net_wealth(), stations = {}, empty = {},
+		block = read_tiles(pl, left, top) }
 	for (local y = 0; y < world.get_size().y; y++) {
 		for (local x = 0; x < width; x++) {
 			local tile = ground(x, y)
@@ -480,6 +481,8 @@ function new_stop_names(before, left, top)
 
 // Since before, which is a stop_state, the block at (left,top) only got new stops on its
 // roads. Its empty tiles may have another height or slope, and fewer trees and stones.
+// All its stops are one station, with at most 2 new ones for each quarter that the click
+// covered.
 function assert_only_stops(before, left, top, what)
 {
 	local after = stop_state(left, top)
@@ -512,6 +515,24 @@ function assert_only_stops(before, left, top, what)
 		local stop = " " + mo_building + ":" + tile.find_object(mo_building).get_name() + "@" + pl.nr
 		assert_equal(after.map[i], text.slice(0, end) + stop + text.slice(end), place + ", objects")
 	}
+	local halts = []
+	local added = 0
+	foreach (i, tile in after.stations) {
+		local x = i % width
+		local y = i / width
+		if (x >= left && x <= left + 12 && y >= top && y <= top + 12) {
+			if (halts.find(tile.halt) == null) halts.append(tile.halt)
+			if (!(i in before.stations)) added++
+		}
+	}
+	assert_equal(halts.len(), 1, what + ", stations in the block")
+	local has_land = @(block, middle) quarter_open(block.open, middle).reduce(@(all, row) all | row) != 0
+	local covered = 0
+	foreach (middle in QUARTERS) {
+		if (has_land(before.block, middle) && !has_land(after.block, middle)) covered++
+	}
+	assert_equal(covered > 0, true, what + ", a quarter is covered")
+	assert_equal(added <= 2 * covered, true, what + ", " + added + " new stops for " + covered + " quarters")
 }
 
 // One more click with the stop tool on the tile at (x,y) changes nothing. Returns its

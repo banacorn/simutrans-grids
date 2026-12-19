@@ -80,7 +80,8 @@ The stops of a block become one station, the same way as by hand: a new stop tha
 - Every new stop joins the station of the block. The tool looks for the cheapest chain of temporary pieces that touch each other: station buildings on free land, and stops on flat, straight roads. A building costs about as much as three stops, so the chain often goes around by road. For the pieces on roads it takes the cheapest road stop that there is, such as a loading bay. The chains of one click share their pieces: each one can start at any piece that is there already, and the stop that is the cheapest to join comes next. The tool removes all pieces at the end. In years without such a building, the chain has only stops on roads.
 - If no chain can reach a place, for example because it would have to cross a road on a slope, no stop is built there. So the block still has only one station.
 - If the block has two different stations already, or one that you may not use because it belongs to another company, the tool refuses it and changes nothing.
-- On uneven land, a tile next to a road can change its height or slope when the temporary building on it is removed.
+- On uneven land, a tile next to a road can change its height or slope when the temporary building on it is removed. Trees and stones on a tile with a temporary building are gone afterwards.
+- The tool saves up script operations first, and then plans and builds in one go, so nothing can change on the map in between. If the game paused it before it builds, it saves up and plans again.
 
 ## Preview
 

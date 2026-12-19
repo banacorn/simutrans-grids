@@ -109,7 +109,7 @@ On a hilly map of 100x100 tiles with one town hall, the tool built 60 of the 64 
 
 A block that has to change a road that it shares with a turned block takes a little more. With every second block of the hills scenario turned, the 18 blocks of both patterns took up to 38,648 operations, and none of them needed a pause.
 
-The stop tool needs fewer than 40,000 operations for most blocks, so a click is normally done at once. If the click starts with only 40,000, a block without stops can wait for one step of the game, about 0.2 seconds. The game may pause the tool while it plans, but not while the temporary pieces are there.
+The stop tool needs up to about 47,000 operations for the blocks of the benchmark, with the building. So it first saves up almost 50,000, if fewer than 49,000 are left. A click normally starts with at least 40,000, and then this takes one step of the game, about 0.2 seconds. If the game paused the tool before it builds, or too few operations are left to build, it saves up and plans a second time.
 
 `make benchmark` measures a click of the stop tool on 18 blocks. It gives the same numbers every time. `benchmark/results.txt` has every block, and this is the summary from 2026-12-17: before the `stop-speedup` branch, after it, and after the `stop-credits` branch:
 

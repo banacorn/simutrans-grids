@@ -11,6 +11,9 @@ const ON_ROAD = 2
 // More operations than building and removing one piece of a chain takes.
 const PIECE_OPS = 300
 
+// With at least this many operations left, waiting gives almost no more.
+const SAVED_OPS = 49000
+
 // The price of removing a stop, in 1/100 credits, which scripts cannot read. It is
 // cost_multiply_remove_haus in the pakset's simuconf.tab.
 const REMOVE_STOP_COST = 100000
@@ -792,7 +795,25 @@ function do_work(player, pos, end, keys)
 	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
 		return "The grid block does not fit on the map"
 	}
-	local plan = plan_click(player, ox, oy)
+	if (get_ops_remaining() < SAVED_OPS) {
+		wait_for_operations()
+	}
+	local plan = null
+	local waited = false
+	while (true) {
+		// Nothing can change on the map while the script is not paused. So the plan is
+		// good if there was no pause since here.
+		local received = received_operations()
+		plan = plan_click(player, ox, oy)
+		// Look for a pause last, as build_grid_block does.
+		local ready = typeof plan == "string" || get_ops_remaining() >= PIECE_OPS * (plan.pieces.len() + 1)
+		if (ready && received_operations() == received || waited) {
+			break
+		}
+		// Plan again with as many operations as possible.
+		wait_for_operations()
+		waited = true
+	}
 	if (typeof plan == "string") {
 		return plan
 	}

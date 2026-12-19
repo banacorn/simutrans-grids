@@ -204,11 +204,30 @@ function test_changed_map()
 	assert_equal(command_x(tool_remover).work(pl, other), null, "changed map, remove the other stop")
 }
 
+// The game pauses the script in every plan, so the tool gives up and changes nothing.
+function test_too_much()
+{
+	build_block_with(0, 0)
+	local state = stop_state(0, 0)
+	local join = join_stops
+	local joins = 0
+	join_stops = function(block, goals) {
+		joins++
+		pause()
+		return join(block, goals)
+	}
+	assert_equal(work(pl, ground(1, 1)), "The stops are too much to build in one go", "too much, result")
+	assert_equal(joins, 2, "too much, plans")
+	assert_nothing_changed(state, 0, 0, "too much")
+	assert_second_stop_click(1, 1, "too much")
+	join_stops = join
+}
+
 function start()
 {
 	load_tool("grid_roads")
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
 	run_tests([test_empty_block, test_missing_stops, test_refused_piece, test_no_extension, test_two_stations, test_no_pause,
-		test_city_car, test_cost, test_changed_map])
+		test_city_car, test_cost, test_changed_map, test_too_much])
 }

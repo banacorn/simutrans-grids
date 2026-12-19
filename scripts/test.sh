@@ -50,7 +50,9 @@ clean_start() {
 	mkdir -p "$USER_DIR" || return 1
 	: > "$1" || return 1
 	# Without a font the game opens its font selector and waits for a click.
-	echo 'fontname = font/Prop-Latin1.bdf' > "$USER_DIR/simuconf.tab"
+	# The other lines let fast forward run as fast as the computer can.
+	printf '%s\n' 'fontname = font/Prop-Latin1.bdf' 'fast_forward = 10000' \
+		'fast_forward_frames_per_second = 100' > "$USER_DIR/simuconf.tab"
 }
 
 # start_game <log> <argument>...: start the game in the background
@@ -106,7 +108,9 @@ run_scenario() {
 		cp "$tool" "$SCENARIOS/$name/$(basename "$(dirname "$tool")").nut" || return 1
 	done
 
-	start_game "$log" -scenario "$name" -debug 2
+	# With -until the game runs in fast forward, here to a month that never comes. At
+	# normal speed the tests mostly wait: a script gets its operations step by step.
+	start_game "$log" -scenario "$name" -debug 2 -until 999999
 	wait_for "$name" "$log" 'All grid tests passed.' || return 1
 	echo "ok: $name"
 }

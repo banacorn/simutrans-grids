@@ -168,6 +168,10 @@ function prepare_grid(turned = false)
 	foreach (key, kind in kinds) {
 		if (kind != null) {
 			road_keys.append(key)
+			// Only a junction can be the end of an edge after leave_gaps.
+			if (!kind.junction) continue
+			kind.out <- (kind.y == 0 ? dir.north : 0) | (kind.x == GRID_STEP ? dir.east : 0)
+				| (kind.y == GRID_STEP ? dir.south : 0) | (kind.x == 0 ? dir.west : 0)
 		}
 	}
 	local spot = @(p) { x = turned ? p[1] : p[0], y = turned ? p[0] : p[1], key = key_of(p[0], p[1]) }
@@ -239,35 +243,33 @@ function use_grid(made)
 // Returns null, or an error message.
 function leave_gaps(blocked, outward = {})
 {
+	// A road leaving the block counts as one more edge at its junction.
+	local meeting = array(ROW * ROW, 0)
+	foreach (key, leaves in outward) meeting[key] = 1
 	local edges = []
 	foreach (edge in grid_edges) {
-		local free = !(edge.a.key in blocked) && !(edge.b.key in blocked)
+		if (edge.a.key in blocked || edge.b.key in blocked) continue
+		local free = true
 		foreach (key in edge.keys) {
 			if (key in blocked) free = false
 		}
 		if (free) {
 			edges.append(edge)
+			meeting[edge.a.key]++
+			meeting[edge.b.key]++
 		}
 	}
-	// An edge whose end no other road meets would end at nothing, so it goes too, unless
-	// a road leaves the block there. Without it, another edge can end at nothing.
-	local meeting = {}
-	foreach (edge in edges) {
-		foreach (key in [edge.a.key, edge.b.key]) {
-			meeting[key] <- (key in meeting ? meeting[key] : 0) + 1
-		}
-	}
-	local dead = @(key) meeting[key] == 1 && !(key in outward)
+	// Dropping a dead end can leave another one. Keep the order of the other edges.
 	local dropped = true
 	while (dropped) {
 		dropped = false
-		foreach (i, edge in edges) {
-			if (dead(edge.a.key) || dead(edge.b.key)) {
+		for (local i = edges.len() - 1; i >= 0; i--) {
+			local edge = edges[i]
+			if (meeting[edge.a.key] == 1 || meeting[edge.b.key] == 1) {
 				meeting[edge.a.key]--
 				meeting[edge.b.key]--
 				edges.remove(i)
 				dropped = true
-				break
 			}
 		}
 	}
@@ -509,13 +511,11 @@ function read_block(player, ox, oy)
 					is_fixed = true
 					if (object.get_waytype() == wt_road) {
 						local desc = object.get_desc()
-						road_cost += desc.get_cost()
-						dearest_road = max(dearest_road, desc.get_cost())
+						local cost = desc.get_cost()
+						road_cost += cost
+						if (cost > dearest_road) dearest_road = cost
 						roads[key] <- desc
-						// the directions that leave the block at this tile
-						local out = (y == oy ? dir.north : 0) | (x == ox + GRID_STEP ? dir.east : 0)
-							| (y == oy + GRID_STEP ? dir.south : 0) | (x == ox ? dir.west : 0)
-						if ((tile.get_way_dirs(wt_road) & out) != 0) {
+						if (kind.junction && kind.out && (tile.get_way_dirs(wt_road) & kind.out) != 0) {
 							outward[key] <- true
 						}
 						continue

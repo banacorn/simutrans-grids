@@ -31,7 +31,8 @@ QUARTERS <- [[3, 3], [9, 3], [3, 9], [9, 9]]
 
 // The land that no stop covers is a list with a number for each row of a block. Its bits
 // are the tiles of the row, with the lowest for x = 0. Only the tiles inside the outer
-// roads have to be covered: the outer roads belong to the neighbouring blocks too.
+// roads have to be covered: the outer roads belong to the neighbouring blocks too. Stops can
+// stand on the outer roads, where the roads inside are not enough.
 
 // How many of the 6 bits of a number are set.
 bit_counts <- [0]
@@ -443,8 +444,8 @@ function rows_left(rows, top, place)
 }
 
 // The 1 or 2 places among these that cover all of the rows of a quarter, as quarter_open
-// gives them, or null. One place is tried before two.
-function cover_quarter(rows, top, places)
+// gives them, or null. One place is tried before two. The second one is among seconds.
+function cover_quarter(rows, top, places, seconds)
 {
 	local reach = stop_reach()
 	local lefts = []
@@ -467,7 +468,7 @@ function cover_quarter(rows, top, places)
 		while (!(bits & 1 << low)) low++
 		local high = GRID_STEP
 		while (!(bits & 1 << high)) high--
-		foreach (other in places) {
+		foreach (other in seconds) {
 			if (other != place && other.x - reach <= low && other.x + reach >= high
 				&& other.y - reach <= top + first && other.y + reach >= top + last) {
 				return [place, other]
@@ -477,73 +478,124 @@ function cover_quarter(rows, top, places)
 	return null
 }
 
-// Choose places for stops among the roads with these keys: for each quarter 1 or 2 that
-// cover all of its land, or none. A quarter that the stops of a later one make coverable
-// gets its stops in the next pass.
-// Returns { stops, covered, quarters }: their keys, how many tiles they cover, and for
-// each stop the index of its quarter in QUARTERS.
-function choose_stops(block, roads)
+// A place for a stop. outer is whether it is on the outer roads.
+function stop_place(key, outer)
 {
-	local counts = bit_counts
 	local reach = stop_reach()
-	local open = clone block.open
-	local places = []
-	foreach (key in roads) {
-		local x = key % ROW - 1
-		local y = key / ROW - 1
-		places.append({
-			key = key, x = x, y = y, bits = reached_bits(x), first = y > reach ? y - reach : 0,
-			last = y + reach < GRID_STEP ? y + reach : GRID_STEP
-		})
+	local x = key % ROW - 1
+	local y = key / ROW - 1
+	return {
+		key = key, x = x, y = y, bits = reached_bits(x), first = y > reach ? y - reach : 0,
+		last = y + reach < GRID_STEP ? y + reach : GRID_STEP, outer = outer
 	}
-	local stops = []
-	local quarters = []
-	local covered = 0
-	// how much open land each quarter had when no stops could cover it
-	local failed = array(QUARTERS.len(), 0)
-	local more = true
-	while (more) {
-		more = false
-		foreach (index, middle in QUARTERS) {
-			local rows = quarter_open(open, middle)
-			local land = 0
-			foreach (row in rows) land += counts[row & 63] + counts[row >> 6]
-			// Open land only shrinks, so the same number means the same land.
-			if (land == 0 || land == failed[index]) {
-				continue
+}
+
+// The places for stops on the outer roads, among the tiles that a chain can reach.
+function outer_places(block, reached)
+{
+	local places = []
+	for (local i = 1; i < GRID_STEP; i++) {
+		foreach (key in [tile_key(i, 0), tile_key(0, i), tile_key(GRID_STEP, i), tile_key(i, GRID_STEP)]) {
+			if (reached[key / WORD] & block.on_roads[key / WORD] & 1 << key % WORD) {
+				places.append(stop_place(key, true))
 			}
-			// the places that reach the quarter, the closest to its middle first, then by key
-			local near = []
-			local distances = []
-			foreach (place in places) {
-				local dx = place.x > middle[0] ? place.x - middle[0] : middle[0] - place.x
-				local dy = place.y > middle[1] ? place.y - middle[1] : middle[1] - place.y
-				if (dx > reach + 2 || dy > reach + 2 || stops.find(place.key) != null) {
-					continue
-				}
-				local i = near.len()
-				while (i > 0 && distances[i - 1] > dx + dy) i--
-				near.insert(i, place)
-				distances.insert(i, dx + dy)
-			}
-			local chosen = cover_quarter(rows, middle[1] - 2, near)
-			if (chosen == null) {
-				failed[index] = land
-				continue
-			}
-			foreach (place in chosen) {
-				stops.append(place.key)
-				quarters.append(index)
-				for (local row = place.first; row <= place.last; row++) {
-					local tiles = open[row] & place.bits
-					if (tiles) covered += counts[tiles & 63] + counts[tiles >> 6]
-					open[row] = open[row] & ~place.bits
-				}
-			}
-			more = true
 		}
 	}
-	return { stops = stops, covered = covered, quarters = quarters }
+	return places
+}
+
+// Go over the quarters once, and add 1 or 2 of these places to chosen for each one that they
+// cover all of. With outer, one of them has to be on the outer roads, because the places inside
+// failed before, and only the first such quarter gets stops. Returns whether one got stops.
+function cover_quarters(chosen, places, outer)
+{
+	local counts = bit_counts
+	local far = stop_reach() + 2
+	local open = chosen.open
+	local failed = outer ? chosen.failed_outer : chosen.failed
+	local more = false
+	foreach (index, middle in QUARTERS) {
+		local rows = quarter_open(open, middle)
+		local land = 0
+		foreach (row in rows) land += counts[row & 63] + counts[row >> 6]
+		// Open land only shrinks, so the same number means the same land.
+		if (land == 0 || land == failed[index]) {
+			continue
+		}
+		// the places that reach the quarter, the closest to its middle first, then by their
+		// order in places
+		local near = []
+		local distances = []
+		foreach (place in places) {
+			local dx = place.x > middle[0] ? place.x - middle[0] : middle[0] - place.x
+			local dy = place.y > middle[1] ? place.y - middle[1] : middle[1] - place.y
+			if (dx > far || dy > far || chosen.stops.find(place.key) != null) {
+				continue
+			}
+			local i = near.len()
+			while (i > 0 && distances[i - 1] > dx + dy) i--
+			near.insert(i, place)
+			distances.insert(i, dx + dy)
+		}
+		local seconds = outer ? near.filter(@(i, place) place.outer) : near
+		local found = cover_quarter(rows, middle[1] - 2, near, seconds)
+		if (found == null) {
+			failed[index] = land
+			continue
+		}
+		foreach (place in found) {
+			chosen.stops.append(place.key)
+			chosen.quarters.append(index)
+			for (local row = place.first; row <= place.last; row++) {
+				local tiles = open[row] & place.bits
+				if (tiles) chosen.covered += counts[tiles & 63] + counts[tiles >> 6]
+				open[row] = open[row] & ~place.bits
+			}
+		}
+		if (outer) {
+			return true
+		}
+		more = true
+	}
+	return more
+}
+
+// Choose places for stops among the roads of a part, which reached_roads returned: for each
+// quarter 1 or 2 that cover all of its land, or none. A quarter that the stops of a later one
+// make coverable gets its stops in the next pass. Returns a table:
+//   stops         their keys
+//   covered       how many tiles they cover
+//   quarters      for each stop the index of its quarter in QUARTERS
+//   open          the land that is left, as in the block
+//   places        the places inside the outer roads
+//   failed        how much open land each quarter had when those could not cover it
+//   failed_outer  the same for all places
+function choose_stops(block, part)
+{
+	local count = QUARTERS.len()
+	local chosen = {
+		stops = [], covered = 0, quarters = [], open = clone block.open,
+		places = part.roads.map(@(key) stop_place(key, false)),
+		failed = array(count, 0), failed_outer = array(count, 0)
+	}
+	while (cover_quarters(chosen, chosen.places, false)) {
+	}
+	return chosen
+}
+
+// Add stops to what choose_stops returned for the part, with the outer roads too. They only
+// cover what the roads inside cannot: after each quarter those are tried again.
+function add_outer_stops(block, part, chosen)
+{
+	if (!has_open_quarter(chosen.open)) {
+		return
+	}
+	local all = clone chosen.places
+	all.extend(outer_places(block, part.reached))
+	while (has_open_quarter(chosen.open) && cover_quarters(chosen, all, true)) {
+		while (cover_quarters(chosen, chosen.places, false)) {
+		}
+	}
 }
 
 // Choose the stops to build. All of them can be joined into one station.
@@ -551,25 +603,42 @@ function choose_stops(block, roads)
 function plan_stops(block)
 {
 	if (block.station != null) {
-		return choose_stops(block, reached_roads(block, block.starts))
+		local part = reached_roads(block, block.starts)
+		local chosen = choose_stops(block, part)
+		add_outer_stops(block, part, chosen)
+		return chosen
 	}
-	// Without a station, the stops go to the part of the block where they cover most.
-	local best = { stops = [], covered = 0, quarters = [] }
+	// Without a station, the stops go to the part of the block where they cover most. The
+	// outer roads only count for that if no part covers a quarter without them.
+	local parts = []
+	local best = null
 	local seen = {}
 	foreach (key in block.roads) {
 		if (block.kinds[key] && !(key in seen)) {
 			local part = reached_roads(block, [key])
-			foreach (other in part) {
+			foreach (other in part.roads) {
 				seen[other] <- true
 			}
-			local chosen = choose_stops(block, part)
-			if (chosen.covered > best.covered) best = chosen
+			parts.append({ part = part, chosen = choose_stops(block, part) })
+			if (best == null || parts.top().chosen.covered > best.chosen.covered) best = parts.top()
 		}
 	}
-	return best
+	if (best == null) {
+		return { stops = [], covered = 0, quarters = [] }
+	}
+	if (best.chosen.covered > 0) {
+		add_outer_stops(block, best.part, best.chosen)
+		return best.chosen
+	}
+	foreach (entry in parts) {
+		add_outer_stops(block, entry.part, entry.chosen)
+		if (entry.chosen.covered > best.chosen.covered) best = entry
+	}
+	return best.chosen
 }
 
-// The keys of the roads inside the outer ones that a chain from these keys can reach.
+// What a chain from these keys can reach: roads, the keys of the roads inside the outer ones,
+// and reached, all tiles as bits, as in block.free.
 function reached_roads(block, keys)
 {
 	local free = block.free
@@ -594,7 +663,7 @@ function reached_roads(block, keys)
 	foreach (key in block.roads) {
 		if (kinds[key] && reached[key / WORD] & 1 << key % WORD) roads.append(key)
 	}
-	return roads
+	return { roads = roads, reached = reached }
 }
 
 // The keys of the cheapest chain from the pieces with these keys to one of the goals, with

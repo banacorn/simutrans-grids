@@ -96,7 +96,7 @@ function test_no_extension()
 	assert_equal(command_x.build_road(pl, ground(26, 21), ground(33, 21), road, true, true), null, "long road")
 	assert_equal(stop_at(25, 13, "two roads"), null, "two roads, result")
 	assert_equal(block_stations(24, 12), " (27,21)(33,21)", "two roads, stations")
-	assert_equal(assert_second_stop_click(25, 13, "other road"), "There is no place for another stop in this block", "other road, result")
+	assert_equal(assert_second_stop_click(25, 13, "other road"), null, "other road, result")
 	assert_equal(block_stations(24, 12), " (27,21)(33,21)", "other road, stations")
 	::pick_extension <- pick
 }

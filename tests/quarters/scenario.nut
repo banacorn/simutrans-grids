@@ -75,9 +75,19 @@ function test_shared_road()
 	add_stops(0, 24, stations, second, "shared road, own station")
 }
 
+// A stub of one tile and the outer road cover the north-west quarter together.
+function test_outer_road()
+{
+	build_roads(12, 12)
+	remove_road(12, 15, 18, 15)
+	local road = way_desc_x.get_default_way_desc(wt_road)
+	assert_equal(command_x.build_road(pl, ground(18, 15), ground(17, 15), road, true, true), null, "stub")
+	add_stops(12, 12, " (12,15)(17,15)(21,15)(15,21)(21,21)", "Stops cover all land of this block already", "outer road")
+}
+
 function start()
 {
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
-	run_tests([test_no_middle, test_stub, test_missing_strip, test_shared_road])
+	run_tests([test_no_middle, test_stub, test_missing_strip, test_shared_road, test_outer_road])
 }

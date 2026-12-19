@@ -27,9 +27,10 @@ function test_turned_block()
 	land[2] = "0.0.0.0s0.0.0.0.0.0.0.0.0."
 	land[3] = "0.0.0.1.0.0.0.0.0.0.0.0.0."
 	land[4] = land[3]
-	land[5] = land[3]
-	land[6] = "0.0.0e1.0w0.0.0.0.0.0.0.0."
-	land[7] = "0.0.0.0n0.0.0.0.0.0.0.0.0."
+	land[5] = "0.0.0.1s0.0.0.0.0.0.0.0.0."
+	land[6] = "0.0e1e2.1w0w0.0.0.0.0.0.0."
+	land[7] = "0.0.0.1n0.0.0.0.0.0.0.0.0."
+	land[8] = "0.0.0.0n0.0.0.0.0.0.0.0.0."
 	assert_block(0, 0, land, "turned", true)
 }
 
@@ -45,10 +46,11 @@ function share_right_side()
 	left[2] = "0.0.0.0.0.0.0.0.0.0.0.0.1."
 	left[3] = "0.0.0.0.0.0.0.0.0.0.0.0.1s"
 	left[4] = "0.0.0.0.0.0.0.0.0.0.0.0.2."
-	left[5] = left[4]
-	left[6] = "0.0.0.0.0.0.0.0.0.0.0e1e2."
-	left[7] = "0.0.0.0.0.0.0.0.0.0.0.0.1n"
-	left[8] = "0.0.0.0.0.0.0.0.0.0.0.0.0n"
+	left[5] = "0.0.0.0.0.0.0.0.0.0s0.0.2."
+	left[6] = "0.0.0.0.0.0.0.0.0e1.1.1e2."
+	left[7] = "0.0.0.0.0.0.0.0.0.0n0.0.1n"
+	left[8] = "0.0.0.0.0.0.0.0.0.0.0.0.1."
+	left[9] = "0.0.0.0.0.0.0.0.0.0.0.0.0n"
 	assert_block(0, 12, left, "left block", true)
 
 	local road = way_desc_x.get_default_way_desc(wt_road)
@@ -82,10 +84,10 @@ function share_right_side()
 		sleep()
 	}
 
-	assert_equal(preview(13, 13), "null: Grid block: about 14,086 credits (18,18)", "right block, preview")
+	assert_equal(preview(13, 13), "null: Grid block: about 20,096 credits (18,18)", "right block, preview")
 	local money = pl.get_current_net_wealth()
 	assert_equal(build_at(13, 13, "right block"), null, "right block, result")
-	assert_equal((money - pl.get_current_net_wealth()) / 100, 14086, "right block, cost")
+	assert_equal((money - pl.get_current_net_wealth()) / 100, 20096, "right block, cost")
 	local right = array(13, flat)
 	right[1] = "0s0.0.0.0.0.0.0.0.0.0.0.0."
 	right[2] = "1.0.0.0.0.0.0.0.0.0.0.0.0."
@@ -110,7 +112,7 @@ function share_lower_side()
 		raise(25 + x, 12, levels)
 	}
 	assert_equal(build_at(25, 1, "upper block"), null, "upper block, result")
-	assert_equal(land_row(24, 12), "0.0e1.1e2.2.2.1w0w0.0.0.0.", "upper block, shared road")
+	assert_equal(land_row(24, 12), "0.0e1.1e2.2.2.1w1.0w0.0.0.", "upper block, shared road")
 	assert_equal(build_at(25, 13, "lower block", shift_pressed), null, "lower block, result")
 	local land = array(13, flat)
 	land[0] = "0.0e1.1.1e2.2.1w0w0.0.0.0."
@@ -133,7 +135,7 @@ function share_steep_side()
 	}
 	assert_equal(build_at(1, 25, "steep left block", shift_pressed), null, "steep left block, result")
 	assert_equal(land_row(0, 24), flat, "steep left block, land in row 0")
-	assert_equal(land_row(0, 30), "0.0.0e1.1e2e3.3e4.4.4e5.5.", "steep left block, land in row 6")
+	assert_equal(land_row(0, 30), "0.0e1e2.2e3e4.4.4.4.4e5.5.", "steep left block, land in row 6")
 	assert_refused(12, 24, "The edges of the grid block are too far apart in height", "steep shared road")
 }
 

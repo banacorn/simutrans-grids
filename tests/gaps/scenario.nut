@@ -80,8 +80,9 @@ function test_inner_edge()
 		"3AAAAABAAAAA9"
 	], "inner edge")
 	local land = array(13, flat)
-	land[3] = "0.0.0.0.0.0e1.0w0.0.0.0.0."
-	land[4] = "0.0.0.0.0.0.0n0.0.0.0.0.0."
+	land[3] = "0.0.0.0.0e1e2.1w0w0.0.0.0."
+	land[4] = "0.0.0.0.0.0.1n0.0.0.0.0.0."
+	land[5] = "0.0.0.0.0.0.0n0.0.0.0.0.0."
 	foreach (y, row in land) {
 		assert_equal(land_row(12, y), row, "inner edge, land in row " + y)
 	}

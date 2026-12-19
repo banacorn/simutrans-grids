@@ -26,15 +26,15 @@ function land_number(left, top)
 // The land before and after each block, and its cost in credits. Later blocks share
 // roads with earlier ones, so look at the first one that differs.
 blocks <- [
-	{ left = 0, top = 0, before = 344521, after = 434004, cost = 114089 },
-	{ left = 12, top = 0, before = 356112, after = 348117, cost = 88076 },
-	{ left = 24, top = 0, before = 365161, after = 678663, cost = 62076 },
-	{ left = 0, top = 12, before = 144879, after = 170624, cost = 66076 },
+	{ left = 0, top = 0, before = 344521, after = 989051, cost = 74089 },
+	{ left = 12, top = 0, before = 771149, after = 603051, cost = 80076 },
+	{ left = 24, top = 0, before = 365161, after = 381107, cost = 52076 },
+	{ left = 0, top = 12, before = 144879, after = 86329, cost = 58076 },
 	{ left = 12, top = 12, before = 565609, after = 266094, cost = 60064 },
-	{ left = 24, top = 12, before = 747, after = 319336, cost = 116064 },
-	{ left = 0, top = 24, before = 538690, after = 388602, cost = 70076 },
-	{ left = 12, top = 24, before = 572342, after = 225502, cost = 100064 },
-	{ left = 24, top = 24, before = 596484, after = 289942, cost = 154064 }
+	{ left = 24, top = 12, before = 780592, after = 738192, cost = 68064 },
+	{ left = 0, top = 24, before = 538690, after = 13255, cost = 42076 },
+	{ left = 12, top = 24, before = 826756, after = 460532, cost = 80064 },
+	{ left = 24, top = 24, before = 630740, after = 359296, cost = 98064 }
 ]
 
 function test_hills()

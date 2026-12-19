@@ -164,11 +164,51 @@ function test_cost()
 	assert_second_stop_click(1, 1, "cost")
 }
 
+// Use up operations until the game pauses the script and gives it more.
+function pause()
+{
+	// the game only adds operations if fewer than 40000 are left
+	while (get_ops_remaining() >= 40000) {
+	}
+	sleep()
+}
+
+// The player builds another stop in a pause after the tool has planned its own. So the
+// click is refused, and costs nothing.
+function test_changed_map()
+{
+	build_block_with(0, 0, MEDIUM)
+	local join = join_stops
+	local joins = 0
+	local other = null
+	local state = null
+	join_stops = function(block, goals) {
+		local pieces = join(block, goals)
+		if (joins++ == 0) {
+			// on the piece before the first new stop, away from the station
+			local i = 0
+			while (goals.find(pieces[i]) == null) i++
+			other = tile_of(block, pieces[i - 1])
+			assert_equal(command_x.build_station(pl, other, block.stop), null, "changed map, the other stop")
+			state = stop_state(0, 0)
+			pause()
+		}
+		return pieces
+	}
+	local result = work(pl, ground(1, 1))
+	join_stops = join
+	assert_equal(result, "There are two different stations in this block", "changed map, result")
+	assert_equal(other.x + "," + other.y, "8,3", "changed map, place of the other stop")
+	assert_nothing_changed(state, 0, 0, "changed map")
+	assert_second_stop_click(1, 1, "changed map")
+	assert_equal(command_x(tool_remover).work(pl, other), null, "changed map, remove the other stop")
+}
+
 function start()
 {
 	load_tool("grid_roads")
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
 	run_tests([test_empty_block, test_missing_stops, test_refused_piece, test_no_extension, test_two_stations, test_no_pause,
-		test_city_car, test_cost])
+		test_city_car, test_cost, test_changed_map])
 }

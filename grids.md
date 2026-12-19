@@ -44,7 +44,7 @@ A block is 13×13 tiles, counted from (0, 0) at its top left corner. `#` is road
 
 Every place for a stop, every junction and every corner needs a flat tile, 19 in a block. They can have different heights, and the road tiles between them are ramps of one level each. So two flat tiles with 2 road tiles between them can differ by 2 levels.
 
-The tool keeps the natural land wherever a road can use it, and otherwise changes the road tiles as little as the ramps allow. It never changes the building land. Where that is higher or lower than the road, there is a cliff.
+The tool keeps the natural land wherever a road can use it, and otherwise goes halfway between digging and filling, rounded up to a whole level, because raising a sloped tile costs less than lowering it. It never changes the building land. Where that is higher or lower than the road, there is a cliff.
 
 The game does not reshape the edge of the map or a tile with a road. Those tiles stay as they are, and the other heights are chosen to fit them.
 

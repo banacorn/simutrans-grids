@@ -839,11 +839,12 @@ function choose_heights(land, limits)
 	}
 
 	// Lowering what is too high and raising what is too low both give usable ramps,
-	// and so does the middle of the two.
+	// and so does the middle of the two. Between two levels it rounds up: raising a sloped
+	// tile by a level takes one slope change, and lowering it takes two.
 	local raised = clone heights
 	limit_ramps(heights, raised)
 	foreach (i, z in raised) {
-		heights[i] = (heights[i] + z) >> 1
+		heights[i] = (heights[i] + z + 1) >> 1
 	}
 	return heights
 }

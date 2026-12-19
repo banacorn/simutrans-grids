@@ -7,12 +7,12 @@ house on the road between the stops: 26800 credits, 45070 operations, stops buil
 house on a stop tile: 19800 credits, 44801 operations, stops built: 3, tiles not covered: 25
 house on a stop tile, with a detour: 24600 credits, 46496 operations, stops built: 5, tiles not covered: 0
 houses on all land, no stops: 20800 credits, 44782 operations, stops built: 4, tiles not covered: 0
-hills, 1 stop missing: 18200 credits, 30219 operations, stops built: 1, tiles not covered: 0
-hills, 2 stops missing in a row: 30800 credits, 36467 operations, stops built: 2, tiles not covered: 0
-hills, 2 stops missing in a column: 14000 credits, 34103 operations, stops built: 2, tiles not covered: 0
-hills, 2 stops missing across: 24400 credits, 36677 operations, stops built: 2, tiles not covered: 0
+hills, 1 stop missing: 15400 credits, 29002 operations, stops built: 1, tiles not covered: 0
+hills, 2 stops missing in a row: 26800 credits, 35323 operations, stops built: 2, tiles not covered: 0
+hills, 2 stops missing in a column: 14000 credits, 34099 operations, stops built: 2, tiles not covered: 0
+hills, 2 stops missing across: 22400 credits, 34940 operations, stops built: 2, tiles not covered: 0
 hills, 3 stops missing: 28200 credits, 40176 operations, stops built: 3, tiles not covered: 0
-hills, no stops, block (24,12): 30800 credits, 40587 operations, stops built: 4, tiles not covered: 0
-hills, no stops, block (0,24): 39200 credits, 45863 operations, stops built: 4, tiles not covered: 0
-hills, no stops, block (12,24): 29200 credits, 42866 operations, stops built: 4, tiles not covered: 0
-hills, no stops, block (24,24): 51200 credits, 42917 operations, stops built: 4, tiles not covered: 0
+hills, no stops, block (24,12): 28000 credits, 41257 operations, stops built: 4, tiles not covered: 0
+hills, no stops, block (0,24): 36400 credits, 43836 operations, stops built: 4, tiles not covered: 0
+hills, no stops, block (12,24): 29200 credits, 43256 operations, stops built: 4, tiles not covered: 0
+hills, no stops, block (24,24): 33600 credits, 40878 operations, stops built: 4, tiles not covered: 0

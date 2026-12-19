@@ -162,10 +162,32 @@ function test_no_pause()
 	assert_second_click(1, 13, 0, "no pause")
 }
 
+// The operations that the tool wants before it builds are enough to build.
+function test_reserve()
+{
+	local build = build_block
+	local pauses = null
+	build_block = function(player, plan) {
+		// leave no more than the tool wants
+		while (has_operations(plan)) {
+		}
+		local before = get_ops_remaining() + get_ops_total()
+		local result = build(player, plan)
+		// the game adds 10000 operations after each pause
+		pauses = (get_ops_remaining() + get_ops_total() - before) / 10000
+		return result
+	}
+	assert_equal(build_at(13, 25, "reserve", 0, false), null, "reserve, result")
+	build_block = build
+	assert_equal(pauses, 0, "reserve, pauses")
+	assert_second_click(13, 25, 0, "reserve")
+	assert_block(12, 24, array(13, flat), "reserve")
+}
+
 function start()
 {
 	load_tool("grid_roads")
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
-	run_tests([test_one_go, test_changed_land, test_obstacles, test_no_pause])
+	run_tests([test_one_go, test_changed_land, test_obstacles, test_no_pause, test_reserve])
 }

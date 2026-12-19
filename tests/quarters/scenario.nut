@@ -61,9 +61,23 @@ function test_missing_strip()
 	add_stops(24, 0, " (27,3)(33,3)(27,9)(33,9)", "Stops cover all land of this block already", "missing strip")
 }
 
+// A stop on the road that two blocks share is not the station of a block that it is not
+// inside of. The stops of the block stay apart from it, without and with a station there.
+function test_shared_road()
+{
+	build_roads(0, 24)
+	local stop = building_desc_x("road_busstop1845medium_post")
+	assert_equal(command_x.build_station(pl, ground(12, 28), stop), null, "stop on the shared road")
+	local stations = " (3,27)(9,27)(3,33)(9,33) (12,28)"
+	local second = "Stops cover all land of this block already"
+	add_stops(0, 24, stations, second, "shared road")
+	assert_equal(command_x(tool_remover).work(pl, ground(9, 27)), null, "remove a stop")
+	add_stops(0, 24, stations, second, "shared road, own station")
+}
+
 function start()
 {
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
-	run_tests([test_no_middle, test_stub, test_missing_strip])
+	run_tests([test_no_middle, test_stub, test_missing_strip, test_shared_road])
 }

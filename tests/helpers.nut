@@ -460,6 +460,13 @@ function assert_nothing_changed(before, left, top, what)
 	assert_equal(after.stations.len(), before.stations.len(), what + ", station tiles")
 }
 
+// Whether (x,y) is inside the outer roads of the block at (left,top). A station that is only
+// on the outer roads belongs to a neighbouring block.
+function is_inside_block(x, y, left, top)
+{
+	return x > left && x < left + 12 && y > top && y < top + 12
+}
+
 // The names of the stops that a click may add to the block at (left,top): the kind that
 // its station has, or the kind for a block without stops.
 function new_stop_names(before, left, top)
@@ -467,9 +474,7 @@ function new_stop_names(before, left, top)
 	local width = world.get_size().x
 	local names = []
 	foreach (i, tile in before.stations) {
-		local x = i % width
-		local y = i / width
-		if (x >= left && x <= left + 12 && y >= top && y <= top + 12) {
+		if (is_inside_block(i % width, i / width, left, top)) {
 			foreach (other in before.stations) {
 				local stop = other.halt == tile.halt ? pick_same_stop(other.name) : null
 				if (stop != null) names.append(stop.get_name())
@@ -481,8 +486,8 @@ function new_stop_names(before, left, top)
 
 // Since before, which is a stop_state, the block at (left,top) only got new stops on its
 // roads. Its empty tiles may have another height or slope, and fewer trees and stones.
-// All its stops are one station, with at most 2 new ones for each quarter that the click
-// covered.
+// All its stops are one station, apart from those that were on its outer roads, with at most
+// 2 new ones for each quarter that the click covered.
 function assert_only_stops(before, left, top, what)
 {
 	local after = stop_state(left, top)
@@ -521,8 +526,9 @@ function assert_only_stops(before, left, top, what)
 		local x = i % width
 		local y = i / width
 		if (x >= left && x <= left + 12 && y >= top && y <= top + 12) {
-			if (halts.find(tile.halt) == null) halts.append(tile.halt)
-			if (!(i in before.stations)) added++
+			local is_new = !(i in before.stations)
+			if ((is_new || is_inside_block(x, y, left, top)) && halts.find(tile.halt) == null) halts.append(tile.halt)
+			if (is_new) added++
 		}
 	}
 	assert_equal(halts.len(), 1, what + ", stations in the block")

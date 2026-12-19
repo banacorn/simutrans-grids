@@ -139,8 +139,9 @@ function can_extend(player, tile)
 	return !square.get_tile_at_height(tile.z + 1) && !(steep && square.get_tile_at_height(tile.z + 2))
 }
 
-// Read the block at (ox,oy). Returns an error message if it has two stations or
-// one of another company, or a table:
+// Read the block at (ox,oy). Its station is the one with a tile inside the outer roads. One
+// that is only on the outer roads belongs to a neighbouring block. Returns an error message
+// if the block has two stations or one of another company, or a table:
 //   station   the id of the player's station in the block, or null
 //   starts    the keys of its tiles in the block
 //   stop      the kind of stop to build: the same as the station has, or DEFAULT_STOP.
@@ -175,7 +176,8 @@ function read_tiles(player, ox, oy)
 		local road_cost = block.road_piece.get_cost() + REMOVE_STOP_COST
 		block.land_price = max((extension.get_cost() + REMOVE_STOP_COST + road_cost / 2) / road_cost, 1)
 	}
-	local station = null
+	// the tiles with a station, as [key, the player's station or false, the station]
+	local halts = []
 	// the tiles of a row that are inside the outer roads, as bits
 	local inside = (1 << GRID_STEP) - 2
 	// the road tiles with something else on them, as [key, tile, whether the road is vertical]
@@ -199,20 +201,7 @@ function read_tiles(player, ox, oy)
 			local tile = square.get_ground_tile()
 			if (square.get_halt()) {
 				// Two companies can have stations above each other.
-				local own = square.get_player_halt(player)
-				foreach (halt in [own, square.get_halt()]) {
-					if (!halt) {
-						continue
-					}
-					if (block.station != null && block.station != halt.id) {
-						return "There are two different stations in this block"
-					}
-					station = halt
-					block.station = halt.id
-				}
-				if (own) {
-					starts.append(key)
-				}
+				halts.append([key, square.get_player_halt(player), square.get_halt()])
 			}
 			if (tile.is_empty()) {
 				open_row = open_row | bit
@@ -270,6 +259,32 @@ function read_tiles(player, ox, oy)
 			open[row] = open_row & inside
 		}
 	}
+	local station = null
+	foreach (entry in halts) {
+		if (!is_inside(entry[0])) {
+			continue
+		}
+		foreach (halt in [entry[1], entry[2]]) {
+			if (!halt) {
+				continue
+			}
+			if (station != null && station.id != halt.id) {
+				return "There are two different stations in this block"
+			}
+			station = halt
+			block.station = halt.id
+		}
+	}
+	// the tiles with only stations of neighbouring blocks, as in halts
+	local shared = []
+	foreach (entry in halts) {
+		if (entry[1] && entry[1].id == block.station) {
+			starts.append(entry[0])
+		}
+		else if (entry[2].id != block.station) {
+			shared.append(entry)
+		}
+	}
 	if (station != null && !station.can_use_halt(player)) {
 		return "The station in this block belongs to another company"
 	}
@@ -280,6 +295,9 @@ function read_tiles(player, ox, oy)
 			block.stop = pick_same_stop(tile.find_object(mo_building).get_desc().get_name())
 		}
 		cover(block, tile.x - ox, tile.y - oy)
+	}
+	foreach (entry in shared) {
+		if (entry[1]) cover(block, entry[0] % ROW - 1, entry[0] / ROW - 1)
 	}
 	if (block.stop == null) {
 		block.stop = pick_same_stop(DEFAULT_STOP)
@@ -299,7 +317,10 @@ function read_tiles(player, ox, oy)
 		}
 	}
 	roads.sort()
-	// A piece next to a station outside the block could join that one instead.
+	// A piece next to the station of another block could join that one instead.
+	foreach (entry in shared) {
+		close_around(block, entry[0] % ROW - 1, entry[0] / ROW - 1)
+	}
 	local size = world.get_size()
 	for (local i = -1; i <= GRID_STEP + 1; i++) {
 		foreach (p in [[i, -1], [i, GRID_STEP + 1], [-1, i], [GRID_STEP + 1, i]]) {
@@ -310,15 +331,17 @@ function read_tiles(player, ox, oy)
 			}
 			local halt = square.get_player_halt(player)
 			if (halt && halt.id != block.station) {
-				for (local y = max(p[1] - 1, 0); y <= min(p[1] + 1, GRID_STEP); y++) {
-					for (local x = max(p[0] - 1, 0); x <= min(p[0] + 1, GRID_STEP); x++) {
-						close_tile(block, tile_key(x, y))
-					}
-				}
+				close_around(block, p[0], p[1])
 			}
 		}
 	}
 	return block
+}
+
+// Whether the tile with this key is inside the outer roads.
+function is_inside(key)
+{
+	return (key % ROW - 1) % GRID_STEP != 0 && (key / ROW - 1) % GRID_STEP != 0
 }
 
 // The tiles of a row that a stop at x reaches, as bits.
@@ -394,6 +417,17 @@ function close_tile(block, key)
 	local others = ~(1 << key % WORD)
 	block.free[key / WORD] = block.free[key / WORD] & others
 	block.on_roads[key / WORD] = block.on_roads[key / WORD] & others
+}
+
+// Note that no piece of station can stand on (x,y), which can be next to the block, or on
+// the tiles around it.
+function close_around(block, x, y)
+{
+	for (local row = max(y - 1, 0); row <= min(y + 1, GRID_STEP); row++) {
+		for (local column = max(x - 1, 0); column <= min(x + 1, GRID_STEP); column++) {
+			close_tile(block, tile_key(column, row))
+		}
+	}
 }
 
 // The rows of a quarter, as quarter_open gives them, that a stop at place does not cover.

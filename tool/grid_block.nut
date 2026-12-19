@@ -783,6 +783,26 @@ function limit_ramps(high, low)
 	}
 }
 
+// If the natural heights already fit, neither pass of limit_ramps can
+// change them. Only the roads left after cutting out gaps matter.
+function heights_fit(heights, limits)
+{
+	local kinds = grid_kinds
+	foreach (key in grid_road_keys) {
+		local kind = kinds[key]
+		local rise = heights[kind.before] - heights[kind.after]
+		if (rise < -1 || rise > 1) return false
+	}
+	if (limits != null) {
+		local low = limits.low
+		local high = limits.high
+		foreach (i, z in heights) {
+			if (z < low[i] || z > high[i]) return false
+		}
+	}
+	return true
+}
+
 // Choose the height of every point: the natural land where a road can use it, and
 // otherwise as close to it as the ramps allow.
 // limits: the result of fixed_limits, or null without fixed tiles.
@@ -804,6 +824,7 @@ function choose_heights(land, limits)
 		}
 		heights.append(z)
 	}
+	if (heights_fit(heights, limits)) return heights
 	if (limits != null) {
 		local high = limits.high
 		local low = limits.low
@@ -834,6 +855,7 @@ function find_changes(land, heights, ox, oy)
 {
 	local zs = land.zs
 	local slopes = land.slopes
+	local kinds = grid_kinds
 	local shapes = []
 	local clear = true
 	local water = land.water
@@ -844,7 +866,7 @@ function find_changes(land, heights, ox, oy)
 	local up_south = dir.to_slope(dir.south)
 	local up_west = dir.to_slope(dir.west)
 	foreach (key in grid_road_keys) {
-		local kind = grid_kinds[key]
+		local kind = kinds[key]
 		local ground = zs[key]
 		// the final shape
 		local z = heights[kind.before]

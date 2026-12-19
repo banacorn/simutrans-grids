@@ -81,7 +81,7 @@ The stops of a block become one station, the same way as by hand: a new stop tha
 - If no chain can reach a place, for example because it would have to cross a road on a slope, no stop is built there. So the block still has only one station.
 - If the block has two different stations already, or one that you may not use because it belongs to another company, the tool refuses it and changes nothing.
 - On uneven land, a tile next to a road can change its height or slope when the temporary building on it is removed. Trees and stones on a tile with a temporary building are gone afterwards.
-- The tool saves up script operations first, and then plans and builds in one go, so nothing can change on the map in between. If the game paused it before it builds, it saves up and plans again. If the second try does not work either, it says why, or that the stops are too much to build in one go, and changes nothing.
+- The tool saves up script operations first, and then plans and builds in one go, so nothing can change on the map in between. If the game paused it before it builds, it saves up and reads the block again. If nothing changed, it builds what it planned, and otherwise it plans again. If the second try does not work either, it says why, or that the stops are too much to build in one go, and changes nothing.
 
 ## Preview
 

@@ -660,16 +660,12 @@ function join_stops(block, goals)
 }
 
 // Build the pieces that join_stops returned for the goals, and then remove all of them but
-// the stops on the goals. If a piece
-// cannot be built or does not join the station, take its tile out of the kinds, and leave
-// out the pieces after it. Returns how many stops are there, or an error message if a
-// piece could not be removed.
+// the stops on the goals. If a piece cannot be built or does not join the station, take its
+// tile out of the kinds, and leave out the pieces after it. Returns how many stops are
+// there, or an error message if a piece could not be removed.
+// do_work makes sure that the game does not pause the script while the pieces are there.
 function build_stops(player, block, goals, pieces)
 {
-	// The game does not pause the script while the pieces are there.
-	while (get_ops_remaining() < PIECE_OPS * (pieces.len() + 1)) {
-		sleep()
-	}
 	local temporary = []
 	local built = []
 	foreach (key in pieces) {
@@ -807,8 +803,11 @@ function do_work(player, pos, end, keys)
 		plan = plan_click(player, ox, oy)
 		// Look for a pause last, as build_grid_block does.
 		local ready = typeof plan == "string" || get_ops_remaining() >= PIECE_OPS * (plan.pieces.len() + 1)
-		if (ready && received_operations() == received || waited) {
+		if (ready && received_operations() == received) {
 			break
+		}
+		if (waited) {
+			return typeof plan == "string" ? plan : "The stops are too much to build in one go"
 		}
 		// Plan again with as many operations as possible.
 		wait_for_operations()

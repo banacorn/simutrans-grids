@@ -397,6 +397,158 @@ function assert_refused(left, top, message, what, moving = false)
 	assert_equal(state(), before, what + ", land, roads and buildings")
 }
 
+// The objects of a tile that do not move by themselves, each as text.
+function still_objects(tile)
+{
+	local list = []
+	foreach (object in tile.get_objects()) {
+		if (moving_objects.find(object.get_type()) == null) {
+			list.append(object.get_type() + ":" + object.get_name())
+		}
+	}
+	return list
+}
+
+// What the checks of a stop click compare: the map, the money, the station tiles of the
+// map, and the objects of the empty tiles of the block at (left,top). Both lists are by
+// the index of the tile in map_state.
+function stop_state(left, top)
+{
+	local width = world.get_size().x
+	local state = { map = map_state(), money = pl.get_current_net_wealth(), stations = {}, empty = {} }
+	for (local y = 0; y < world.get_size().y; y++) {
+		for (local x = 0; x < width; x++) {
+			local tile = ground(x, y)
+			local halt = tile.get_halt()
+			if (halt) {
+				state.stations[y * width + x] <- { halt = halt.id, name = tile.find_object(mo_building).get_desc().get_name() }
+			}
+			if (x < left || x > left + 12 || y < top || y > top + 12 || !tile.is_empty()) {
+				continue
+			}
+			local only_plants = true
+			foreach (object in tile.get_objects()) {
+				local type = object.get_type()
+				if (type != mo_tree && type != mo_groundobj && moving_objects.find(type) == null) only_plants = false
+			}
+			if (only_plants) state.empty[y * width + x] <- still_objects(tile)
+		}
+	}
+	return state
+}
+
+// Every station tile of before is still there, with its station and kind of building.
+function assert_stations_kept(before, after, what)
+{
+	local width = world.get_size().x
+	foreach (i, tile in before.stations) {
+		local place = what + ", station at (" + i % width + "," + i / width + ")"
+		assert_equal(i in after.stations, true, place)
+		assert_equal(after.stations[i].halt, tile.halt, place + ", id")
+		assert_equal(after.stations[i].name, tile.name, place + ", building")
+	}
+}
+
+// Nothing on the map, none of its stations and none of the player's money changed since
+// before, which is a stop_state.
+function assert_nothing_changed(before, left, top, what)
+{
+	assert_map_unchanged(before.map, before.money, what)
+	local after = stop_state(left, top)
+	assert_stations_kept(before, after, what)
+	assert_equal(after.stations.len(), before.stations.len(), what + ", station tiles")
+}
+
+// The names of the stops that a click may add to the block at (left,top): the kind that
+// its station has, or the kind for a block without stops.
+function new_stop_names(before, left, top)
+{
+	local width = world.get_size().x
+	local names = []
+	foreach (i, tile in before.stations) {
+		local x = i % width
+		local y = i / width
+		if (x >= left && x <= left + 12 && y >= top && y <= top + 12) {
+			foreach (other in before.stations) {
+				local stop = other.halt == tile.halt ? pick_same_stop(other.name) : null
+				if (stop != null) names.append(stop.get_name())
+			}
+		}
+	}
+	return names.len() > 0 ? names : [pick_same_stop("road_busstop1845medium_post").get_name()]
+}
+
+// Since before, which is a stop_state, the block at (left,top) only got new stops on its
+// roads. Its empty tiles may have another height or slope, and fewer trees and stones.
+function assert_only_stops(before, left, top, what)
+{
+	local after = stop_state(left, top)
+	assert_equal(map_changes(before.map, after.map, left, top), "", what + ", changes outside the block")
+	assert_stations_kept(before, after, what)
+	local names = new_stop_names(before, left, top)
+	local width = world.get_size().x
+	foreach (i, text in before.map) {
+		if (after.map[i] == text) {
+			continue
+		}
+		local place = what + ", tile (" + i % width + "," + i / width + ")"
+		if (i in before.empty) {
+			assert_equal(i in after.empty, true, place + ", still empty")
+			local left_over = clone before.empty[i]
+			foreach (object in after.empty[i]) {
+				local at = left_over.find(object)
+				assert_equal(at != null, true, place + ", " + object + " was there before")
+				left_over.remove(at)
+			}
+			continue
+		}
+		assert_equal(i in after.stations && !(i in before.stations), true, place + ", new stop")
+		assert_equal(names.find(after.stations[i].name) != null, true, place + ", kind " + after.stations[i].name)
+		local tile = ground(i % width, i / width)
+		assert_equal(tile.has_way(wt_road), true, place + ", road")
+		// the tiles above and below come after the ground
+		local end = text.find(" | ")
+		if (end == null) end = text.len()
+		local stop = " " + mo_building + ":" + tile.find_object(mo_building).get_name() + "@" + pl.nr
+		assert_equal(after.map[i], text.slice(0, end) + stop + text.slice(end), place + ", objects")
+	}
+}
+
+// One more click with the stop tool on the tile at (x,y) changes nothing. Returns its
+// message.
+function assert_second_stop_click(x, y, what)
+{
+	local left = x / 12 * 12
+	local top = y / 12 * 12
+	local before = stop_state(left, top)
+	local result = work(pl, ground(x, y))
+	assert_equal(result != null, true, what + ", second click, message")
+	assert_nothing_changed(before, left, top, what + ", second click")
+	return result
+}
+
+// Click on the tile at (x,y) with the stop tool, and check that the click only adds stops
+// to its block, or changes nothing if it is refused. A second click changes nothing.
+// Returns the result of the first click.
+function stop_at(x, y, what)
+{
+	local left = x / 12 * 12
+	local top = y / 12 * 12
+	local before = stop_state(left, top)
+	local result = work(pl, ground(x, y))
+	if (result == null) {
+		assert_only_stops(before, left, top, what)
+	}
+	else {
+		assert_nothing_changed(before, left, top, what)
+	}
+	local second = assert_second_stop_click(x, y, what)
+	if (result != null) {
+		assert_equal(second, result, what + ", second click, result")
+	}
+	return result
+}
+
 // Build the block at (left,top) with the grid tool, with only this stop on (3,3), or with
 // none. Then go back to the stop tool.
 function build_block_with(left, top, stop = null)

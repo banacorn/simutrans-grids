@@ -19,10 +19,10 @@ const MEDIUM = "road_busstop1845medium_post"
 function test_empty_block()
 {
 	build_block_with(0, 0)
-	assert_equal(work(pl, ground(1, 1)), null, "empty, result")
+	assert_equal(stop_at(1, 1, "empty"), null, "empty, result")
 	assert_equal(block_stations(0, 0), " (3,3)(9,3)(3,9)(9,9)", "empty, stations")
 	assert_block(0, 0, array(13, flat), "empty", false, " (3,3)(9,3)(3,9)(9,9)")
-	assert_equal(work(pl, ground(1, 1)), "Stops cover all land of this block already", "full, result")
+	assert_equal(assert_second_stop_click(1, 1, "full"), "Stops cover all land of this block already", "full, result")
 	assert_equal(block_stations(0, 0), " (3,3)(9,3)(3,9)(9,9)", "full, stations")
 }
 
@@ -32,11 +32,11 @@ function test_missing_stops()
 {
 	raise(18, 3, 2)
 	build_block_with(12, 0, MEDIUM)
-	assert_equal(work(pl, ground(13, 1)), null, "missing, result")
+	assert_equal(stop_at(13, 1, "missing"), null, "missing, result")
 	assert_equal(block_stations(12, 0), " (15,3)(21,3)(15,9)(21,9)", "missing, stations")
 
 	build_block_with(24, 0, "road_busstop1845small")
-	assert_equal(work(pl, ground(25, 1)), null, "small stops, result")
+	assert_equal(stop_at(25, 1, "small stops"), null, "small stops, result")
 	assert_equal(block_stations(24, 0), " (27,3)(33,3)(27,9)(33,9)", "small stops, stations")
 	local stop = ground(33, 9).find_object(mo_building).get_desc().get_name()
 	assert_equal(stop, "road_busstop1845small", "small stops, name")
@@ -86,7 +86,7 @@ function test_no_extension()
 	local pick = pick_extension
 	build_block_with(0, 12, MEDIUM)
 	::pick_extension <- @() null
-	assert_equal(work(pl, ground(1, 13)), null, "only roads, result")
+	assert_equal(stop_at(1, 13, "only roads"), null, "only roads, result")
 	assert_equal(block_stations(0, 12), " (3,15)(9,15)(3,21)(9,21)", "only roads, stations")
 
 	// Two pieces of road that nothing joins: the longer one covers more land. Its stops cover
@@ -94,9 +94,9 @@ function test_no_extension()
 	local road = way_desc_x.get_default_way_desc(wt_road)
 	assert_equal(command_x.build_road(pl, ground(27, 15), ground(28, 15), road, true, true), null, "short road")
 	assert_equal(command_x.build_road(pl, ground(26, 21), ground(33, 21), road, true, true), null, "long road")
-	assert_equal(work(pl, ground(25, 13)), null, "two roads, result")
+	assert_equal(stop_at(25, 13, "two roads"), null, "two roads, result")
 	assert_equal(block_stations(24, 12), " (27,21)(33,21)", "two roads, stations")
-	assert_equal(work(pl, ground(25, 13)), "There is no place for another stop in this block", "other road, result")
+	assert_equal(assert_second_stop_click(25, 13, "other road"), "There is no place for another stop in this block", "other road, result")
 	assert_equal(block_stations(24, 12), " (27,21)(33,21)", "other road, stations")
 	::pick_extension <- pick
 }
@@ -106,12 +106,12 @@ function test_no_extension()
 function test_two_stations()
 {
 	build_block_with(12, 24)
-	assert_equal(work(pl, ground(13, 25)), null, "one station, result")
+	assert_equal(stop_at(13, 25, "one station"), null, "one station, result")
 	local stop = building_desc_x(MEDIUM)
 	assert_equal(command_x(tool_remover).work(pl, ground(15, 27)), null, "remove a stop")
 	assert_equal(block_stations(12, 24), " (21,27)(15,33)(21,33)", "before the second station")
 	assert_equal(command_x.build_station(pl, ground(15, 27), stop), null, "build the second station")
-	assert_equal(work(pl, ground(13, 25)), "There are two different stations in this block", "two stations, result")
+	assert_equal(stop_at(13, 25, "two stations"), "There are two different stations in this block", "two stations, result")
 	assert_equal(block_stations(12, 24), " (15,27) (21,27)(15,33)(21,33)", "two stations, stations")
 
 	world.create_player(2, 1)
@@ -119,7 +119,7 @@ function test_two_stations()
 	local road = way_desc_x.get_default_way_desc(wt_road)
 	assert_equal(command_x.build_road(player_x(2), ground(3, 27), ground(5, 27), road, true, true), null, "other road")
 	assert_equal(command_x.build_station(player_x(2), ground(4, 27), stop), null, "other station")
-	assert_equal(work(pl, ground(1, 25)), "The station in this block belongs to another company", "other station, result")
+	assert_equal(stop_at(1, 25, "other station"), "The station in this block belongs to another company", "other station, result")
 }
 
 // While a tool is selected, the game saves up operations for it. They are enough for a
@@ -127,11 +127,14 @@ function test_two_stations()
 function test_no_pause()
 {
 	build_block_with(0, 0)
+	local state = stop_state(0, 0)
 	wait_for_operations()
 	local before = received_operations()
 	assert_equal(work(pl, ground(1, 1)), null, "no pause, result")
 	// the game adds 10000 operations after each pause
 	assert_equal((received_operations() - before) / 10000, 0, "no pause, pauses")
+	assert_only_stops(state, 0, 0, "no pause")
+	assert_second_stop_click(1, 1, "no pause")
 }
 
 // A city car is on a tile where a temporary stop goes. The tool removes it with the stop.
@@ -140,19 +143,25 @@ function test_city_car()
 	build_block_with(0, 0, MEDIUM)
 	assert_equal(command_x(tool_add_citycar).work(pl, ground(4, 3)), null, "add the city car")
 	assert_equal(ground(4, 3).find_object(mo_city_car) != null, true, "the city car is there")
+	local state = stop_state(0, 0)
 	assert_equal(work(pl, ground(1, 1)), null, "city car, result")
 	assert_equal(ground(4, 3).find_object(mo_city_car), null, "the city car is gone")
 	assert_equal(block_stations(0, 0), " (3,3)(9,3)(3,9)(9,9)", "city car, stations")
+	assert_only_stops(state, 0, 0, "city car")
+	assert_second_stop_click(1, 1, "city car")
 }
 
 // What three missing stops cost with all of their temporary pieces.
 function test_cost()
 {
 	build_block_with(0, 0, MEDIUM)
+	local state = stop_state(0, 0)
 	local money = pl.get_current_net_wealth()
 	assert_equal(work(pl, ground(1, 1)), null, "cost, result")
 	// in 1/100 credits
 	assert_equal((money - pl.get_current_net_wealth()) / 100, 19800, "cost, credits")
+	assert_only_stops(state, 0, 0, "cost")
+	assert_second_stop_click(1, 1, "cost")
 }
 
 function start()

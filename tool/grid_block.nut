@@ -1016,7 +1016,11 @@ function plan_roads(road, roads)
 			commands.append(line)
 			continue
 		}
-		commands.append({ a = line.a, b = line.b, road = slowest })
+		// Join last to avoid buying the slower road under the faster one.
+		// On a tie the game would replace the chosen road, so join first.
+		local join = { a = line.a, b = line.b, road = slowest }
+		local faster = slowest.get_topspeed() < speed
+		if (!faster) commands.append(join)
 		// One step past b closes a run that reaches the end.
 		local first = a
 		for (local key = a; key <= b + step; key += step) {
@@ -1027,6 +1031,7 @@ function plan_roads(road, roads)
 				first = key + step
 			}
 		}
+		if (faster) commands.append(join)
 	}
 	return commands
 }

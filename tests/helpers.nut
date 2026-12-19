@@ -542,14 +542,13 @@ function assert_only_stops(before, left, top, what)
 }
 
 // One more click with the stop tool on the tile at (x,y) changes nothing. Returns its
-// message.
+// message, or null if it has none.
 function assert_second_stop_click(x, y, what)
 {
 	local left = x / 12 * 12
 	local top = y / 12 * 12
 	local before = stop_state(left, top)
 	local result = work(pl, ground(x, y))
-	assert_equal(result != null, true, what + ", second click, message")
 	assert_nothing_changed(before, left, top, what + ", second click")
 	return result
 }

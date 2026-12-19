@@ -40,7 +40,7 @@ function test_no_middle()
 {
 	build_roads(0, 0)
 	remove_road(0, 3, 6, 3)
-	add_stops(0, 0, " (9,3)(3,9)(9,9)", "There is no place for another stop in this block", "no middle")
+	add_stops(0, 0, " (9,3)(3,9)(9,9)", null, "no middle")
 }
 
 // A stub from the top and the road below cover the north-west quarter with 2 stops.

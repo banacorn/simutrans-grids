@@ -656,13 +656,13 @@ function join_stops(block, goals)
 	return pieces
 }
 
-// Build the pieces, and then remove all of them but the stops on the goals. If a piece
+// Build the pieces that join_stops returned for the goals, and then remove all of them but
+// the stops on the goals. If a piece
 // cannot be built or does not join the station, take its tile out of the kinds, and leave
 // out the pieces after it. Returns how many stops are there, or an error message if a
 // piece could not be removed.
-function build_stops(player, block, goals)
+function build_stops(player, block, goals, pieces)
 {
-	local pieces = join_stops(block, goals)
 	// The game does not pause the script while the pieces are there.
 	while (get_ops_remaining() < PIECE_OPS * (pieces.len() + 1)) {
 		sleep()
@@ -758,15 +758,13 @@ function keep_whole_quarters(player, block, open, chosen, added)
 	return kept.len()
 }
 
-// The game calls this for a click on the tile at pos. There is no second click, see
-// is_valid_pos.
-function do_work(player, pos, end, keys)
+// Work out what a click on the block at (ox,oy) builds, without changing anything.
+// Returns an error message, or a table:
+//   block   what read_tiles returned
+//   chosen  the stops, as plan_stops returned them
+//   pieces  the pieces that join them, as join_stops returned them
+function plan_click(player, ox, oy)
 {
-	local ox = pos.x / GRID_STEP * GRID_STEP
-	local oy = pos.y / GRID_STEP * GRID_STEP
-	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
-		return "The grid block does not fit on the map"
-	}
 	local block = read_tiles(player, ox, oy)
 	if (typeof block == "string") {
 		return block
@@ -779,9 +777,30 @@ function do_work(player, pos, end, keys)
 	}
 	// One plan only: another one could give a quarter a third stop.
 	local chosen = plan_stops(block)
+	if (chosen.stops.len() == 0) {
+		return "There is no place for another stop in this block"
+	}
+	return { block = block, chosen = chosen, pieces = join_stops(block, chosen.stops) }
+}
+
+// The game calls this for a click on the tile at pos. There is no second click, see
+// is_valid_pos.
+function do_work(player, pos, end, keys)
+{
+	local ox = pos.x / GRID_STEP * GRID_STEP
+	local oy = pos.y / GRID_STEP * GRID_STEP
+	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
+		return "The grid block does not fit on the map"
+	}
+	local plan = plan_click(player, ox, oy)
+	if (typeof plan == "string") {
+		return plan
+	}
+	local block = plan.block
+	local chosen = plan.chosen
 	local open = clone block.open
 	local before = block.starts.len()
-	local built = chosen.stops.len() == 0 ? 0 : build_stops(player, block, chosen.stops)
+	local built = build_stops(player, block, chosen.stops, plan.pieces)
 	if (typeof built == "string") {
 		return built
 	}

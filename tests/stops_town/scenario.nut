@@ -15,7 +15,7 @@ function test_town_hall()
 	assert_equal(command_x(tool_add_city).work(player_x(1), ground(30, 30)), null, "town")
 	build_block_with(24, 24, "road_busstop1845medium_post")
 	assert_equal(block_stations(24, 24), " (27,27)", "town hall, stations before")
-	assert_equal(work(pl, ground(25, 25)), null, "town hall, result")
+	assert_equal(stop_at(25, 25, "town hall"), null, "town hall, result")
 	assert_equal(block_stations(24, 24), " (27,27)(33,27)(27,33)(33,33)", "town hall, stations")
 	assert_equal(ground(30, 30).find_object(mo_building).get_desc().get_name(), "tow_fw_01", "town hall")
 }

@@ -29,9 +29,9 @@ function add_stops(left, top, stations, second, what)
 	load_tool("grid_stops")
 	// as in pak192.comic. The map has another value
 	::stop_reach <- @() 2
-	assert_equal(work(pl, ground(left + 1, top + 1)), null, what + ", result")
+	assert_equal(stop_at(left + 1, top + 1, what), null, what + ", result")
 	assert_equal(block_stations(left, top), stations, what + ", stations")
-	assert_equal(work(pl, ground(left + 1, top + 1)), second, what + ", second result")
+	assert_equal(assert_second_stop_click(left + 1, top + 1, what), second, what + ", second result")
 	assert_equal(block_stations(left, top), stations, what + ", stations after the second click")
 }
 

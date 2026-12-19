@@ -22,7 +22,7 @@ function test_stops_alone()
 	load_tool("grid_stops")
 	// as in pak192.comic. The map has another value
 	::stop_reach <- @() 2
-	assert_equal(work(pl, ground(1, 1)), null, "result")
+	assert_equal(stop_at(1, 1, "stops alone"), null, "result")
 	assert_equal(block_stations(0, 0), " (3,3)(9,3)(3,9)(9,9)", "stations")
 }
 

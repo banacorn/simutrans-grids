@@ -757,12 +757,27 @@ function keep_whole_quarters(player, block, open, chosen, added)
 	return kept.len()
 }
 
+// Whether two results of read_tiles for the same block lead to the same plan.
+function is_same_block(a, b)
+{
+	foreach (name in ["open", "free", "on_roads", "starts"]) {
+		if (a[name].len() != b[name].len()) {
+			return false
+		}
+		foreach (i, value in a[name]) {
+			if (value != b[name][i]) return false
+		}
+	}
+	return a.station == b.station && a.land_price == b.land_price
+}
+
 // Work out what a click on the block at (ox,oy) builds, without changing anything.
+// last is the plan from before a pause, or null. It is used again if the block is the same.
 // Returns an error message, or a table:
 //   block   what read_tiles returned
 //   chosen  the stops, as plan_stops returned them
 //   pieces  the pieces that join them, as join_stops returned them
-function plan_click(player, ox, oy)
+function plan_click(player, ox, oy, last = null)
 {
 	local block = read_tiles(player, ox, oy)
 	if (typeof block == "string") {
@@ -773,6 +788,9 @@ function plan_click(player, ox, oy)
 	}
 	if (!has_open_quarter(block.open)) {
 		return "Stops cover all land of this block already"
+	}
+	if (typeof last == "table" && is_same_block(block, last.block)) {
+		return { block = block, chosen = last.chosen, pieces = last.pieces }
 	}
 	// One plan only: another one could give a quarter a third stop.
 	local chosen = plan_stops(block)
@@ -800,7 +818,7 @@ function do_work(player, pos, end, keys)
 		// Nothing can change on the map while the script is not paused. So the plan is
 		// good if there was no pause since here.
 		local received = received_operations()
-		plan = plan_click(player, ox, oy)
+		plan = plan_click(player, ox, oy, plan)
 		// Look for a pause last, as build_grid_block does.
 		local ready = typeof plan == "string" || get_ops_remaining() >= PIECE_OPS * (plan.pieces.len() + 1)
 		if (ready && received_operations() == received) {
@@ -809,7 +827,7 @@ function do_work(player, pos, end, keys)
 		if (waited) {
 			return typeof plan == "string" ? plan : "The stops are too much to build in one go"
 		}
-		// Plan again with as many operations as possible.
+		// Read the block again with as many operations as possible, and plan again if it changed.
 		wait_for_operations()
 		waited = true
 	}

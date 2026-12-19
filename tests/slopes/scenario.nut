@@ -108,9 +108,11 @@ function test_uneven_stops()
 	assert_equal(build_at(25, 13, "uneven stops"), null, "uneven stops, result")
 
 	local land = array(13, flat)
-	land[2] = "0.0.0.0.0.0.0s0.0.0.0.0.0."
-	land[3] = "0.0.0e1.1.1.1.0w0.0.0.0.0."
-	land[4] = "0.0.0.0.0.0.0n0.0.0.0.0.0."
+	land[1] = "0.0.0.0.0.0.0s0.0.0.0.0.0."
+	land[2] = "0.0.0.0.0.0.1s0.0.0.0.0.0."
+	land[3] = "0.0.0e1.1.1e2.1w0w0.0.0.0."
+	land[4] = "0.0.0.0.0.0.1n0.0.0.0.0.0."
+	land[5] = "0.0.0.0.0.0.0n0.0.0.0.0.0."
 	assert_block(24, 12, land, "uneven stops")
 }
 
@@ -137,7 +139,7 @@ function test_fixed_tiles()
 	raise(3, 3, 4)
 	assert_equal(build_at(1, 1, "map edge"), null, "map edge, result")
 	land = array(13, flat)
-	land[3] = "0.0e1.1.0w0.0.0.0.0.0.0.0."
+	land[3] = "0.0e1e2.1w0w0.0.0.0.0.0.0."
 	assert_block(0, 0, land, "map edge")
 
 	// The road is 2 ramps away from the corner at the map edge.
@@ -164,10 +166,10 @@ function test_refusals()
 	assert_refused(24, 24, "The land is too steep for a grid block", "tower")
 
 	raise(3, 27, 2)
-	// Enough for the 25 slope changes, but not for the roads too.
+	// Enough for the 28 slope changes, but not for the roads too.
 	local wealth = pl.get_current_net_wealth()
-	pl.book_cash(25 * command_x.slope_get_price(slope.flat) - wealth)
-	assert_refused(0, 24, "Not enough money for the grid block: it costs about 50,076 credits", "money for the land only")
+	pl.book_cash(28 * command_x.slope_get_price(slope.flat) - wealth)
+	assert_refused(0, 24, "Not enough money for the grid block: it costs about 56,076 credits", "money for the land only")
 	pl.book_cash(wealth)
 }
 

@@ -876,7 +876,7 @@ function is_same_block(a, b)
 
 // Work out what a click on the block at (ox,oy) builds, without changing anything.
 // last is the plan from before a pause, or null. It is used again if the block is the same.
-// Returns an error message, or a table:
+// Returns an error message, null if there is no place for another stop, or a table:
 //   block   what read_tiles returned
 //   chosen  the stops, as plan_stops returned them
 //   pieces  the pieces that join them, as join_stops returned them
@@ -898,7 +898,7 @@ function plan_click(player, ox, oy, last = null)
 	// One plan only: another one could give a quarter a third stop.
 	local chosen = plan_stops(block)
 	if (chosen.stops.len() == 0) {
-		return "There is no place for another stop in this block"
+		return null
 	}
 	return { block = block, chosen = chosen, pieces = join_stops(block, chosen.stops) }
 }
@@ -923,18 +923,18 @@ function do_work(player, pos, end, keys)
 		local received = received_operations()
 		plan = plan_click(player, ox, oy, plan)
 		// Look for a pause last, as build_grid_block does.
-		local ready = typeof plan == "string" || get_ops_remaining() >= PIECE_OPS * (plan.pieces.len() + 1)
+		local ready = typeof plan != "table" || get_ops_remaining() >= PIECE_OPS * (plan.pieces.len() + 1)
 		if (ready && received_operations() == received) {
 			break
 		}
 		if (waited) {
-			return typeof plan == "string" ? plan : "The stops are too much to build in one go"
+			return typeof plan != "table" ? plan : "The stops are too much to build in one go"
 		}
 		// Read the block again with as many operations as possible, and plan again if it changed.
 		wait_for_operations()
 		waited = true
 	}
-	if (typeof plan == "string") {
+	if (typeof plan != "table") {
 		return plan
 	}
 	local block = plan.block
@@ -946,8 +946,5 @@ function do_work(player, pos, end, keys)
 		return built
 	}
 	local count = keep_whole_quarters(player, block, open, chosen, block.starts.slice(before))
-	if (typeof count == "string") {
-		return count
-	}
-	return count > 0 ? null : "There is no place for another stop in this block"
+	return typeof count == "string" ? count : null
 }

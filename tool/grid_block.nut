@@ -86,6 +86,7 @@ function prepare_grid(turned = false)
 	local add_tile = function(x, y, flat, junction, vertical, before, after) {
 		local key = key_of(x, y)
 		kinds[key] = {
+			key = key,
 			x = turned ? y : x, y = turned ? x : y, flat = flat, junction = junction,
 			vertical = vertical != turned, before = before, after = after
 		}
@@ -974,61 +975,60 @@ function block_cost(land, road, change_count)
 {
 	local tile_count = grid_road_keys.len()
 	return change_count * command_x.slope_get_price(slope.flat)
-		// a tile can get a slower road first, see road_passes
+		// a tile can get a slower road first, see plan_roads
 		+ tile_count * (road.get_cost() + CLEAR_TILE_COST + land.dearest_road)
 		// replacing a road costs the price of the dearer one
 		+ land.road_cost
 }
 
-// The two passes that lay the road from road.a to road.b. The game keeps a road that is
-// there only if it has the same type or is faster, so the first pass lays the slowest of
-// the block's road and the roads on its tiles: it keeps all of them and joins them. On a
-// tie, a road that is there wins. Then the block's road goes over each run of 2 or more
-// tiles that had no road. roads holds the road on each tile, by key.
-// Returns { slowest, tiles, runs }: tiles are { x, y, key } from a to b, and runs are
-// [first, last] places in tiles, empty if slowest is the block's road.
-function road_passes(road, block_road, roads)
+// Plan the commands for both the preview and the build. Join each line with
+// its slowest road, and lay the chosen road on each run of two or more tiles
+// that had no road. A command has the ends a and b, and either a different
+// road for joining, or upgrade for a run, or neither for an ordinary line.
+function plan_roads(road, roads)
 {
-	local a = road.a
-	local b = road.b
-	local dx = b.x <=> a.x
-	local dy = b.y <=> a.y
-	local name = block_road.get_name()
-	local tiles = []
-	local slowest = block_road
-	local x = a.x
-	local y = a.y
-	while (true) {
-		local key = tile_key(x, y)
-		tiles.append({ x = x, y = y, key = key })
-		if (key in roads) {
-			local other = roads[key]
-			local speed = other.get_topspeed()
-			local least = slowest.get_topspeed()
-			if (speed < least || (speed == least && slowest.get_name() == name && other.get_name() != name)) {
-				slowest = other
+	if (roads.len() == 0) return grid_roads
+	local speed = road.get_topspeed()
+	local name = road.get_name()
+	local slower = {}
+	foreach (key, other in roads) {
+		local limit = other.get_topspeed()
+		// On a tie the first existing road of a different type wins.
+		if (limit < speed || (limit == speed && other.get_name() != name)) {
+			slower[key] <- other
+		}
+	}
+	// Usually the whole lines can be laid just as they are.
+	if (slower.len() == 0) return grid_roads
+
+	local commands = []
+	foreach (line in grid_roads) {
+		local a = line.a.key
+		local b = line.b.key
+		local step = line.a.x == line.b.x ? ROW : 1
+		local slowest = null
+		for (local key = a; key <= b; key += step) {
+			if (key in slower && (slowest == null || slower[key].get_topspeed() < slowest.get_topspeed())) {
+				slowest = slower[key]
 			}
 		}
-		if (x == b.x && y == b.y) {
-			break
+		if (slowest == null) {
+			commands.append(line)
+			continue
 		}
-		x += dx
-		y += dy
-	}
-	local runs = []
-	if (slowest.get_name() != name) {
-		local first = null
-		foreach (i, tile in tiles) {
-			if (!(tile.key in roads)) {
-				if (first == null) first = i
-				if (i == tiles.len() - 1 || tiles[i + 1].key in roads) {
-					if (i > first) runs.append([first, i])
-					first = null
+		commands.append({ a = line.a, b = line.b, road = slowest })
+		// One step past b closes a run that reaches the end.
+		local first = a
+		for (local key = a; key <= b + step; key += step) {
+			if (key > b || key in roads) {
+				if (first < key - step) {
+					commands.append({ a = grid_kinds[first], b = grid_kinds[key - step], upgrade = true })
 				}
+				first = key + step
 			}
 		}
 	}
-	return { slowest = slowest, tiles = tiles, runs = runs }
+	return commands
 }
 
 // What laying this road on the tile with this key costs, as the game charges it, in
@@ -1087,15 +1087,11 @@ function estimate_cost(plan)
 	}
 	// the passes of build_block, in its order
 	local current = clone plan.roads
-	foreach (road in grid_roads) {
-		local passes = road_passes(road, plan.road, plan.roads)
-		foreach (tile in passes.tiles) {
-			cost += lay_cost(current, tile.key, passes.slowest, true)
-		}
-		foreach (run in passes.runs) {
-			for (local i = run[0]; i <= run[1]; i++) {
-				cost += lay_cost(current, passes.tiles[i].key, plan.road, false)
-			}
+	foreach (line in plan.commands) {
+		local road = "road" in line ? line.road : plan.road
+		local step = line.a.x == line.b.x ? ROW : 1
+		for (local key = line.a.key; key <= line.b.key; key += step) {
+			cost += lay_cost(current, key, road, !("upgrade" in line))
 		}
 	}
 	return cost
@@ -1196,6 +1192,7 @@ function shape_block(player, ox, oy, road)
 		freed = land.freed,
 		// the road on each tile that keeps it, by key
 		roads = land.roads,
+		commands = plan_roads(road, land.roads),
 		// the heights of the tiles at the end
 		zs = land.zs
 	}
@@ -1205,8 +1202,10 @@ function shape_block(player, ox, oy, road)
 // that has fewer than FULL_OPS, it adds 10000.
 const FULL_OPS = 40000
 
-// The operations that build_block needs: for the roads, and for each slope change.
-const BUILD_OPS = 3500
+// Allow for the check and setup, then each road command (including removals)
+// and each call to set_slope. A gap or a slower road can split a line.
+const BUILD_OPS = 300
+const ROAD_OPS = 80
 const CHANGE_OPS = 35
 
 // Wait until at least FULL_OPS are saved up. While a tool is selected, the game
@@ -1255,7 +1254,8 @@ function is_available(road)
 // Whether the block can be built without a pause.
 function has_operations(plan)
 {
-	return get_ops_remaining() >= BUILD_OPS + CHANGE_OPS * plan.change_count
+	local roads = plan.commands.len() + plan.freed.len()
+	return get_ops_remaining() >= BUILD_OPS + ROAD_OPS * roads + CHANGE_OPS * plan.change_count
 }
 
 // Make the changes that order_changes listed.
@@ -1312,22 +1312,15 @@ function build_block(player, plan)
 	if (err != null) {
 		return err
 	}
-	foreach (road in grid_roads) {
-		local passes = road_passes(road, plan.road, plan.roads)
-		move(pos, road.a)
-		move(end, road.b)
+	foreach (line in plan.commands) {
+		move(pos, line.a)
+		move(end, line.b)
+		local road = "road" in line ? line.road : plan.road
 		// Without keep_city_roads, the game keeps a road that is faster.
-		err = command_x.build_road(player, pos, end, passes.slowest, true, false)
+		local upgrade = "upgrade" in line
+		err = command_x.build_road(player, pos, end, road, true, upgrade)
 		if (err != null) {
 			return err
-		}
-		foreach (run in passes.runs) {
-			move(pos, passes.tiles[run[0]])
-			move(end, passes.tiles[run[1]])
-			err = command_x.build_road(player, pos, end, plan.road, true, true)
-			if (err != null) {
-				return err
-			}
 		}
 	}
 	return null

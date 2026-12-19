@@ -135,7 +135,7 @@ Compare the stops built and the tiles not covered too: a click that builds fewer
 
 ## Keeping it fast
 
-After the first click, which also works out the grid, a click is instant if two things hold: at least 40,000 operations are left when `save_operations` looks, a few operations after the click, which is normal while the tool is selected, and the planning leaves enough of them for the building. Fewer operations than now do not make such a click faster. Before building, the tool wants 3,500 operations and 35 for each slope change (`has_operations`). That is a little more than building takes, so the wait can come back a little before a block reaches 40,000. The dearest block of the hills test takes 36,953 after the first one, so there is not much room.
+After the first click, which also works out the grid, a click is instant if two things hold: at least 40,000 operations are left when `save_operations` looks, a few operations after the click, which is normal while the tool is selected, and the planning leaves enough of them for the building. Fewer operations than now do not make such a click faster. Before building, `has_operations` reserves 300 operations for the check and setup, 80 for each road command (including removals) and 35 for each slope change. The plan lists the commands, so the reserve also covers lines split by gaps or by roads of another type.
 
 ### How it works
 

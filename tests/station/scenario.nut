@@ -118,7 +118,7 @@ function place(x, y, turned)
 }
 
 // The lines of track of the station, as pairs of places.
-function station_lines(turned)
+function track_lines(turned)
 {
 	local lines = []
 	foreach (line in [[5, 0, 5, 12], [7, 0, 7, 12], [4, 1, 8, 1], [4, 1, 4, 11], [8, 1, 8, 11], [4, 11, 8, 11]]) {
@@ -128,7 +128,7 @@ function station_lines(turned)
 }
 
 // The platforms of the station, as places, row by row.
-function station_platforms(turned)
+function platform_places(turned)
 {
 	local platforms = []
 	for (local i = 2; i <= 10; i++) {
@@ -143,13 +143,13 @@ function station_platforms(turned)
 // The platforms as buildings() writes them.
 function platform_buildings(turned)
 {
-	return station_platforms(turned).reduce(@(list, p) list + "(" + (LEFT + p[0]) + "," + (TOP + p[1]) + ") " + PLATFORM + " ", "")
+	return platform_places(turned).reduce(@(list, p) list + "(" + (LEFT + p[0]) + "," + (TOP + p[1]) + ") " + PLATFORM + " ", "")
 }
 
 // The platforms as station_tiles writes them.
 function platform_tiles(turned)
 {
-	return station_platforms(turned).reduce(@(list, p) list + "(" + (LEFT + p[0]) + "," + (TOP + p[1]) + ")", "")
+	return platform_places(turned).reduce(@(list, p) list + "(" + (LEFT + p[0]) + "," + (TOP + p[1]) + ")", "")
 }
 
 // Click on the tile (x,y) of the block with the station tool, and check that nothing
@@ -166,11 +166,11 @@ function station_at(x, y, keys, what)
 function remove_station(turned)
 {
 	local remover = command_x(tool_remover)
-	foreach (p in station_platforms(turned)) {
+	foreach (p in platform_places(turned)) {
 		assert_equal(remover.work(pl, at(p[0], p[1])), null, "remove the platform at " + p[0] + "," + p[1])
 	}
 	local way_remover = command_x(tool_remove_way)
-	foreach (line in station_lines(turned)) {
+	foreach (line in track_lines(turned)) {
 		local a = line[0]
 		local b = line[1]
 		assert_equal(way_remover.work(pl, at(a[0], a[1]), at(b[0], b[1]), "" + wt_rail), null, "remove a track")
@@ -179,7 +179,11 @@ function remove_station(turned)
 	for (local x = 0; x < world.get_size().x; x++) {
 		empty += "."
 	}
-	assert_rails(array(world.get_size().y, empty), "after removing the station")
+	local rows = []
+	for (local y = 0; y < world.get_size().y; y++) {
+		rows.append(empty)
+	}
+	assert_rails(rows, "after removing the station")
 	assert_equal(buildings(), "", "buildings after removing the station")
 }
 
@@ -190,7 +194,7 @@ function check_station(turned, rails, what)
 	assert_equal(station_at(1, 1, keys, what), null, what + ", result")
 	assert_rails(rails, what)
 	assert_equal(buildings(), platform_buildings(turned), what + ", platforms")
-	local first = station_platforms(turned)[0]
+	local first = platform_places(turned)[0]
 	assert_equal(station_tiles(LEFT + first[0], TOP + first[1]), platform_tiles(turned), what + ", one station")
 	assert_second_click(LEFT + 1, TOP + 1, keys, what)
 	remove_station(turned)

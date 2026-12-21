@@ -114,6 +114,114 @@ function has_own_platform(player, tile, platform)
 	return owner != null && owner.is_valid() && owner.nr == player.nr && building.get_desc().get_name() == platform.get_name()
 }
 
+// The height of the land of the block at (ox,oy) and the ring around it, as the arrays zs
+// and slopes by tile_key, and the tiles themselves, by key. Squares off the map are left out.
+function read_station(ox, oy)
+{
+	local zs = array(ROW * ROW)
+	local slopes = array(ROW * ROW, slope.flat)
+	local tiles = {}
+	for (local y = -1; y <= GRID_STEP + 1; y++) {
+		for (local x = -1; x <= GRID_STEP + 1; x++) {
+			local square = square_x(ox + x, oy + y)
+			if (!square.is_valid()) {
+				continue
+			}
+			local tile = square.get_ground_tile()
+			local key = tile_key(x, y)
+			zs[key] = tile.z
+			slopes[key] = tile.get_slope()
+			tiles[key] <- tile
+		}
+	}
+	return { zs = zs, slopes = slopes, tiles = tiles }
+}
+
+// The highest corner of a slope, in levels above the tile. The slope holds the height of
+// each corner as a digit in base 3.
+function top_corner(s)
+{
+	return max(max(s % 3, s / 3 % 3), max(s / 9 % 3, s / 27))
+}
+
+// The four ends of the through tracks, as { key, vertical, inward }: inward is the index
+// in edge_heights of the edge towards the station.
+function track_ends(layout)
+{
+	local ends = []
+	for (local i = 0; i < 2; i++) {
+		local line = layout.lines[i]
+		local vertical = line.a.x == line.b.x
+		ends.append({ key = line.a.key, vertical = vertical, inward = 1 })
+		ends.append({ key = line.b.key, vertical = vertical, inward = 0 })
+	}
+	return ends
+}
+
+// Work out how the track tiles of the station come to one height: halfway between the
+// lowest and the highest of them, rounded up. The track ends are not reshaped, and have to
+// fit that height.
+// Returns { changes, count } for change_station_land, or an error message.
+function shape_station(land, layout)
+{
+	local ends = {}
+	foreach (end in track_ends(layout)) {
+		ends[end.key] <- end
+	}
+	local lowest = null
+	local highest = null
+	foreach (key, d in layout.dirs) {
+		if (key in ends) continue
+		local z = land.zs[key]
+		local top = z + top_corner(land.slopes[key])
+		if (lowest == null || z < lowest) lowest = z
+		if (highest == null || top > highest) highest = top
+	}
+	local height = (lowest + highest + 1) / 2
+	local shapes = []
+	foreach (key, d in layout.dirs) {
+		if (key in ends || (land.zs[key] == height && land.slopes[key] == slope.flat)) continue
+		if (land.tiles[key].has_ways()) {
+			return "Something is in the way of the train station"
+		}
+		shapes.append([key, height, slope.flat])
+	}
+	local changes = []
+	local count = order_changes(clone land.zs, clone land.slopes, shapes, changes)
+	if (count == null) {
+		return "The land is too steep for a train station"
+	}
+	foreach (key, end in ends) {
+		local tile = { z = land.zs[key], slope = land.slopes[key] }
+		local heights = edge_heights(tile, end.vertical)
+		local shape = ramp_shape(heights, end.vertical)
+		if (heights[end.inward] != height || shape.z != tile.z || shape.slope != tile.slope) {
+			return "The land at the ends of the tracks does not fit the train station"
+		}
+	}
+	return { changes = changes, count = count }
+}
+
+// Make the changes that order_changes listed for the block at (ox,oy).
+// Returns null, or an error message.
+function change_station_land(player, ox, oy, changes)
+{
+	local pos = coord3d(0, 0, 0)
+	foreach (change in changes) {
+		pos.x = ox + change.key % ROW - 1
+		pos.y = oy + change.key / ROW - 1
+		pos.z = change.z
+		for (local i = 0; i < change.count; i++) {
+			local err = command_x.set_slope(player, pos, change.slope)
+			if (err != null) {
+				return err
+			}
+			pos.z += change.dz
+		}
+	}
+	return null
+}
+
 // Work out what building the station in the block at (ox,oy) needs, without changing the map.
 // Returns a table for build_station, or an error message:
 //   lines      the lines of track to lay
@@ -133,6 +241,10 @@ function plan_station(player, ox, oy, turned)
 		return platform
 	}
 	local layout = station_layout(turned)
+	local shape = shape_station(read_station(ox, oy), layout)
+	if (typeof shape == "string") {
+		return shape
+	}
 	local tile_at = @(spot) square_x(ox + spot.x, oy + spot.y).get_ground_tile()
 	local lines = []
 	foreach (line in layout.lines) {
@@ -159,7 +271,7 @@ function plan_station(player, ox, oy, turned)
 	}
 	return {
 		ox = ox, oy = oy, rail = rail, platform = platform, layout = layout, lines = lines,
-		platforms = platforms
+		platforms = platforms, changes = shape.changes, change_count = shape.count
 	}
 }
 
@@ -171,21 +283,26 @@ const COMMAND_OPS = 80
 function has_station_operations(plan)
 {
 	local commands = plan.lines.len() + plan.platforms.len() + 2 * plan.layout.temporary.len()
-	return get_ops_remaining() >= STATION_OPS + COMMAND_OPS * commands
+	return get_ops_remaining() >= STATION_OPS + COMMAND_OPS * commands + CHANGE_OPS * plan.change_count
 }
 
 // Build the station that plan_station worked out.
 // Returns null, or an error message.
 function build_station(player, plan)
 {
-	if (plan.lines.len() == 0 && plan.platforms.len() == 0) {
+	if (plan.lines.len() == 0 && plan.platforms.len() == 0 && plan.changes.len() == 0) {
 		return null
 	}
 	local ox = plan.ox
 	local oy = plan.oy
+	// Once a tile has its track, it is fixed, so the land comes first.
+	local err = change_station_land(player, ox, oy, plan.changes)
+	if (err != null) {
+		return err
+	}
 	local tile_at = @(spot) square_x(ox + spot.x, oy + spot.y).get_ground_tile()
 	foreach (line in plan.lines) {
-		local err = command_x.build_way(player, tile_at(line.a), tile_at(line.b), plan.rail, true)
+		err = command_x.build_way(player, tile_at(line.a), tile_at(line.b), plan.rail, true)
 		if (err != null) {
 			return err
 		}
@@ -207,7 +324,7 @@ function build_station(player, plan)
 	}
 	// The first row, then the temporary platforms, which join it, and then the second row,
 	// which joins them. Removing them does not split the station.
-	local err = build_row(plan.layout.rows[0])
+	err = build_row(plan.layout.rows[0])
 	if (err != null) {
 		return err
 	}

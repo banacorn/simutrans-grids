@@ -110,6 +110,8 @@ The stops of a block become one station, the same way as by hand: a new stop tha
 - **Turned:** with Shift, the whole station is turned by 90 degrees, with x and y swapped.
 - **Track and platform:** the track is the one last chosen in the rail tool. The platform is the cheapest one for passengers that trains can go through.
 - **One station:** the two rows are 4 tiles apart, so the tool joins them with temporary platforms on (5, 2), (6, 1) and (7, 2), and removes these at the end.
+- **Slopes:** every track tile from x = 4 to 8 and from y = 1 to 11 goes to one height: halfway between the lowest and the highest of them, rounded up, as for the roads. The land between the tracks and around them stays as it is. If that would leave a cliff of more than 4 levels, the tool changes nothing and says that the land is too steep.
+- **Track ends:** the four ends at y = 0 and y = 12 are shared with the next block, and the tool does not reshape them. Each has to be flat at the height of the station, or a ramp of one level up or down to it along the track. Otherwise the tool changes nothing and says so.
 - A second click on a finished station changes nothing.
 
 ## Preview

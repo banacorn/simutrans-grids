@@ -15,6 +15,7 @@ LINKS = {
     "grids-icons.pak": str(REPO / "build/grids-icons.pak"),
     "tool/grid_roads": str(REPO / "tool/grid_roads"),
     "tool/grid_stops": str(REPO / "tool/grid_stops"),
+    "tool/grid_station": str(REPO / "tool/grid_station"),
 }
 
 

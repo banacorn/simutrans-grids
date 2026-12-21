@@ -37,7 +37,7 @@ A block is 13×13 tiles, counted from (0, 0) at its top left corner. `#` is road
 - **Building land:** 8 slots of 5×2 tiles, 80 tiles in total.
 - **Stops:** (3, 3), (9, 3), (3, 9) and (9, 9). Each stop covers 5×5 tiles, so together they cover every slot, with no overlap.
 - **Spacing:** neighbouring blocks share their outer road, so the grid repeats every 12 tiles.
-- **Snap point:** the grid starts at map coordinate (0, 0). The Grids toolbar has two buttons. With "Grid block: roads", clicking a tile inside a block builds the roads of that whole block. With "Grid block: stops", a second click adds the stops.
+- **Snap point:** the grid starts at map coordinate (0, 0). The Grids toolbar has three buttons. With "Grid block: train station", a click lays a train station in a block, before its roads. With "Grid block: roads", clicking a tile inside a block builds the roads of that whole block. With "Grid block: stops", a second click adds the stops.
 - **Turned blocks:** a click with Shift builds the block turned by 90 degrees, with x and y swapped. Its roads are x = 0, 3, 6, 9, 12 and y = 0, 6, 12, and its slots are 2×5 tiles. The places for the stops are the same.
 
 ## Slopes

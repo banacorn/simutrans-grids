@@ -127,16 +127,23 @@ function track_lines(turned)
 	return lines
 }
 
-// The platforms of the station, as places, row by row.
+// The platforms of the station, as places, row by row. A sort could not be paused.
 function platform_places(turned)
 {
 	local platforms = []
-	for (local i = 2; i <= 10; i++) {
+	if (turned) {
+		foreach (y in [4, 8]) {
+			for (local x = 2; x <= 10; x++) {
+				platforms.append([x, y])
+			}
+		}
+		return platforms
+	}
+	for (local y = 2; y <= 10; y++) {
 		foreach (x in [4, 8]) {
-			platforms.append(place(x, i, turned))
+			platforms.append([x, y])
 		}
 	}
-	platforms.sort(@(a, b) a[1] != b[1] ? a[1] <=> b[1] : a[0] <=> b[0])
 	return platforms
 }
 

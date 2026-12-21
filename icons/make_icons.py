@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 """Draw icons/grids.png: placeholder icons for the grid tools.
 
-The PNG is a strip of four 192x192 cells, the size of a tile in pak192.comic.
-makeobj reads them as grids.0.0 to grids.0.3. An icon is the top left 32x32 pixels
+The PNG is a strip of five 192x192 cells, the size of a tile in pak192.comic.
+makeobj reads them as grids.0.0 to grids.0.4. An icon is the top left 32x32 pixels
 of its cell:
 
   0    the map cursor, a crosshair
   1    the icon of the grid tool and the Grids toolbar button: the roads of a block
   2    the marker that the preview puts on a tile of the map, a post
   3    the icon of the stop tool: a bus stop sign
+  4    the icon of the train station tool: two tracks with a platform between them
 
 Uses only the standard library. Pixels in 0xE7FFFF are transparent to makeobj.
 """
@@ -18,7 +19,7 @@ import zlib
 from pathlib import Path
 
 CELL = 192
-CELLS = 4
+CELLS = 5
 WIDTH, HEIGHT = CELLS * CELL, CELL
 
 TRANSPARENT = (0xE7, 0xFF, 0xFF)
@@ -67,6 +68,15 @@ def draw():
     rect(3, 12, 8, 14, 18, GREEN)
     rect(3, 18, 8, 20, 18, GREEN)
     rect(3, 14, 12, 18, 14, GREEN)
+
+    # the train station tool: two tracks with a platform between them
+    rect(4, 2, 2, 30, 30, BLUE)
+    for x in (5, 22):
+        rect(4, x, 2, x + 2, 30, GREY)
+        rect(4, x + 4, 2, x + 6, 30, GREY)
+        for y in range(4, 30, 5):
+            rect(4, x - 1, y, x + 7, y + 1, BLACK)
+    rect(4, 13, 4, 19, 28, YELLOW)
     return px
 
 

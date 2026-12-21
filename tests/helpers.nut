@@ -66,6 +66,26 @@ function road_row(y)
 	return row
 }
 
+// The rail directions of one row of the map, as road_row writes them.
+function rail_row(y)
+{
+	local row = ""
+	for (local x = 0; x < world.get_size().x; x++) {
+		local dirs = ground(x, y).get_way_dirs(wt_rail)
+		row += dirs == 0 ? "." : format("%X", dirs)
+	}
+	return row
+}
+
+// expected holds the rows of the whole map.
+function assert_rails(expected, what)
+{
+	assert_equal(expected.len(), world.get_size().y, what + ", expected rows")
+	foreach (y, row in expected) {
+		assert_equal(rail_row(y), row, what + ", rails in row " + y)
+	}
+}
+
 // expected holds the rows of the whole map.
 function assert_roads(expected, what)
 {

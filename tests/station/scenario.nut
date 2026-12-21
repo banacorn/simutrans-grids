@@ -304,10 +304,54 @@ function test_steep()
 	level_block()
 }
 
+// Remove the way of this type from (x1,y1) to (x2,y2) of the block.
+function remove_way(x1, y1, x2, y2, type)
+{
+	assert_equal(command_x(tool_remove_way).work(pl, at(x1, y1), at(x2, y2), "" + type), null, "remove a way")
+}
+
+// Something on a track tile, or a station next to a platform, keeps the tool from building.
+// The track of a neighbouring block at a track end does not.
+function test_in_the_way()
+{
+	local message = "Something is in the way of the train station"
+	local road = way_desc_x.get_default_way_desc(wt_road)
+	local rail = way_desc_x.get_default_way_desc(wt_rail)
+
+	assert_equal(command_x.build_road(pl, at(3, 6), at(4, 6), road, true, true), null, "road")
+	assert_refused(LEFT, TOP, message, "road")
+	remove_way(3, 6, 4, 6, wt_road)
+
+	assert_equal(command_x.build_way(player_x(1), at(5, 3), at(5, 4), rail, true), null, "public rail")
+	assert_refused(LEFT, TOP, message, "public rail")
+	assert_equal(command_x(tool_remove_way).work(player_x(1), at(5, 3), at(5, 4), "" + wt_rail), null, "remove the public rail")
+
+	assert_equal(command_x.build_way(pl, at(4, 1), at(4, 3), rail, true), null, "rail for one platform")
+	assert_equal(command_x.build_station(pl, at(4, 2), building_desc_x(PLATFORM)), null, "one platform")
+	assert_refused(LEFT, TOP, message, "one platform")
+	assert_equal(command_x(tool_remover).work(pl, at(4, 2)), null, "remove the platform")
+	remove_way(4, 1, 4, 3, wt_rail)
+
+	assert_equal(command_x.build_road(pl, at(3, 1), at(3, 3), road, true, true), null, "road for a stop")
+	assert_equal(command_x.build_station(pl, at(3, 2), building_desc_x("road_busstop1845medium_post")), null, "stop")
+	assert_refused(LEFT, TOP, message, "stop next to a platform")
+	assert_equal(command_x(tool_remover).work(pl, at(3, 2)), null, "remove the stop")
+	remove_way(3, 1, 3, 3, wt_road)
+
+	assert_equal(work(pl, ground(37, 37)), "The train station does not fit on the map", "off the map")
+
+	assert_equal(command_x.build_way(pl, at(5, -3), at(5, 0), rail, true), null, "track of the next block")
+	assert_equal(station_at(1, 1, 0, "next block"), null, "next block, result")
+	assert_equal(at(5, 0).get_way_dirs(wt_rail), dir.northsouth, "next block, track end")
+	assert_equal(buildings(), platform_buildings(false), "next block, platforms")
+	remove_way(5, -3, 5, -1, wt_rail)
+	remove_station(false)
+}
+
 function start()
 {
 	// in 1/100 credits: enough for the station
 	pl.book_cash(100000000)
 	load_tool("grid_station")
-	run_tests([test_station, test_turned, test_slopes, test_ends, test_steep])
+	run_tests([test_station, test_turned, test_slopes, test_ends, test_steep, test_in_the_way])
 }

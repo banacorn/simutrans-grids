@@ -344,7 +344,7 @@ function test_in_the_way()
 	assert_equal(station_at(1, 1, 0, "next block"), null, "next block, result")
 	assert_equal(at(5, 0).get_way_dirs(wt_rail), dir.northsouth, "next block, track end")
 	assert_equal(buildings(), platform_buildings(false), "next block, platforms")
-	remove_way(5, -3, 5, -1, wt_rail)
+	remove_way(5, -3, 5, 0, wt_rail)
 	remove_station(false)
 }
 

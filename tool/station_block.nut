@@ -158,6 +158,80 @@ function track_ends(layout)
 	return ends
 }
 
+// Whether the object is the player's.
+function is_own(player, object)
+{
+	local owner = object.get_owner()
+	return owner != null && owner.is_valid() && owner.nr == player.nr
+}
+
+// Look for something in the way of the station. Harmless on a track tile are the objects
+// that harmless_objects lists as true, the player's rail with only directions of the
+// layout, both ways along the track at the ends, and the player's platforms of this kind
+// if all of them are there as one station. A station next to a platform or a temporary
+// platform could split the station, so it is in the way too.
+// Returns null, or an error message.
+function find_station_obstacle(player, land, layout, platform)
+{
+	local in_the_way = "Something is in the way of the train station"
+	local allowed = clone layout.dirs
+	foreach (end in track_ends(layout)) {
+		allowed[end.key] = end.vertical ? dir.northsouth : dir.eastwest
+	}
+	local platforms = {}
+	foreach (row in layout.rows) {
+		foreach (spot in row) {
+			platforms[spot.key] <- spot
+		}
+	}
+	// The stations of the player's platforms of this kind, by key.
+	local own = {}
+	foreach (key, d in allowed) {
+		local tile = land.tiles[key]
+		foreach (object in tile.get_objects()) {
+			local type = object.get_type()
+			if (type in harmless_objects && harmless_objects[type]) {
+				continue
+			}
+			if (type == mo_way && object.get_waytype() == wt_rail && is_own(player, object)
+				&& (tile.get_way_dirs(wt_rail) & ~d) == 0) {
+				continue
+			}
+			if (type == mo_building && key in platforms && is_own(player, object) && tile.get_halt() != null
+				&& object.get_desc().get_name() == platform.get_name()) {
+				own[key] <- tile.get_halt().id
+				continue
+			}
+			return in_the_way
+		}
+	}
+	if (own.len() > 0) {
+		local first = null
+		foreach (key, id in own) {
+			if (first == null) first = id
+			if (id != first) return in_the_way
+		}
+		if (own.len() != platforms.len()) return in_the_way
+	}
+	// The tiles that touch a platform or a temporary platform, diagonals included.
+	local touching = []
+	foreach (key, spot in platforms) {
+		touching.append(spot)
+	}
+	touching.extend(layout.temporary)
+	foreach (spot in touching) {
+		for (local dy = -1; dy <= 1; dy++) {
+			for (local dx = -1; dx <= 1; dx++) {
+				local key = tile_key(spot.x + dx, spot.y + dy)
+				if (!(key in platforms) && key in land.tiles && land.tiles[key].get_halt() != null) {
+					return in_the_way
+				}
+			}
+		}
+	}
+	return null
+}
+
 // Work out how the track tiles of the station come to one height: halfway between the
 // lowest and the highest of them, rounded up. The track ends are not reshaped, and have to
 // fit that height.
@@ -241,7 +315,12 @@ function plan_station(player, ox, oy, turned)
 		return platform
 	}
 	local layout = station_layout(turned)
-	local shape = shape_station(read_station(ox, oy), layout)
+	local land = read_station(ox, oy)
+	local obstacle = find_station_obstacle(player, land, layout, platform)
+	if (obstacle != null) {
+		return obstacle
+	}
+	local shape = shape_station(land, layout)
 	if (typeof shape == "string") {
 		return shape
 	}

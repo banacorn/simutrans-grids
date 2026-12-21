@@ -113,6 +113,7 @@ The stops of a block become one station, the same way as by hand: a new stop tha
 - **Slopes:** every track tile from x = 4 to 8 and from y = 1 to 11 goes to one height: halfway between the lowest and the highest of them, rounded up, as for the roads. The land between the tracks and around them stays as it is. If that would leave a cliff of more than 4 levels, the tool changes nothing and says that the land is too steep.
 - **Track ends:** the four ends at y = 0 and y = 12 are shared with the next block, and the tool does not reshape them. Each has to be flat at the height of the station, or a ramp of one level up or down to it along the track. Otherwise the tool changes nothing and says so.
 - A second click on a finished station changes nothing.
+- **In the way:** the tool changes nothing and says so if a track tile has anything but trees, stones, people, cars, your own track in the directions of the station, or your own platforms of the station. Your platforms count only if all 18 are there as one station. A station next to a platform or a temporary platform is in the way too, because a new piece could join it and split the station. The track of the next block at a track end is not in the way.
 
 ## Preview
 

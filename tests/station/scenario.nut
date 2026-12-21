@@ -210,10 +210,97 @@ function test_turned()
 	check_station(true, turned_rails, "turned station")
 }
 
+// The height of the flat map.
+const Z0 = 0
+
+// Bring every tile of the block and the ring around it down to flat land at Z0 again,
+// as the public player, who always has the money.
+function level_block()
+{
+	local changed = true
+	while (changed) {
+		changed = false
+		for (local y = TOP - 1; y <= TOP + 13; y++) {
+			for (local x = LEFT - 1; x <= LEFT + 13; x++) {
+				local tile = ground(x, y)
+				if ((tile.z > Z0 || tile.get_slope() != slope.flat)
+					&& command_x.set_slope(player_x(1), tile, slope.all_down_slope) == null) {
+					changed = true
+				}
+			}
+		}
+	}
+	for (local y = 0; y <= 12; y++) {
+		assert_equal(land_row(LEFT, TOP + y), "0.0.0.0.0.0.0.0.0.0.0.0.0.", "level again, land in row " + y)
+	}
+}
+
+// Give the tile (x,y) of the block this slope, as the public player.
+function slope_at(x, y, s)
+{
+	assert_equal(command_x.set_slope(player_x(1), at(x, y), s), null, "slope at " + x + "," + y)
+}
+
+// The track tiles inside x = 4..8, y = 1..11 go to the middle height, rounded up. The land
+// between the tracks and the track ends stay as they are.
+function test_slopes()
+{
+	assert_equal(ground(LEFT + 1, TOP + 1).z, Z0, "height of the map")
+	raise(LEFT + 4, TOP + 5, 1)
+	foreach (x in [5, 7]) {
+		slope_at(x, 0, dir.to_slope(dir.south))
+		slope_at(x, 12, dir.to_slope(dir.north))
+	}
+	assert_equal(station_at(1, 1, 0, "slopes"), null, "slopes, result")
+	local land = [
+		"0.0.0.0.0.0s0.0s0.0.0.0.0.",
+		"0.0.0.0.1.1.1.1.1.0.0.0.0.",
+		"0.0.0.0.1.1.0.1.1.0.0.0.0.",
+		"0.0.0.0.1.1.0.1.1.0.0.0.0.",
+		"0.0.0.0.1.1.0.1.1.0.0.0.0.",
+		"0.0.0.0.1.1.0.1.1.0.0.0.0.",
+		"0.0.0.0.1.1.0.1.1.0.0.0.0.",
+		"0.0.0.0.1.1.0.1.1.0.0.0.0.",
+		"0.0.0.0.1.1.0.1.1.0.0.0.0.",
+		"0.0.0.0.1.1.0.1.1.0.0.0.0.",
+		"0.0.0.0.1.1.0.1.1.0.0.0.0.",
+		"0.0.0.0.1.1.1.1.1.0.0.0.0.",
+		"0.0.0.0.0.0n0.0n0.0.0.0.0."
+	]
+	foreach (y, row in land) {
+		assert_equal(land_row(LEFT, TOP + y), row, "slopes, land in row " + y)
+	}
+	assert_rails(station_rails, "slopes")
+	assert_equal(buildings(), platform_buildings(false), "slopes, platforms")
+	assert_equal(station_tiles(LEFT + 4, TOP + 2), platform_tiles(false), "slopes, one station")
+	remove_station(false)
+	level_block()
+}
+
+// The track ends are flat, but the station is one level higher.
+function test_ends()
+{
+	raise(LEFT + 4, TOP + 5, 1)
+	assert_refused(LEFT, TOP, "The land at the ends of the tracks does not fit the train station", "ends")
+	level_block()
+}
+
+// The track tiles go from Z0 to Z0 + 4, so the station is at Z0 + 2. (5,6) would then be 6
+// levels below (6,6), and the game allows no more than 4.
+function test_steep()
+{
+	foreach (p in [[5, 6], [7, 6], [6, 5], [6, 7]]) {
+		raise(LEFT + p[0], TOP + p[1], 4)
+	}
+	raise(LEFT + 6, TOP + 6, 8)
+	assert_refused(LEFT, TOP, "The land is too steep for a train station", "steep")
+	level_block()
+}
+
 function start()
 {
 	// in 1/100 credits: enough for the station
 	pl.book_cash(100000000)
 	load_tool("grid_station")
-	run_tests([test_station, test_turned])
+	run_tests([test_station, test_turned, test_slopes, test_ends, test_steep])
 }

@@ -7,8 +7,12 @@ GAME := build/simutrans
 GAME_DIR := build/game
 PAKSET_URL := https://github.com/Flemmbrav/Pak192.Comic/releases/download/V0.7.2/pak192-comic.zip
 
+SERVERSET := build/serverset
+SERVERSET_URL := https://github.com/Flemmbrav/Pak192.Comic/releases/download/V0.7.2/pak192.comic-serverset.zip
+PAKSET := build/workshop/pak192.comic-grids
+
 .DEFAULT_GOAL := all
-.PHONY: all check test test-steam benchmark install uninstall
+.PHONY: all pakset check test test-steam benchmark install uninstall
 
 all: $(MAKEOBJ) $(ICONS_PAK)
 
@@ -49,6 +53,20 @@ $(GAME_DIR): | $(SRC)
 	rm build/pak192-comic.zip
 	mv build/game.part $(GAME_DIR)
 
+# The edition of pak192.comic that Steam ships. It has more in it than the one above.
+$(SERVERSET):
+	rm -rf build/serverset.part
+	mkdir -p build/serverset.part
+	curl -fL -o build/pak192.comic-serverset.zip $(SERVERSET_URL)
+	unzip -q build/pak192.comic-serverset.zip -d build/serverset.part
+	rm build/pak192.comic-serverset.zip
+	mv build/serverset.part/pak192.comic-serverset $(SERVERSET)
+	rmdir build/serverset.part
+
+# The pakset for the Steam Workshop.
+pakset: all | $(SERVERSET)
+	scripts/pakset.sh $(SERVERSET) $(ICONS_PAK) $(PAKSET)
+
 $(ICONS_PAK): icons/grids-icons.dat icons/grids.png $(MAKEOBJ)
 	$(MAKEOBJ) pak192 $@ icons/grids-icons.dat
 
@@ -65,6 +83,7 @@ check: all
 	else echo "FAIL: $(ICONS_PAK)"; echo "expected:"; echo "$$expected"; echo "actual:"; echo "$$actual"; exit 1; fi
 	@python3 -B scripts/test_menuconf.py
 	@python3 -B scripts/test_install.py
+	@python3 -B scripts/test_pakset.py
 
 test: all $(GAME) | $(GAME_DIR)
 	scripts/test.sh $(GAME) $(GAME_DIR)

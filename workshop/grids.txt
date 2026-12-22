@@ -1,0 +1,15 @@
+pak192.comic with grid tools
+============================
+
+This is a modified copy of pak192.comic 0.7.2 (serverset), by the pak192.comic team:
+https://github.com/Flemmbrav/Pak192.Comic
+
+Changes:
+- added the grid tools (tool/) and their icons (grids-icons.pak)
+- added the Grids toolbar to config/menuconf.tab
+- added this file
+
+The grid tools come from https://github.com/banacorn/simutrans-grids
+
+Everything in this pakset, the grid tools included, is under the license of pak192.comic:
+https://github.com/Flemmbrav/Pak192.Comic/blob/V0.7.2/LICENSE.md

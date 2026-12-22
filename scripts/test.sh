@@ -11,6 +11,9 @@
 #   test.sh <program> <game folder> <folder>
 #                                    run only the scenarios in that folder of the
 #                                    repository, such as benchmark
+#   test.sh --pakset <program> <game folder> <pakset folder>
+#                                    only check the toolbars of a pakset that has the
+#                                    mod in it, such as the one of make pakset
 #
 # The game gets its own user folder, build/test-user, so your settings, saves and
 # addons are not touched.
@@ -20,6 +23,13 @@ REPO="$(cd "$(dirname "$0")/.." && pwd)"
 STEAM="$HOME/Library/Application Support/Steam"
 GAME="$STEAM/steamapps/common/Simutrans"
 PROGRAM="$GAME/simutrans.app/Contents/MacOS/simutrans"
+PAKSET=(-objects pak192.comic/ -addons)
+ONLY_PAKSET=
+if [ "${1:-}" = --pakset ]; then
+	ONLY_PAKSET=1
+	shift
+	PAKSET=(-set_installdir "$(cd "$(dirname "$3")" && pwd)/" -objects "$(basename "$3")/" -noaddons)
+fi
 if [ $# -gt 0 ]; then
 	PROGRAM="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 	GAME="$(cd "$2" && pwd)"
@@ -63,7 +73,7 @@ start_game() {
 	# README.md). Other builds ignore them.
 	DYLD_LIBRARY_PATH="$STEAM/Steam.AppBundle/Steam/Contents/MacOS" SteamAppId=434520 SteamGameId=434520 \
 		"$PROGRAM" -set_basedir "$GAME/" -set_userdir "$USER_DIR/" \
-		-objects pak192.comic/ -addons -lang en -nosound -nomidi "$@" >/dev/null 2>"$log" &
+		"${PAKSET[@]}" -lang en -nosound -nomidi "$@" >/dev/null 2>"$log" &
 	PID=$!
 }
 
@@ -134,27 +144,24 @@ count_buttons() {
 		END { print count + 0 }' "$1"
 }
 
-# run_toolbar: install the mod, start the game, and compare the toolbars that it
-# builds. It needs a build with MSG_LEVEL 4, which the Steam game is not.
-run_toolbar() {
-	local log="$REPO/build/test-toolbar.log" expected actual result=0
-	clean_start "$log" || return 1
+# start_toolbars <name> <log>: start the game until it has built its toolbars. It needs
+# a build with MSG_LEVEL 4, which the Steam game is not.
+start_toolbars() {
+	local result=0
 	mkdir -p "$USER_DIR/save" || return 1
 	cp "$REPO/build/simutrans-src/tests/empty-16x16.sve" "$USER_DIR/save/" || return 1
 
 	# The game fills every toolbar twice. Only the second time ("update") does the
 	# main toolbar have the buttons that open the other toolbars.
-	if install_grids install; then
-		start_game "$log" -load empty-16x16 -debug 4
-		wait_for toolbar "$log" 'update toolbar Last used tools' || result=1
-		stop_game
-	else
-		echo "FAIL: toolbar: could not install the mod"
-		result=1
-	fi
-	install_grids uninstall || return 1
-	[ "$result" -eq 0 ] || return 1
+	start_game "$2" -load empty-16x16 -debug 4
+	wait_for "$1" "$2" 'update toolbar Last used tools' || result=1
+	stop_game
+	return "$result"
+}
 
+# compare_toolbars <name> <log>: compare the toolbars that the game built
+compare_toolbars() {
+	local name="$1" log="$2" expected actual
 	# The first toolbar is the main one, which has no name. With a missing menu icon
 	# the game still builds Grids, but the main toolbar has one button less.
 	expected="$(printf '%s\n' 'toolbars:' '' VIEW SLOPETOOLS ROADTOOLS TRAMTOOLS RAILTOOLS NARROWGAUGE \
@@ -166,15 +173,44 @@ run_toolbar() {
 		echo "buttons in Grids: $(count_buttons "$log" create Grids)"
 		echo "buttons in the main toolbar: $(count_buttons "$log" update '')")"
 	if [ "$actual" != "$expected" ]; then
-		echo "FAIL: toolbar"
+		echo "FAIL: $name"
 		echo "expected:"
 		echo "$expected"
 		echo "actual:"
 		echo "$actual"
 		return 1
 	fi
-	echo "ok: toolbar"
+	echo "ok: $name"
 }
+
+# run_toolbar: install the mod, start the game, and compare the toolbars that it builds
+run_toolbar() {
+	local log="$REPO/build/test-toolbar.log" result=0
+	clean_start "$log" || return 1
+	if install_grids install; then
+		start_toolbars toolbar "$log" || result=1
+	else
+		echo "FAIL: toolbar: could not install the mod"
+		result=1
+	fi
+	install_grids uninstall || return 1
+	[ "$result" -eq 0 ] || return 1
+	compare_toolbars toolbar "$log"
+}
+
+# run_pakset: start the game with a pakset that has the mod in it, and compare the
+# toolbars that it builds
+run_pakset() {
+	local log="$REPO/build/test-pakset.log"
+	clean_start "$log" || return 1
+	start_toolbars pakset "$log" || return 1
+	compare_toolbars pakset "$log"
+}
+
+if [ -n "$ONLY_PAKSET" ]; then
+	run_pakset
+	exit
+fi
 
 if [ $# -eq 2 ]; then
 	run_toolbar || exit 1

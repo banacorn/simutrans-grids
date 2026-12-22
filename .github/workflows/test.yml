@@ -15,3 +15,4 @@ jobs:
       - run: make
       - run: make check
       - run: make test
+      - run: make test-pakset

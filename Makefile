@@ -12,7 +12,7 @@ SERVERSET_URL := https://github.com/Flemmbrav/Pak192.Comic/releases/download/V0.
 PAKSET := build/workshop/pak192.comic-grids
 
 .DEFAULT_GOAL := all
-.PHONY: all pakset check test test-steam benchmark install uninstall
+.PHONY: all pakset check test test-pakset test-steam benchmark install uninstall
 
 all: $(MAKEOBJ) $(ICONS_PAK)
 
@@ -87,6 +87,10 @@ check: all
 
 test: all $(GAME) | $(GAME_DIR)
 	scripts/test.sh $(GAME) $(GAME_DIR)
+
+# The toolbars of the pakset for the Steam Workshop.
+test-pakset: pakset $(GAME) | $(GAME_DIR)
+	scripts/test.sh --pakset $(GAME) $(GAME_DIR) $(PAKSET)
 
 test-steam: all
 	scripts/test.sh

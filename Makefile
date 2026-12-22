@@ -84,6 +84,7 @@ check: all
 	@python3 -B scripts/test_menuconf.py
 	@python3 -B scripts/test_install.py
 	@python3 -B scripts/test_pakset.py
+	@python3 -B scripts/test_workshop_item.py
 
 test: all $(GAME) | $(GAME_DIR)
 	scripts/test.sh $(GAME) $(GAME_DIR)

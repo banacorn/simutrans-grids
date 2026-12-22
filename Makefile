@@ -2,6 +2,7 @@ SIMUTRANS_TAG := 125.0.1
 SIMUTRANS_REPO := https://github.com/simutrans/simutrans.git
 SRC := build/simutrans-src
 MAKEOBJ := build/makeobj
+MAKEOBJ_OSTYPE := $(if $(filter Darwin,$(shell uname -s)),mac,linux)
 ICONS_PAK := build/grids-icons.pak
 GAME := build/simutrans
 GAME_DIR := build/game
@@ -23,7 +24,7 @@ $(SRC):
 # makeobj's own Makefile adds the libpng include path to CFLAGS only, but the
 # .cc files are compiled with CXXFLAGS.
 $(MAKEOBJ): | $(SRC)
-	printf '%s\n' 'OSTYPE = mac' 'OPTIMISE = 1' 'CXXFLAGS += $$(shell pkg-config --cflags libpng)' > $(SRC)/config.default
+	printf '%s\n' 'OSTYPE = $(MAKEOBJ_OSTYPE)' 'OPTIMISE = 1' 'CXXFLAGS += $$(shell pkg-config --cflags libpng)' > $(SRC)/config.default
 	$(MAKE) -C $(SRC)/src/makeobj
 	cp $(SRC)/build/default/makeobj/makeobj $(MAKEOBJ)
 

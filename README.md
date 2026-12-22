@@ -44,6 +44,26 @@ Requirements: Apple clang, `make`, `pkg-config` and libpng to build `makeobj` an
 
 GitHub runs `make check`, `make test` and `make test-pakset` on every push (`.github/workflows/test.yml`).
 
+### Releasing
+
+The Steam Workshop has our own copy of pak192.comic, because a Workshop addon cannot add a toolbar. To release a commit, push a version tag:
+
+```sh
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+GitHub then runs the tests, uploads the pakset of `make pakset` with `steamcmd`, and uses the tag as the change note (`.github/workflows/release.yml`).
+
+The first release is different:
+
+- It makes a new, hidden item. Make it public on its Steam page.
+- It sets the `pakset` tag, without which the game does not install the item. Approve the sign-in in the Steam app on your phone.
+- The summary of the run shows the item's ID. Commit it to `workshop/item_id` before the next release, or that release makes a second item.
+- If only the tag job failed, use "Re-run failed jobs". "Re-run all jobs" would make a second item.
+
+The workflow needs three secrets: `STEAM_USERNAME`, `STEAM_PASSWORD`, and `STEAM_CONFIG_VDF`. The last one is the content of `~/Library/Application Support/Steam/config/config.vdf` after a login with `steamcmd` on a Mac. If Steam no longer accepts it, log in again and replace the secret.
+
 ### How the install works
 
 - Tools and the icon pak are **symlinked** into `~/Library/Simutrans/addons/pak192.comic/`. Edits in the repo take effect after a game restart, with no reinstall.

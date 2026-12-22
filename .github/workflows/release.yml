@@ -1,0 +1,83 @@
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+
+  upload:
+    needs: test
+    # the saved Steam login was made on a Mac
+    runs-on: macos-26
+    timeout-minutes: 45
+    outputs:
+      first: ${{ steps.item.outputs.first }}
+      id: ${{ steps.upload.outputs.id }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: brew install libpng
+      - run: make pakset
+      - name: Describe the item
+        id: item
+        shell: bash
+        run: |
+          scripts/workshop_item.py build/workshop/pak192.comic-grids "$GITHUB_REF_NAME" > build/item.vdf
+          cat build/item.vdf
+          if [ "$(cat workshop/item_id)" = 0 ]; then echo "first=true" >> "$GITHUB_OUTPUT"; fi
+      - name: Install steamcmd
+        shell: bash
+        run: |
+          mkdir -p build/steamcmd
+          curl -fL https://steamcdn-a.akamaihd.net/client/installer/steamcmd_osx.tar.gz | tar xz -C build/steamcmd
+      - name: Upload
+        id: upload
+        shell: bash
+        env:
+          STEAM_USERNAME: ${{ secrets.STEAM_USERNAME }}
+          STEAM_CONFIG_VDF: ${{ secrets.STEAM_CONFIG_VDF }}
+        run: |
+          config="$HOME/Library/Application Support/Steam/config"
+          mkdir -p "$config"
+          printf '%s\n' "$STEAM_CONFIG_VDF" > "$config/config.vdf"
+          build/steamcmd/steamcmd.sh +@ShutdownOnFailedCommand 1 +@NoPromptForPassword 1 \
+            +login "$STEAM_USERNAME" +workshop_build_item "$PWD/build/item.vdf" +quit < /dev/null | tee build/steamcmd.log
+          if grep -qF 'ERROR!' build/steamcmd.log; then exit 1; fi
+          grep -qF 'Committing update...' build/steamcmd.log
+          # steamcmd writes the ID of a new item into the file
+          id="$(sed -n 's/.*"publishedfileid"[[:space:]]*"\([0-9]*\)".*/\1/p' build/item.vdf)"
+          test "${id:-0}" != 0
+          echo "id=$id" >> "$GITHUB_OUTPUT"
+          echo "Uploaded $GITHUB_REF_NAME to https://steamcommunity.com/sharedfiles/filedetails/?id=$id (workshop/item_id: $id)" >> "$GITHUB_STEP_SUMMARY"
+
+  # The game installs only an item with the tag "pakset", and steamcmd cannot set tags. This
+  # is a job of its own, so that it can run again without uploading a second item.
+  tag:
+    needs: upload
+    if: needs.upload.outputs.first == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - run: npm install --no-save --ignore-scripts semantic-release-steam@3.2.0
+      - name: Set the tag (approve the sign-in in the Steam app on your phone)
+        shell: bash
+        env:
+          ITEM_ID: ${{ needs.upload.outputs.id }}
+          STEAM_USERNAME: ${{ secrets.STEAM_USERNAME }}
+          STEAM_PASSWORD: ${{ secrets.STEAM_PASSWORD }}
+        run: |
+          node --input-type=module <<'JS'
+          import { applyWorkshopUpdates } from 'semantic-release-steam/lib/workshop-tags.mjs';
+          await applyWorkshopUpdates({
+            steamUsername: process.env.STEAM_USERNAME,
+            steamPassword: process.env.STEAM_PASSWORD,
+            appId: 434520,
+            mods: [{ name: 'pak192.comic-grids', publishedFileId: process.env.ITEM_ID, tags: ['pakset'] }],
+            logger: console,
+          });
+          JS

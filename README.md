@@ -28,7 +28,7 @@ build/                        generated files (Simutrans source, makeobj, paks);
 
 ## Build, install and test
 
-Requirements: Apple clang, `make`, `pkg-config` and libpng to build `makeobj` and, for `make test`, the game itself from source. `make install` and `make test-steam` also need Simutrans and pak192.comic from Steam (app 434520).
+Requirements: a C++ compiler (Apple clang, or g++ on Linux), `make`, `pkg-config`, libpng and bzip2 to build `makeobj` and, for `make test`, the game itself from source. `make install` and `make test-steam` also need Simutrans and pak192.comic from Steam (app 434520) on a Mac.
 
 | Command | What it does |
 |---|---|

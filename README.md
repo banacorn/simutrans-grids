@@ -13,7 +13,8 @@ tool/station_block.nut        the logic of the train station tool
 tool/<name>/tool.nut          a tool's script
 tool/<name>/description.tab   a tool's settings: title, tooltip, type, menu, icon
 icons/                        icon images and their makeobj definition (*.dat)
-scripts/                      install and test scripts
+scripts/                      install, build and test scripts
+workshop/                     files for the pakset on the Steam Workshop
 tests/<name>/scenario.nut     an in-game test scenario, with its own map
 tests/helpers.nut             the helpers that the scenarios share
 benchmark/                    scenarios that measure the stop tool, and their results
@@ -32,7 +33,8 @@ Requirements: Apple clang, `make`, `pkg-config` and libpng to build `makeobj` an
 | Command | What it does |
 |---|---|
 | `make` | Fetches the Simutrans 125.0.1 source into `build/` if missing, builds `makeobj`, and compiles the icon pak. |
-| `make check` | Checks the build output, the toolbar script and the installer by exact comparison. The installer runs on a temporary folder. |
+| `make pakset` | Builds `build/workshop/pak192.comic-grids`: pak192.comic 0.7.2 as Steam ships it, with the tools and the Grids toolbar in it. The first run downloads the pakset (173 MB). |
+| `make check` | Checks the build output, the toolbar script, the installer and the pakset script by exact comparison. The scripts run on a temporary folder. |
 | `make install` | Links the tools and the icon pak into the user addons folder and adds the Grids toolbar. Safe to run again. |
 | `make uninstall` | Removes the links and restores `menuconf.tab` from its backup. |
 | `make test` | Installs the mod into a test copy of the game and checks the toolbars that the game builds. Then runs each scenario in `tests/` in the game, with a separate user folder in `build/`, then stops the game. It uses a build of Simutrans 125.0.1 without graphics, so no window opens, and its own game folder, `build/game`, so it does not need Steam. The first run builds the game and downloads pak192.comic 0.7.2 (162 MB). |

@@ -62,7 +62,7 @@ The first release is different:
 - The summary of the run shows the item's ID. Commit it to `workshop/item_id` before the next release, or that release makes a second item.
 - If only the tag job failed, use "Re-run failed jobs". "Re-run all jobs" would make a second item.
 
-The workflow needs three secrets: `STEAM_USERNAME`, `STEAM_PASSWORD`, and `STEAM_CONFIG_VDF`. The last one is the content of `~/Library/Application Support/Steam/config/config.vdf` after a login with `steamcmd` on a Mac. If Steam no longer accepts it, log in again and replace the secret.
+The workflow needs three secrets: `STEAM_USERNAME`, `STEAM_PASSWORD`, and `STEAM_CONFIG_VDF`. The last one is the content of `config.vdf` after a login with `steamcmd`. The file is in `~/Library/Application Support/Steam/config` on a Mac, and in `~/Steam/config` on Linux. If Steam no longer accepts it, log in again and replace the secret.
 
 ### How the install works
 

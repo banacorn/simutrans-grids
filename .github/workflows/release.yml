@@ -13,15 +13,14 @@ jobs:
 
   upload:
     needs: test
-    # the saved Steam login was made on a Mac
-    runs-on: macos-26
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     outputs:
       first: ${{ steps.item.outputs.first }}
       id: ${{ steps.upload.outputs.id }}
     steps:
       - uses: actions/checkout@v7
-      - run: brew install libpng
+      - run: sudo apt-get update && sudo apt-get install -y libpng-dev libbz2-dev lib32gcc-s1
       - run: make pakset
       - name: Describe the item
         id: item
@@ -34,7 +33,7 @@ jobs:
         shell: bash
         run: |
           mkdir -p build/steamcmd
-          curl -fL https://steamcdn-a.akamaihd.net/client/installer/steamcmd_osx.tar.gz | tar xz -C build/steamcmd
+          curl -fL https://steamcdn-a.akamaihd.net/client/installer/steamcmd_linux.tar.gz | tar xz -C build/steamcmd
       - name: Upload
         id: upload
         shell: bash
@@ -42,7 +41,7 @@ jobs:
           STEAM_USERNAME: ${{ secrets.STEAM_USERNAME }}
           STEAM_CONFIG_VDF: ${{ secrets.STEAM_CONFIG_VDF }}
         run: |
-          config="$HOME/Library/Application Support/Steam/config"
+          config="$HOME/Steam/config"
           mkdir -p "$config"
           printf '%s\n' "$STEAM_CONFIG_VDF" > "$config/config.vdf"
           build/steamcmd/steamcmd.sh +@ShutdownOnFailedCommand 1 +@NoPromptForPassword 1 \

@@ -56,7 +56,7 @@ function share_right_side()
 	local road = way_desc_x.get_default_way_desc(wt_road)
 	local sign = sign_desc_x.get_available_signs(wt_road)[0]
 	assert_equal(command_x.build_sign_at(pl, ground(12, 14), sign), null, "build the sign")
-	assert_refused(12, 12, "A road or the map edge does not fit the grid block", "sign on the shared road")
+	assert_refused(12, 12, null, "sign on the shared road")
 	assert_equal(command_x(tool_remover).work(pl, ground(12, 14)), null, "remove the sign")
 
 	// a bus that drives up and down the shared road

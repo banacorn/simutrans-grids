@@ -61,10 +61,7 @@ function test_shared_roads()
 function test_block_off_the_map()
 {
 	load_tool("grid_roads")
-	local before = map_state()
-	local money = pl.get_current_net_wealth()
-	assert_equal(work(pl, ground(13, 13)), "The grid block does not fit on the map", "result")
-	assert_map_unchanged(before, money, "block off the map")
+	assert_refused(12, 12, null, "block off the map")
 }
 
 function start()

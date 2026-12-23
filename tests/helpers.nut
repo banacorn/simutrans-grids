@@ -345,7 +345,9 @@ function build_at(x, y, what, keys = 0, again = true)
 	local before = map_state()
 	local roads = road_ways(left, top)
 	local dirs = road_dirs(left, top)
+	news.clear()
 	local result = work(pl, ground(x, y), keys)
+	assert_equal(shown_news(), "", what + ", news")
 	assert_equal(map_changes(before, map_state(), left, top), "", what + ", changes outside the block")
 	assert_roads_kept(roads, road_ways(left, top), what)
 	assert_no_dead_ends(dirs, road_dirs(left, top), what)
@@ -384,7 +386,9 @@ function assert_second_click(x, y, keys, what)
 {
 	local before = map_state()
 	local money = pl.get_current_net_wealth()
+	news.clear()
 	assert_equal(work(pl, ground(x, y), keys), null, what + ", second click, result")
+	assert_equal(shown_news(), "", what + ", second click, news")
 	assert_map_unchanged(before, money, what + ", second click")
 }
 
@@ -395,7 +399,24 @@ function assert_map_unchanged(before, money, what)
 	assert_equal(pl.get_current_net_wealth(), money, what + ", money")
 }
 
-// The tool refuses to build the block at (left,top), and changes nothing on the map.
+// The lines that the news line got since news.clear(), each in brackets.
+function shown_news()
+{
+	return news.reduce(@(list, line) list + "[" + line + "]", "")
+}
+
+// A click on the block at (left,top) opens no window. The news line shows the text, or
+// nothing if it is null.
+function assert_click_refused(left, top, text, what)
+{
+	news.clear()
+	assert_equal(work(pl, ground(left + 1, top + 1)), null, what + ", result")
+	local expected = text == null ? "" : "[" + text + " (" + (left + 6) + "," + (top + 6) + ")]"
+	assert_equal(shown_news(), expected, what + ", news")
+}
+
+// The tool refuses to build the block at (left,top), and changes nothing on the map. The
+// news line says why, or nothing if message is null.
 // With moving, a vehicle drives and pays while the map would be read, so only the block
 // is compared, without the money.
 function assert_refused(left, top, message, what, moving = false)
@@ -403,7 +424,7 @@ function assert_refused(left, top, message, what, moving = false)
 	if (!moving) {
 		local before = map_state()
 		local money = pl.get_current_net_wealth()
-		assert_equal(work(pl, ground(left + 1, top + 1)), message, what + ", result")
+		assert_click_refused(left, top, message, what)
 		assert_map_unchanged(before, money, what)
 		return
 	}
@@ -415,7 +436,7 @@ function assert_refused(left, top, message, what, moving = false)
 		return all
 	}
 	local before = state()
-	assert_equal(work(pl, ground(left + 1, top + 1)), message, what + ", result")
+	assert_click_refused(left, top, message, what)
 	assert_equal(state(), before, what + ", land, roads and buildings")
 }
 

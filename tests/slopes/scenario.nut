@@ -73,7 +73,7 @@ function test_preview()
 	assert_equal(marked(), block_markers(0, 0), "flat block, markers")
 	assert_equal(preview(1, 1, shift_pressed), "null: Grid block: about 89 credits (6,6)", "turned block, text")
 	assert_equal(marked(), block_markers(0, 0, true), "turned block, markers")
-	assert_equal(preview(37, 37), "The grid block does not fit on the map: ", "refused preview, text")
+	assert_equal(preview(37, 37), "null: ", "refused preview, text")
 	init(pl)
 	step()
 	assert_equal(marked(), "", "refused preview, markers")
@@ -147,12 +147,14 @@ function test_fixed_tiles()
 	raise(24, 3, 3)
 	build_road(23, 3, 24, 3)
 	assert_refused(24, 0, "The edges of the grid block are too far apart in height", "high road")
+	local text = "null: The edges of the grid block are too far apart in height (30,6)"
+	assert_equal(preview(25, 1), text, "high road, preview")
 
 	local err = command_x.set_slope(player_x(1), ground(18, 3), dir.to_slope(dir.east))
 	assert_equal(err, null, "slope of the junction")
 	raise(19, 3, 1)
 	build_road(17, 3, 19, 3)
-	assert_refused(12, 0, "A road or the map edge does not fit the grid block", "sloped junction")
+	assert_refused(12, 0, null, "sloped junction")
 }
 
 function test_refusals()
@@ -165,11 +167,23 @@ function test_refusals()
 	raise(31, 28, 8)
 	assert_refused(24, 24, "The land is too steep for a grid block", "tower")
 
+	// A pond at height 2. The road next to it goes down to that height, or lower, to reach
+	// the edge of the map.
+	for (local y = 15; y <= 17; y++) {
+		for (local x = 2; x <= 4; x++) {
+			raise(x, y, x == 3 && y == 16 ? 2 : 3)
+		}
+	}
+	local err = command_x(tool_change_water_height).work(player_x(1), ground(3, 16), "1")
+	assert_equal(err, null, "water in the pond")
+	assert_equal(ground(3, 16).is_water(), true, "pond")
+	assert_refused(0, 12, null, "road by the pond")
+
 	raise(3, 27, 2)
 	// Enough for the 28 slope changes, but not for the roads too.
 	local wealth = pl.get_current_net_wealth()
 	pl.book_cash(28 * command_x.slope_get_price(slope.flat) - wealth)
-	assert_refused(0, 24, "Not enough money for the grid block: it costs about 56,076 credits", "money for the land only")
+	assert_refused(0, 24, null, "money for the land only")
 	pl.book_cash(wealth)
 }
 

@@ -1,4 +1,4 @@
-// Tests that the tool builds a whole block or changes nothing. The map is the flat
+// Tests that the tool builds a whole block or changes nothing, with a pause if it has to. The map is the flat
 // one of neighbours_1930. The blocks that the tests build stay, so every test uses
 // blocks of its own.
 //
@@ -43,20 +43,36 @@ function remove_road(x1, y1, x2, y2)
 	assert_equal(err, null, "remove road")
 }
 
-// The tool refuses a block that it cannot build in one go, and the game does not pause
-// the script while it builds one.
+// If the operations are not enough even after waiting, the game pauses the tool while it
+// builds, and the block is there all the same.
+function test_pauses()
+{
+	local enough = has_operations
+	has_operations = @(plan) false
+	local build = build_block
+	local pauses = null
+	build_block = function(player, plan) {
+		// leave too few operations for the block
+		while (get_ops_remaining() >= 100) {
+		}
+		local before = get_ops_remaining() + get_ops_total()
+		local result = build(player, plan)
+		// the game adds 10000 operations after each pause
+		pauses = (get_ops_remaining() + get_ops_total() - before) / 10000
+		return result
+	}
+	local result = build_at(1, 1, "pauses", 0, false)
+	has_operations = enough
+	build_block = build
+	assert_equal(result, null, "pauses, result")
+	assert_equal(pauses, 1, "pauses, pauses")
+	assert_block(0, 0, array(13, flat), "pauses")
+	remove_blocks(1, 1)
+}
+
+// The game does not pause the script while it builds a block.
 function test_one_go()
 {
-	local make_plan = plan_block
-	plan_block = function(player, ox, oy, road) {
-		local plan = make_plan(player, ox, oy, road)
-		// far more slope changes than the game has operations for
-		plan.change_count = 10000
-		return plan
-	}
-	assert_refused(0, 0, "The grid block is too much to build in one go", "too many changes")
-	plan_block = make_plan
-
 	local build = build_block
 	local pauses = null
 	build_block = function(player, plan) {
@@ -195,5 +211,5 @@ function start()
 	load_tool("grid_roads")
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
-	run_tests([test_one_go, test_refused_by_the_game, test_changed_land, test_obstacles, test_no_pause, test_reserve])
+	run_tests([test_pauses, test_one_go, test_refused_by_the_game, test_changed_land, test_obstacles, test_no_pause, test_reserve])
 }

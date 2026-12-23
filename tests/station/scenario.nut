@@ -307,11 +307,42 @@ function test_slopes()
 	level_block()
 }
 
-// The track ends are flat, but the station is one level higher.
+// The block has this land, as land_row writes its 13 rows, and the station with these
+// rails. The news line shows nothing.
+function assert_built(land, rails, what)
+{
+	assert_news(null, what)
+	foreach (y, row in land) {
+		assert_equal(land_row(LEFT, TOP + y), row, what + ", land in row " + y)
+	}
+	assert_rails(rails, what)
+	assert_equal(buildings(), platform_buildings(false), what + ", platforms")
+	assert_equal(station_tiles(LEFT + 4, TOP + 2), platform_tiles(false), what + ", one station")
+}
+
+// The track ends are flat, but the station is one level higher, so they are raised too.
 function test_ends()
 {
 	raise(LEFT + 4, TOP + 5, 1)
-	assert_no_station(1, 1, "The land at the ends of the tracks does not fit the train station", "ends")
+	news.clear()
+	assert_equal(station_at(1, 1, 0, "ends"), null, "ends, result")
+	assert_built([
+		"0.0.0.0.0.1.0.1.0.0.0.0.0.",
+		"0.0.0.0.1.1.1.1.1.0.0.0.0.",
+		"0.0.0.0.1.1.0.1.1.0.0.0.0.",
+		"0.0.0.0.1.1.0.1.1.0.0.0.0.",
+		"0.0.0.0.1.1.0.1.1.0.0.0.0.",
+		"0.0.0.0.1.1.0.1.1.0.0.0.0.",
+		"0.0.0.0.1.1.0.1.1.0.0.0.0.",
+		"0.0.0.0.1.1.0.1.1.0.0.0.0.",
+		"0.0.0.0.1.1.0.1.1.0.0.0.0.",
+		"0.0.0.0.1.1.0.1.1.0.0.0.0.",
+		"0.0.0.0.1.1.0.1.1.0.0.0.0.",
+		"0.0.0.0.1.1.1.1.1.0.0.0.0.",
+		"0.0.0.0.0.1.0.1.0.0.0.0.0."
+	], station_rails, "ends")
+	assert_second_click(LEFT + 1, TOP + 1, 0, "ends")
+	remove_station(false)
 	level_block()
 }
 

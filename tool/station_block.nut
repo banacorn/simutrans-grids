@@ -331,53 +331,84 @@ function station_heights(land, layout, inner)
 	return heights
 }
 
-// Work out how the track tiles of the station come to one height, the first one of
-// station_heights that works. The track ends that do not fit it come to it too, if the
-// game can reshape them. It has to fit the others.
-// Returns { changes, count } for change_station_land, a message, or null if a way is on a
-// tile that has to change.
+// Work out how the track tiles of the station come to one height. The track ends that do
+// not fit it come to it too, if the game can reshape them. The others are left out. Of the
+// heights of station_heights that work, this takes the first one that leaves out the
+// fewest ends.
+// Returns { changes, count, left_out }, with the changes for change_station_land and the
+// ends for leave_out_ends, a message, or null if a way is on a tile that has to change.
 function shape_station(land, layout)
 {
-	local ends = track_ends(layout)
 	local inner = []
 	foreach (key, d in layout.dirs) {
 		inner.append(key)
 	}
 	local fixed = []
 	local free = []
-	foreach (end in ends) {
+	foreach (end in track_ends(layout)) {
 		inner.remove(inner.find(end.key))
 		if (is_fixed_end(land.tiles[end.key])) fixed.append(end)
 		else free.append(end)
 	}
 	local heights = station_heights(land, layout, inner)
 	if (heights == null) return null
-	local message = "The land at the ends of the tracks does not fit the train station"
+	// the heights, by how many ends they leave out
+	local tries = []
+	for (local i = 0; i <= fixed.len(); i++) {
+		tries.append([])
+	}
 	foreach (height in heights) {
-		local fits = true
+		local left_out = []
 		foreach (end in fixed) {
-			if (!end_fits(land, end, height)) fits = false
+			if (!end_fits(land, end, height)) left_out.append(end)
 		}
-		if (!fits) continue
-		message = "The land is too steep for a train station"
-		local shapes = []
-		foreach (key in inner) {
-			if (land.zs[key] != height || land.slopes[key] != slope.flat) {
-				shapes.append({ key = key, z = height, slope = slope.flat })
+		tries[left_out.len()].append({ height = height, left_out = left_out })
+	}
+	foreach (group in tries) {
+		foreach (attempt in group) {
+			local height = attempt.height
+			local shapes = []
+			foreach (key in inner) {
+				if (land.zs[key] != height || land.slopes[key] != slope.flat) {
+					shapes.append({ key = key, z = height, slope = slope.flat })
+				}
 			}
-		}
-		foreach (end in free) {
-			if (!end_fits(land, end, height)) {
-				shapes.append({ key = end.key, z = height, slope = slope.flat })
+			foreach (end in free) {
+				if (!end_fits(land, end, height)) {
+					shapes.append({ key = end.key, z = height, slope = slope.flat })
+				}
 			}
-		}
-		local changes = []
-		local count = order_changes(clone land.zs, clone land.slopes, shapes, changes)
-		if (count != null) {
-			return { changes = changes, count = count }
+			local changes = []
+			local count = order_changes(clone land.zs, clone land.slopes, shapes, changes)
+			if (count != null) {
+				return { changes = changes, count = count, left_out = attempt.left_out }
+			}
 		}
 	}
-	return message
+	return "The land is too steep for a train station"
+}
+
+// Take these track ends out of the layout: the through track then stops one tile before
+// them.
+function leave_out_ends(layout, ends)
+{
+	foreach (end in ends) {
+		delete layout.dirs[end.key]
+		foreach (line in layout.lines) {
+			// inward is 1 at the north or west end of a line, and 0 at the other end
+			local first = end.inward == 1
+			if ((first ? line.a : line.b).key != end.key) continue
+			local spot = clone (first ? line.a : line.b)
+			local step = first ? 1 : -1
+			if (end.vertical) spot.y += step
+			else spot.x += step
+			spot.key = tile_key(spot.x, spot.y)
+			if (first) line.a = spot
+			else line.b = spot
+			local outward = end.vertical ? (first ? dir.north : dir.south) : (first ? dir.west : dir.east)
+			layout.dirs[spot.key] = layout.dirs[spot.key] & ~outward
+		}
+	}
 }
 
 // Make the changes that order_changes listed for the block at (ox,oy).
@@ -428,6 +459,7 @@ function plan_station(player, ox, oy, turned)
 	if (typeof shape != "table") {
 		return shape
 	}
+	leave_out_ends(layout, shape.left_out)
 	local tile_at = @(spot) square_x(ox + spot.x, oy + spot.y).get_ground_tile()
 	local lines = []
 	foreach (line in layout.lines) {

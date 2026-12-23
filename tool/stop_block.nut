@@ -14,10 +14,6 @@ const PIECE_OPS = 300
 // With at least this many operations left, waiting gives almost no more.
 const SAVED_OPS = 49000
 
-// The price of removing a stop, in 1/100 credits, which scripts cannot read. It is
-// cost_multiply_remove_haus in the pakset's simuconf.tab.
-const REMOVE_STOP_COST = 100000
-
 // The tiles where a piece can stand are a list of numbers with a bit for each key. A number
 // holds 4 rows of tiles, so a step of a search takes 4 of them instead of 225 tiles.
 const WORD = 60

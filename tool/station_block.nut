@@ -484,10 +484,13 @@ function plan_station(player, ox, oy, turned)
 			}
 		}
 	}
-	return {
+	local plan = {
 		ox = ox, oy = oy, rail = rail, platform = platform, layout = layout, lines = lines,
 		platforms = platforms, changes = shape.changes, change_count = shape.count
 	}
+	// a finished station costs nothing, also for a player in debt
+	local cost = station_cost(plan)
+	return cost > 0 && cost > player.get_current_net_wealth() ? null : plan
 }
 
 // Script operations for the check and setup, and for each command.
@@ -501,11 +504,53 @@ function has_station_operations(plan)
 	return get_ops_remaining() >= STATION_OPS + COMMAND_OPS * commands + CHANGE_OPS * plan.change_count
 }
 
+// Whether the plan has nothing to build, because the station is there already.
+function is_station_finished(plan)
+{
+	return plan.lines.len() == 0 && plan.platforms.len() == 0 && plan.changes.len() == 0
+}
+
+// What building the planned station costs, in 1/100 credits.
+function station_cost(plan)
+{
+	if (is_station_finished(plan)) {
+		return 0
+	}
+	local cost = plan.change_count * command_x.slope_get_price(slope.flat)
+		+ (plan.platforms.len() + plan.layout.temporary.len()) * plan.platform.get_cost()
+		+ plan.layout.temporary.len() * REMOVE_STOP_COST
+	local tree_cost = tree_desc_x.get_price()
+	// the rail on each track tile, see lay_cost
+	local current = {}
+	foreach (key, d in plan.layout.dirs) {
+		local tile = square_x(plan.ox + key % ROW - 1, plan.oy + key / ROW - 1).get_ground_tile()
+		foreach (object in tile.get_objects()) {
+			local type = object.get_type()
+			if (type == mo_tree) {
+				cost += tree_cost
+			}
+			else if (type == mo_groundobj || type == mo_moving_object) {
+				cost += STONE_COST
+			}
+			else if (type == mo_way && object.get_waytype() == wt_rail) {
+				current[key] <- object.get_desc()
+			}
+		}
+	}
+	foreach (line in plan.lines) {
+		local step = line.a.x == line.b.x ? ROW : 1
+		for (local key = line.a.key; key <= line.b.key; key += step) {
+			cost += lay_cost(current, key, plan.rail, true)
+		}
+	}
+	return cost
+}
+
 // Build the station that plan_station worked out.
 // Returns null, or an error message.
 function build_station(player, plan)
 {
-	if (plan.lines.len() == 0 && plan.platforms.len() == 0 && plan.changes.len() == 0) {
+	if (is_station_finished(plan)) {
 		return null
 	}
 	local ox = plan.ox

@@ -199,10 +199,9 @@ function is_own(player, object)
 // layout, both ways along the track at the ends, and the player's platforms of this kind
 // if all of them are there as one station. A station next to a platform or a temporary
 // platform could split the station, so it is in the way too.
-// Returns null, or an error message.
+// Returns whether there is something.
 function find_station_obstacle(player, land, layout, platform)
 {
-	local in_the_way = "Something is in the way of the train station"
 	local allowed = clone layout.dirs
 	foreach (end in track_ends(layout)) {
 		allowed[end.key] = end.vertical ? dir.northsouth : dir.eastwest
@@ -217,6 +216,7 @@ function find_station_obstacle(player, land, layout, platform)
 	local own = {}
 	foreach (key, d in allowed) {
 		local tile = land.tiles[key]
+		if (tile.is_water()) return true
 		foreach (object in tile.get_objects()) {
 			local type = object.get_type()
 			if (type in harmless_objects && harmless_objects[type]) {
@@ -231,16 +231,16 @@ function find_station_obstacle(player, land, layout, platform)
 				own[key] <- tile.get_halt().id
 				continue
 			}
-			return in_the_way
+			return true
 		}
 	}
 	if (own.len() > 0) {
 		local first = null
 		foreach (key, id in own) {
 			if (first == null) first = id
-			if (id != first) return in_the_way
+			if (id != first) return true
 		}
-		if (own.len() != platforms.len()) return in_the_way
+		if (own.len() != platforms.len()) return true
 	}
 	// The tiles that touch a platform or a temporary platform, diagonals included.
 	local touching = []
@@ -253,18 +253,19 @@ function find_station_obstacle(player, land, layout, platform)
 			for (local dx = -1; dx <= 1; dx++) {
 				local key = tile_key(spot.x + dx, spot.y + dy)
 				if (!(key in platforms) && key in land.tiles && land.tiles[key].get_halt() != null) {
-					return in_the_way
+					return true
 				}
 			}
 		}
 	}
-	return null
+	return false
 }
 
 // Work out how the track tiles of the station come to one height: halfway between the
 // lowest and the highest of them, rounded up. The track ends are not reshaped, and have to
 // fit that height.
-// Returns { changes, count } for change_station_land, or an error message.
+// Returns { changes, count } for change_station_land, a message, or null if a way is on a
+// tile that has to change.
 function shape_station(land, layout)
 {
 	local ends = {}
@@ -285,7 +286,7 @@ function shape_station(land, layout)
 	foreach (key, d in layout.dirs) {
 		if (key in ends || (land.zs[key] == height && land.slopes[key] == slope.flat)) continue
 		if (land.tiles[key].has_ways()) {
-			return "Something is in the way of the train station"
+			return null
 		}
 		shapes.append({ key = key, z = height, slope = slope.flat })
 	}
@@ -326,14 +327,15 @@ function change_station_land(player, ox, oy, changes)
 }
 
 // Work out what building the station in the block at (ox,oy) needs, without changing the map.
-// Returns a table for build_station, or an error message:
+// Returns null if the station cannot be built and the tool stays silent, a message for the
+// news line, or a table for build_station:
 //   lines      the lines of track to lay
 //   platforms  the places of the platforms to build, the first row first
 //   joined     whether the two rows still have to be joined by the temporary platforms
 function plan_station(player, ox, oy, turned)
 {
 	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
-		return "The train station does not fit on the map"
+		return null
 	}
 	local rail = choose_rail()
 	if (typeof rail == "string") {
@@ -345,12 +347,11 @@ function plan_station(player, ox, oy, turned)
 	}
 	local layout = station_layout(turned)
 	local land = read_station(ox, oy)
-	local obstacle = find_station_obstacle(player, land, layout, platform)
-	if (obstacle != null) {
-		return obstacle
+	if (find_station_obstacle(player, land, layout, platform)) {
+		return null
 	}
 	local shape = shape_station(land, layout)
-	if (typeof shape == "string") {
+	if (typeof shape != "table") {
 		return shape
 	}
 	local tile_at = @(spot) square_x(ox + spot.x, oy + spot.y).get_ground_tile()
@@ -456,13 +457,10 @@ function build_station(player, plan)
 	return null
 }
 
-// The game calls this for a click on the tile at pos. There is no second click, see
-// is_valid_pos. With Shift, the station is turned by 90 degrees.
-function do_work(player, pos, end, keys)
+// Build the station in the block at (ox,oy), if it can be built.
+// Returns null, or a message for the news line.
+function click_station(player, ox, oy, turned)
 {
-	local ox = pos.x / GRID_STEP * GRID_STEP
-	local oy = pos.y / GRID_STEP * GRID_STEP
-	local turned = (keys & shift_pressed) != 0
 	save_operations()
 	local waited = false
 	while (true) {
@@ -470,7 +468,7 @@ function do_work(player, pos, end, keys)
 		// good if there was no pause since here.
 		local received = received_operations()
 		local plan = plan_station(player, ox, oy, turned)
-		local refused = typeof plan == "string"
+		local refused = typeof plan != "table"
 		// Look for a pause last, as build_grid_block does.
 		if ((refused || has_station_operations(plan)) && received_operations() == received) {
 			return refused ? plan : build_station(player, plan)
@@ -481,4 +479,20 @@ function do_work(player, pos, end, keys)
 		wait_for_operations()
 		waited = true
 	}
+}
+
+// The game calls this for a click on the tile at pos. There is no second click, see
+// is_valid_pos. With Shift, the station is turned by 90 degrees.
+// This always returns null, because the game shows any other result in a window. Messages
+// go to the news line.
+function do_work(player, pos, end, keys)
+{
+	local ox = pos.x / GRID_STEP * GRID_STEP
+	local oy = pos.y / GRID_STEP * GRID_STEP
+	local text = click_station(player, ox, oy, (keys & shift_pressed) != 0)
+	// the game can refuse something without a reason
+	if (text != null && text != "") {
+		show_news(player, text, square_x(ox + GRID_STEP / 2, oy + GRID_STEP / 2).get_ground_tile())
+	}
+	return null
 }

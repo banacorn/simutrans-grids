@@ -653,10 +653,6 @@ function do_work(player, pos, end, keys)
 {
 	local ox = pos.x / GRID_STEP * GRID_STEP
 	local oy = pos.y / GRID_STEP * GRID_STEP
-	local text = click_station(player, ox, oy, (keys & shift_pressed) != 0)
-	// the game can refuse something without a reason
-	if (text != null && text != "") {
-		show_news(player, text, square_x(ox + GRID_STEP / 2, oy + GRID_STEP / 2).get_ground_tile())
-	}
+	show_refusal(player, click_station(player, ox, oy, (keys & shift_pressed) != 0), ox, oy)
 	return null
 }

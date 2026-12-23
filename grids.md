@@ -50,17 +50,22 @@ The game does not reshape the edge of the map or a tile with a road. Those tiles
 
 There is one exception. A block and a turned one can share a road that has a junction every 3 tiles for one of them, but only every 6 for the other. If the road that is there slopes where the new block needs a junction, the tool takes the road off between the two junctions around that place, reshapes the 5 tiles between them, and lays the road again. Nothing else of the other block changes.
 
-The tool checks all of this first. It changes nothing and says why if:
+The tool checks all of this first, and changes nothing if it cannot build the block. It never opens a window with a message. It says why in the news line at the bottom of the screen if:
 
 - the ramps would leave a cliff of more than 4 levels, which the game does not allow,
-- a fixed tile is sloped where the block needs a flat tile or is too steep for a ramp,
 - two fixed tiles are too far apart in height for the ramps between them,
-- a shared road has to change, but a vehicle other than a city car is on it, it is at the edge of the map or belongs to another company, or something else is on it or joins it there,
+- a shared road has to change, but a vehicle other than a city car is on it,
+- the road chosen in the road tool is not one that can be built on the ground now.
+
+It stays silent if:
+
+- the block does not fit on the map,
+- a fixed tile is sloped where the block needs a flat tile or is too steep for a ramp,
+- a shared road has to change, but it is at the edge of the map or belongs to another company, or something else is on it or joins it there,
 - a road tile would change to the height of water that touches it, or lower,
 - a road tile would come too close to a bridge or tunnel by changing its height,
 - every road of the block is blocked (see Gaps),
-- the road chosen in the road tool is not one that can be built on the ground now,
-- the land has to change, and the player does not have enough money for that and for the roads. The message says about what the block costs.
+- the land has to change, and the player does not have enough money for that and for the roads.
 
 ## Gaps
 
@@ -120,7 +125,7 @@ The stops of a block become one station, the same way as by hand: a new stop tha
 
 ## Preview
 
-A click with Ctrl, or with Command on a Mac, builds nothing. It shows about what the block costs in the news line at the bottom of the screen, and puts red and white posts on all tiles where its roads go. With Shift as well, it shows the turned block. If the block cannot be built, a window says why. The player's money does not matter for this.
+A click with Ctrl, or with Command on a Mac, builds nothing. It shows about what the block costs in the news line at the bottom of the screen, and puts red and white posts on all tiles where its roads go. With Shift as well, it shows the turned block. If the block cannot be built, it says why in the news line or stays silent, as a click without Ctrl does. The player's money does not matter for this.
 
 - The price counts every slope change, road, tree and stone, but no stops. Scripts cannot read the price of removing a stone, so that one is from pak192.comic.
 - The posts go away at the next click with the tool, or when another tool is chosen.
@@ -133,6 +138,6 @@ The tool builds a whole block, apart from its gaps, or changes nothing.
 2. Plan the block: choose the heights, list the slope changes, and check everything above.
 3. Build the block. The saved operations are enough for the plan and for this, so the game does not pause the script after step 1, and nothing can change in between.
 
-If the game did pause the script, or too few operations are left for step 3, the tool saves up as many as possible and plans again. If the second try does not work either, the tool says why, or that the block is too much to build in one go, and changes nothing. While the tool plans or waits, choosing another tool stops it, and nothing has changed yet.
+If the game did pause the script, or too few operations are left for step 3, the tool saves up as many as possible and plans again. If the second try does not work either, the tool changes nothing, and says why in the news line or stays silent as above, or says there that the block is too much to build in one go. While the tool plans or waits, choosing another tool stops it, and nothing has changed yet.
 
-The game can still refuse a part of the block for a reason that the tool does not check. Then the tool stops with the game's message, and the block is not finished.
+The game can still refuse a part of the block for a reason that the tool does not check. Then the tool stops and writes the game's reason in the news line, and the block is not finished.

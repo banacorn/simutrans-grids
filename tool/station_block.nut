@@ -63,18 +63,22 @@ function station_layout(turned)
 	return { lines = lines, rows = rows, temporary = temporary, dirs = dirs }
 }
 
-// The rail last built with the normal rail tool, or why there is none.
+// The rail last built with the normal rail tool. If that is not one on the ground, such as
+// an elevated one, the slowest rail on the ground, which the game also takes before the
+// player has built any. Returns the rail, or a message if there is none.
 function choose_rail()
 {
 	local rail = way_desc_x.get_default_way_desc(wt_rail)
-	if (rail != null) {
-		foreach (other in way_desc_x.get_available_ways(wt_rail, st_flat)) {
-			if (other.get_name() == rail.get_name()) {
-				return rail
-			}
+	local slowest = null
+	foreach (other in way_desc_x.get_available_ways(wt_rail, st_flat)) {
+		if (rail != null && other.get_name() == rail.get_name()) {
+			return rail
+		}
+		if (slowest == null || other.get_topspeed() < slowest.get_topspeed()) {
+			slowest = other
 		}
 	}
-	return "Choose a track on the ground with the rail tool first"
+	return slowest != null ? slowest : "Choose a track on the ground with the rail tool first"
 }
 
 // The cheapest platform for passengers that trains can go through and that is one tile,

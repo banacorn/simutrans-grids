@@ -478,6 +478,41 @@ function test_pauses()
 	remove_station(false)
 }
 
+// Without the money for the whole station, nothing is built. With it, a click costs what
+// the tool worked out before.
+function test_money()
+{
+	local wealth = pl.get_current_net_wealth()
+	pl.book_cash(10000 - wealth)
+	assert_no_station(1, 1, null, "no money")
+	pl.book_cash(wealth - 10000)
+
+	raise(LEFT + 4, TOP + 5, 1)
+	assert_cost("cost")
+	level_block()
+
+	// a faster track over a slower one of the player
+	local ways = way_desc_x.get_available_ways(wt_rail, st_flat)
+	local named = @(name) ways.filter(@(i, way) way.get_name() == name)[0]
+	assert_equal(command_x.build_way(pl, at(5, 3), at(5, 6), named(SLOWEST_TRACK), true), null, "slower track")
+	local choose = choose_rail
+	::choose_rail <- @() named("narrowgauge_track_fast")
+	assert_cost("cost over a slower track")
+	::choose_rail <- choose
+}
+
+// Build the station, check that it costs what station_cost says, and remove it.
+function assert_cost(what)
+{
+	local cost = station_cost(plan_station(pl, LEFT, TOP, false))
+	local before = pl.get_current_net_wealth()
+	news.clear()
+	assert_equal(station_at(1, 1, 0, what), null, what + ", result")
+	assert_news(null, what)
+	assert_equal(before - pl.get_current_net_wealth(), cost, what + ", money")
+	remove_station(false)
+}
+
 // What keeps the tool from building anywhere, and a refusal of the game, go to the news line.
 function test_messages()
 {
@@ -550,5 +585,5 @@ function start()
 	// in 1/100 credits: enough for the station
 	pl.book_cash(100000000)
 	load_tool("grid_station")
-	run_tests([test_station, test_turned, test_slopes, test_ends, test_other_heights, test_left_out, test_steep, test_track, test_pauses, test_messages, test_in_the_way])
+	run_tests([test_station, test_turned, test_slopes, test_ends, test_other_heights, test_left_out, test_steep, test_track, test_pauses, test_money, test_messages, test_in_the_way])
 }

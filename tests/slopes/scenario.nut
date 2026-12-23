@@ -187,10 +187,34 @@ function test_refusals()
 	pl.book_cash(wealth)
 }
 
+// The game does not limit the money of the public player, so the tool does not either. This
+// is the block that test_refusals could not pay for.
+function test_public_player()
+{
+	local public_player = player_x(1)
+	local wealth = public_player.get_current_net_wealth()
+	public_player.book_cash(-1000000 - wealth)
+	news.clear()
+	local result = work(public_player, ground(1, 25))
+	public_player.book_cash(wealth - public_player.get_current_net_wealth())
+	assert_equal(result, null, "public player, result")
+	assert_equal(shown_news(), "", "public player, news")
+	local land = array(13, "0.0.0.0.0.0.0.0.0.0.0.0.3.")
+	land[0] = flat
+	land[1] = "0.0.0.0.0.0.0.0.0.0.0.0.0s"
+	land[2] = "0.0.0.0.0.0.0.0.0.0.0.0.1s"
+	land[3] = "0.0e1e2.1w0w0.0.0.0.0e1e2."
+	land[4] = "0.0.0.0.0.0.0.0.0.0.0.0.2s"
+	land[6] = "0.0.0.0.0.0.0.0.0.0e1e2e3."
+	land[9] = "0.0.0.0.0.0.0.0.0e1.1e2e3."
+	land[12] = land[6]
+	assert_block(0, 24, land, "public player")
+}
+
 function start()
 {
 	load_tool("grid_roads")
 	// in 1/100 credits: enough to shape the land for every test
 	pl.book_cash(100000000000)
-	run_tests([test_preview, test_uneven_roads, test_uneven_stops, test_fixed_tiles, test_refusals])
+	run_tests([test_preview, test_uneven_roads, test_uneven_stops, test_fixed_tiles, test_refusals, test_public_player])
 }

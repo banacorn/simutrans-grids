@@ -203,10 +203,10 @@ text = open(sys.argv[1]).read()
 marks = [
     ("\t\tlocal received = received_operations()\n", "start"),
     ("\tlocal land = read_block(player, ox, oy)\n", "choose the road"),
-    ("\tlocal limits = null\n", "read the block"),
-    ("\tlocal heights = choose_heights(land, limits)\n", "fixed tiles"),
-    ("\tlocal shapes = find_changes(land, heights, ox, oy)\n", "heights"),
-    ("\t// order_changes updates the heights", "changes"),
+    ("\tland.freed <- []\n", "read the block"),
+    ("\t\tlocal heights = choose_heights(land, limits)\n", "fixed tiles"),
+    ("\t\tlocal shapes = find_changes(land, heights, ox, oy)\n", "heights"),
+    ("\t\t// order_changes updates the heights", "changes"),
     ("\t// Only slope changes need the player", "order of changes"),
     ("\t\tlocal refused = typeof plan", "price"),
 ]

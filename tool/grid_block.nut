@@ -425,6 +425,7 @@ const CLEAR_ABOVE = 1
 // Returns a table:
 //   blocked     the keys of the road tiles where something is in the way, with the
 //               error messages
+//   level       whether all road tiles that are not water are flat at one height
 //   zs, slopes  the height of each tile, and the slope of each road tile, by key
 //   water       the keys of the tiles of the ring and between the roads that are
 //               water, as a table, or null without any
@@ -446,6 +447,8 @@ function read_block(player, ox, oy)
 	local dearest_road = 0
 	local outward = {}
 	local blocked = {}
+	local height = null
+	local level = true
 
 	local size = world.get_size()
 	local right = size.x - 1
@@ -456,9 +459,9 @@ function read_block(player, ox, oy)
 	// the levels below and above a road tile where a bridge or tunnel is too close
 	local clearance = settings.get_way_height_clearance()
 	local levels = []
-	for (local level = -CLEAR_BELOW - clearance; level <= CLEAR_ABOVE + clearance; level++) {
-		if (level != 0) {
-			levels.append(level)
+	for (local offset = -CLEAR_BELOW - clearance; offset <= CLEAR_ABOVE + clearance; offset++) {
+		if (offset != 0) {
+			levels.append(offset)
 		}
 	}
 	local harmless = harmless_objects
@@ -501,7 +504,15 @@ function read_block(player, ox, oy)
 				blocked[key] <- "There is water in the way of the grid block"
 				continue
 			}
-			slopes[key] = tile.get_slope()
+			local tile_slope = tile.get_slope()
+			slopes[key] = tile_slope
+			if (level) {
+				if (tile_slope) level = false
+				else if (height != z) {
+					if (height == null) height = z
+					else level = false
+				}
+			}
 			local is_fixed = at_edge && (x == 0 || y == 0 || x == right || y == bottom)
 			objects.x = x
 			objects.z = z
@@ -532,15 +543,15 @@ function read_block(player, ox, oy)
 			if (is_fixed) {
 				fixed.append(key)
 			}
-			foreach (level in levels) {
-				if (square.get_tile_at_height(z + level)) blocked[key] <- SOMETHING_IN_THE_WAY
+			foreach (offset in levels) {
+				if (square.get_tile_at_height(z + offset)) blocked[key] <- SOMETHING_IN_THE_WAY
 			}
 		}
 	}
 	return {
 		zs = zs, slopes = slopes, water = water, fixed = fixed, road_cost = road_cost,
 		roads = roads, dearest_road = dearest_road, outward = outward,
-		blocked = blocked
+		blocked = blocked, level = level
 	}
 }
 
@@ -1160,6 +1171,18 @@ function plan_block(player, ox, oy, road)
 	return plan
 }
 
+// A single level of flat road tiles satisfies all fixed heights and ramps.
+// Recheck only the roads left after cutting gaps.
+function roads_are_level(zs, slopes)
+{
+	local height = zs[grid_road_keys[0]]
+	foreach (key in grid_road_keys) {
+		if (slopes[key]) return false
+		if (zs[key] != height) return false
+	}
+	return true
+}
+
 // The part of plan_block that does not look at the player's money.
 function shape_block(player, ox, oy, road)
 {
@@ -1175,38 +1198,43 @@ function shape_block(player, ox, oy, road)
 			if (grid_road_keys.find(key) != null) fixed.append(key)
 		}
 		land.fixed = fixed
+		// A gap may have removed the only slope or step.
+		if (!land.level) land.level = roads_are_level(land.zs, land.slopes)
 	}
-	local limits = null
 	land.freed <- []
-	if (land.fixed.len() > 0) {
-		local err = free_sides(player, land, ox, oy)
-		if (err != null) {
-			return err
-		}
-		limits = fixed_limits(land)
-		if (limits == null) {
-			return ROAD_DOES_NOT_FIT
-		}
-	}
-	// The road of a freed side goes, and comes back as the block's road.
-	foreach (side in land.freed) {
-		foreach (key in side.keys) {
-			if (key in land.roads) delete land.roads[key]
-		}
-	}
-	local heights = choose_heights(land, limits)
-	if (heights == null) {
-		return "The edges of the grid block are too far apart in height"
-	}
-	local shapes = find_changes(land, heights, ox, oy)
-	if (typeof shapes == "string") {
-		return shapes
-	}
-	// order_changes updates the heights and slopes of the land
 	local changes = []
-	local change_count = order_changes(land.zs, land.slopes, shapes, changes)
-	if (change_count == null) {
-		return "The land is too steep for a grid block"
+	local change_count = 0
+	if (!land.level) {
+		local limits = null
+		if (land.fixed.len() > 0) {
+			local err = free_sides(player, land, ox, oy)
+			if (err != null) {
+				return err
+			}
+			limits = fixed_limits(land)
+			if (limits == null) {
+				return ROAD_DOES_NOT_FIT
+			}
+		}
+		// The road of a freed side goes, and comes back as the block's road.
+		foreach (side in land.freed) {
+			foreach (key in side.keys) {
+				if (key in land.roads) delete land.roads[key]
+			}
+		}
+		local heights = choose_heights(land, limits)
+		if (heights == null) {
+			return "The edges of the grid block are too far apart in height"
+		}
+		local shapes = find_changes(land, heights, ox, oy)
+		if (typeof shapes == "string") {
+			return shapes
+		}
+		// order_changes updates the heights and slopes of the land
+		change_count = order_changes(land.zs, land.slopes, shapes, changes)
+		if (change_count == null) {
+			return "The land is too steep for a grid block"
+		}
 	}
 	return {
 		ox = ox,

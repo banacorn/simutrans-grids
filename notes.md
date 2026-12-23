@@ -113,6 +113,14 @@ The stop tool needs up to about 47,000 operations for the blocks of the benchmar
 
 `make benchmark` also measures the roads-only grid tool. `benchmark/grid-results.txt` records nine flat blocks and nine built on the same hills as `tests/hills`. Each map starts with a fresh tool, so (0,0) includes grid preparation. Subsequent clicks share roads with earlier blocks. Every block must end with 89 road tiles. The hills test separately checks the exact land, preview and cost.
 
+The `grid-speedup` branch cut the operations of a grid click by 44.8% on average, with the same credits for every block. Averages over the blocks of `benchmark/grid-results.txt`:
+
+| Blocks | Operations before | Operations after | Change |
+|---|---|---|---|
+| Flat, 9 | 18,610 | 8,101 | −56.5% |
+| Hills, 9 | 28,561 | 17,935 | −37.2% |
+| All 18 | 23,585 | 13,018 | −44.8% |
+
 `make benchmark` measures a click of the stop tool on 18 blocks. It gives the same numbers every time. `benchmark/results.txt` has every block, and this is the summary from 2026-12-17: before the `stop-speedup` branch, after it, and after the `stop-credits` branch:
 
 | Blocks | Credits, average | Credits, most | Operations, average | Operations, most |

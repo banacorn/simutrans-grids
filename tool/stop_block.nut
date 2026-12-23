@@ -307,13 +307,19 @@ function read_tiles(player, ox, oy)
 	if (station != null && !station.can_use_halt(player)) {
 		return "The station in this block belongs to another company"
 	}
-	local tiles = station == null ? [] : station.get_tile_list()
-	foreach (tile in tiles) {
-		// not a stop for freight or only for mail, which pick_stop does not find
-		if (block.stop == null && tile.has_way(wt_road)) {
-			block.stop = pick_same_stop(tile.find_object(mo_building).get_desc().get_name())
+	// A station may reach far outside this block. Use only its tiles in the block, and its
+	// stops in the ring below.
+	foreach (key in starts) {
+		cover(block, key % ROW - 1, key / ROW - 1)
+		if (block.stop == null) {
+			square.x = ox + key % ROW - 1
+			square.y = oy + key / ROW - 1
+			local tile = square.get_ground_tile()
+			// not a stop for freight or only for mail, which pick_stop does not find
+			if (tile.has_way(wt_road) && tile.get_halt() && tile.get_halt().id == block.station) {
+				block.stop = pick_same_stop(tile.find_object(mo_building).get_desc().get_name())
+			}
 		}
-		cover(block, tile.x - ox, tile.y - oy)
 	}
 	foreach (entry in shared) {
 		if (entry[1]) cover(block, entry[0] % ROW - 1, entry[0] / ROW - 1)
@@ -349,12 +355,18 @@ function read_tiles(player, ox, oy)
 				continue
 			}
 			local halt = square.get_player_halt(player)
-			if (halt && halt.id != block.station) {
-				close_around(block, p[0], p[1])
-			}
+			if (halt) check_neighbour(halt, block, p[0], p[1])
 		}
 	}
 	return block
+}
+
+// A stop of the block's own station in the ring covers land. Next to the station of
+// another block, a piece could join that one instead.
+function check_neighbour(halt, block, x, y)
+{
+	if (halt.id == block.station) cover(block, x, y)
+	else close_around(block, x, y)
 }
 
 // Whether the tile with this key is inside the outer roads.

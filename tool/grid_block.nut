@@ -1276,8 +1276,8 @@ function plan_block(player, ox, oy, road)
 		return plan
 	}
 	// Only slope changes need the player to have money. Without changes, a player in
-	// debt can still build.
-	if (plan.change_count > 0) {
+	// debt can still build. Player 1 is public, and the game does not limit its money.
+	if (plan.change_count > 0 && player.nr != 1) {
 		local money = player.get_current_net_wealth()
 		if (plan.most_cost > money && estimate_cost(plan) > money) {
 			return SILENT

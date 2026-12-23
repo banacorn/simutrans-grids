@@ -417,8 +417,9 @@ function find_obstacle(player, tile, kind, gets_stop = false)
 	return found
 }
 
-const SOMETHING_IN_THE_WAY = "Something is in the way of the grid block"
-const ROAD_DOES_NOT_FIT = "A road or the map edge does not fit the grid block"
+// The reason for a block that cannot be built if the news line shows none. The game also
+// gives this one if it refuses something without a reason.
+const SILENT = ""
 
 // How many levels more than the way height clearance a bridge or tunnel has to be
 // below or above a road tile. They are a little generous, because slopes take up
@@ -499,7 +500,7 @@ function read_block(player, ox, oy)
 					water = {}
 				}
 				water[key] <- true
-				blocked[key] <- "There is water in the way of the grid block"
+				blocked[key] <- SILENT
 				continue
 			}
 			local tile_slope = tile.get_slope()
@@ -533,7 +534,7 @@ function read_block(player, ox, oy)
 					continue
 				}
 				if (find_obstacle(player, tile, kind) == NO_ROAD) {
-					blocked[key] <- SOMETHING_IN_THE_WAY
+					blocked[key] <- SILENT
 					break
 				}
 			}
@@ -542,15 +543,15 @@ function read_block(player, ox, oy)
 			}
 			// CLEAR_BELOW = 2 and CLEAR_ABOVE = 1, plus 0, 1 or 2 levels
 			// of clearance on both sides. Separate checks save loop overhead.
-			if (square.get_tile_at_height(z - two)) blocked[key] <- SOMETHING_IN_THE_WAY
-			if (square.get_tile_at_height(z - one)) blocked[key] <- SOMETHING_IN_THE_WAY
-			if (square.get_tile_at_height(z + one)) blocked[key] <- SOMETHING_IN_THE_WAY
+			if (square.get_tile_at_height(z - two)) blocked[key] <- SILENT
+			if (square.get_tile_at_height(z - one)) blocked[key] <- SILENT
+			if (square.get_tile_at_height(z + one)) blocked[key] <- SILENT
 			if (clearance) {
-				if (square.get_tile_at_height(z - three)) blocked[key] <- SOMETHING_IN_THE_WAY
-				if (square.get_tile_at_height(z + two)) blocked[key] <- SOMETHING_IN_THE_WAY
+				if (square.get_tile_at_height(z - three)) blocked[key] <- SILENT
+				if (square.get_tile_at_height(z + two)) blocked[key] <- SILENT
 				if (clearance == two) {
-					if (square.get_tile_at_height(z - four)) blocked[key] <- SOMETHING_IN_THE_WAY
-					if (square.get_tile_at_height(z + three)) blocked[key] <- SOMETHING_IN_THE_WAY
+					if (square.get_tile_at_height(z - four)) blocked[key] <- SILENT
+					if (square.get_tile_at_height(z + three)) blocked[key] <- SILENT
 				}
 			}
 		}
@@ -604,7 +605,7 @@ function free_error(player, tile, along, junction)
 {
 	local dirs = tile.get_way_dirs(wt_road)
 	if (junction ? (dirs & ~along) == 0 : dirs != along) {
-		return ROAD_DOES_NOT_FIT
+		return SILENT
 	}
 	foreach (object in tile.get_objects()) {
 		local type = object.get_type()
@@ -614,11 +615,11 @@ function free_error(player, tile, along, junction)
 		if (type == mo_way && object.get_waytype() == wt_road) {
 			local owner = object.get_owner()
 			if (owner.is_valid() && owner.nr != player.nr && owner.nr != 1) {
-				return ROAD_DOES_NOT_FIT
+				return SILENT
 			}
 		}
 		else if (!(type in harmless_objects) || !harmless_objects[type]) {
-			return ROAD_DOES_NOT_FIT
+			return SILENT
 		}
 	}
 	return null
@@ -647,7 +648,7 @@ function free_sides(player, land, ox, oy)
 		local x = ox + middle.x
 		local y = oy + middle.y
 		if (x == 0 || y == 0 || x == size.x - 1 || y == size.y - 1) {
-			return ROAD_DOES_NOT_FIT
+			return SILENT
 		}
 		local along = side.a.x == side.b.x ? dir.northsouth : dir.eastwest
 		foreach (spot in [side.a, side.b]) {
@@ -1005,13 +1006,13 @@ function find_changes(land, heights, ox, oy)
 			foreach (d in offsets) {
 				local k = shape.key + d
 				if (k in water && shape.z <= zs[k]) {
-					return "There is water in the way of the grid block"
+					return SILENT
 				}
 			}
 		}
 	}
 	if (!clear) {
-		return SOMETHING_IN_THE_WAY
+		return SILENT
 	}
 	return shapes
 }
@@ -1278,11 +1279,8 @@ function plan_block(player, ox, oy, road)
 	// debt can still build.
 	if (plan.change_count > 0) {
 		local money = player.get_current_net_wealth()
-		if (plan.most_cost > money) {
-			local cost = estimate_cost(plan)
-			if (cost > money) {
-				return "Not enough money for the grid block: it costs about " + credits_text(cost)
-			}
+		if (plan.most_cost > money && estimate_cost(plan) > money) {
+			return SILENT
 		}
 	}
 	return plan
@@ -1330,7 +1328,7 @@ function shape_block(player, ox, oy, road)
 			}
 			limits = fixed_limits(land)
 			if (limits == null) {
-				return ROAD_DOES_NOT_FIT
+				return SILENT
 			}
 		}
 		// The road of a freed side goes, and comes back as the block's road.
@@ -1517,7 +1515,7 @@ function build_block(player, plan)
 function choose_road(ox, oy)
 {
 	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
-		return "The grid block does not fit on the map"
+		return SILENT
 	}
 	local road = default_road()
 	if (road == null || !is_available(road)) {
@@ -1596,27 +1594,41 @@ function preview_block(player, ox, oy)
 	return null
 }
 
+// Show in the news line why the block at (ox,oy) cannot be built, or nothing if the text
+// is null or SILENT. A tool never returns the text to the game, which would open a window
+// with it.
+function show_refusal(player, text, ox, oy)
+{
+	if (text != null && text != SILENT) {
+		show_news(player, text, square_x(ox + GRID_STEP / 2, oy + GRID_STEP / 2).get_ground_tile())
+	}
+}
+
 // What a click on the tile at pos does: build its block, or only show a preview if
 // Ctrl is pressed. With Shift, the block is turned by 90 degrees. On a Mac, the Command key counts as Ctrl.
-// Returns null, or an error message.
+// Messages go to the news line.
 function click_grid_block(player, pos, keys)
 {
 	outline = null
-	local turned = (keys & shift_pressed) != 0
-	if ((keys & ctrl_pressed) == 0) {
-		return build_grid_block(player, pos, turned)
-	}
-	prepare_grid(turned)
-	return preview_block(player, pos.x / GRID_STEP * GRID_STEP, pos.y / GRID_STEP * GRID_STEP)
-}
-
-// Build the block that the tile at pos belongs to. turned says whether the block is
-// turned by 90 degrees.
-// Returns null, or an error message.
-function build_grid_block(player, pos, turned)
-{
 	local ox = pos.x / GRID_STEP * GRID_STEP
 	local oy = pos.y / GRID_STEP * GRID_STEP
+	local turned = (keys & shift_pressed) != 0
+	local text = null
+	if (keys & ctrl_pressed) {
+		prepare_grid(turned)
+		text = preview_block(player, ox, oy)
+	}
+	else {
+		text = build_grid_block(player, ox, oy, turned)
+	}
+	show_refusal(player, text, ox, oy)
+}
+
+// Build the block at (ox,oy). turned says whether the block is
+// turned by 90 degrees.
+// Returns null, or an error message.
+function build_grid_block(player, ox, oy, turned)
+{
 	prepare_grid(turned)
 	save_operations()
 	local waited = false

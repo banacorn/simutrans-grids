@@ -544,6 +544,54 @@ function test_below_zero()
 	level_block()
 }
 
+// Raise ("1") or drain ("-1") the water on the tile (x,y) of the block by one level, as the
+// public player. On dry land, "1" puts water at the height of the tile.
+function change_water(x, y, by)
+{
+	assert_equal(command_x(tool_change_water_height).work(player_x(1), at(x, y), by), null, "water at " + x + "," + y)
+}
+
+// Put a pond of one tile at this height on the tile (x,y) of the block, with a rim that is
+// one level higher.
+function make_pond(x, y, height)
+{
+	raise(LEFT + x, TOP + y, height)
+	for (local dy = -1; dy <= 1; dy++) {
+		for (local dx = -1; dx <= 1; dx++) {
+			if (dx != 0 || dy != 0) raise(LEFT + x + dx, TOP + y + dy, height + 1)
+		}
+	}
+	change_water(x, y, "1")
+	assert_equal(at(x, y).is_water(), true, "pond")
+	assert_equal(at(x, y).z, height, "height of the pond")
+}
+
+// Water matters only next to a track tile that changes, and there it always does.
+function test_water()
+{
+	// a pond in the corner of the block, higher than the station
+	make_pond(0, 0, 2)
+	news.clear()
+	assert_equal(station_at(1, 1, 0, "pond"), null, "pond, result")
+	local land = array(13, "0.0.0.0.0.0.0.0.0.0.0.0.0.")
+	land[0] = "2.3.0.0.0.0.0.0.0.0.0.0.0."
+	land[1] = "3.3.0.0.0.0.0.0.0.0.0.0.0."
+	assert_built(land, station_rails, "pond")
+	remove_station(false)
+	change_water(0, 0, "-1")
+	level_block()
+
+	// The player's track is as low as the pond, so the track tiles next to the pond would
+	// become water at that height.
+	make_pond(3, 5, 0)
+	local rail = way_desc_x.get_default_way_desc(wt_rail)
+	assert_equal(command_x.build_way(pl, at(5, 3), at(5, 6), rail, true), null, "track by the pond")
+	assert_no_station(1, 1, "The land is too steep for a train station", "track by the pond")
+	remove_way(5, 3, 5, 6, wt_rail)
+	change_water(3, 5, "-1")
+	level_block()
+}
+
 // What keeps the tool from building anywhere, and a refusal of the game, go to the news line.
 function test_messages()
 {
@@ -616,5 +664,5 @@ function start()
 	// in 1/100 credits: enough for the stations of all tests
 	pl.book_cash(100000000000)
 	load_tool("grid_station")
-	run_tests([test_station, test_turned, test_slopes, test_ends, test_other_heights, test_left_out, test_steep, test_track, test_pauses, test_money, test_messages, test_in_the_way, test_below_zero])
+	run_tests([test_station, test_turned, test_slopes, test_ends, test_other_heights, test_left_out, test_steep, test_track, test_pauses, test_money, test_messages, test_in_the_way, test_below_zero, test_water])
 }

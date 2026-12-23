@@ -221,6 +221,16 @@ function test_bridge()
 // Without any edge, there is nothing to build.
 function test_nothing_left()
 {
+	// 4 railways are in the way of every road from north to south
+	foreach (y in [1, 4, 7, 10]) {
+		build_rail(0, y, 12, y)
+	}
+	assert_refused(0, 0, null, "only dead ends left")
+	foreach (y in [1, 4, 7, 10]) {
+		local err = command_x(tool_remove_way).work(pl, ground(0, y), ground(12, y), "" + wt_rail)
+		assert_equal(err, null, "remove rail")
+	}
+
 	prepare_grid()
 	local blocked = {}
 	foreach (key in grid_road_keys) {
@@ -246,6 +256,6 @@ function start()
 	load_tool("grid_roads")
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
-	run_tests([test_outer_edge, test_inner_edge, test_limits, test_stop_edge, test_junction,
-		test_turned_block, test_lake, test_bridge, test_nothing_left, test_town_hall])
+	run_tests([test_nothing_left, test_outer_edge, test_inner_edge, test_limits, test_stop_edge, test_junction,
+		test_turned_block, test_lake, test_bridge, test_town_hall])
 }

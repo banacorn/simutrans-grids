@@ -75,6 +75,18 @@ function test_one_go()
 	assert_second_click(1, 1, 0, "one go")
 }
 
+// The game can refuse a part of the block for a reason that the tool does not check.
+function test_refused_by_the_game()
+{
+	local build = build_block
+	build_block = @(player, plan) "refused"
+	assert_refused(12, 0, "refused", "refused by the game")
+	// the game also refuses without a reason
+	build_block = @(player, plan) ""
+	assert_refused(12, 0, null, "refused without a reason")
+	build_block = build
+}
+
 // The land changes in a pause after the tool has planned the block.
 function test_changed_land()
 {
@@ -189,5 +201,5 @@ function start()
 	load_tool("grid_roads")
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
-	run_tests([test_one_go, test_changed_land, test_obstacles, test_no_pause, test_reserve])
+	run_tests([test_one_go, test_refused_by_the_game, test_changed_land, test_obstacles, test_no_pause, test_reserve])
 }

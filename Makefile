@@ -97,12 +97,14 @@ test-pakset: pakset $(GAME) | $(GAME_DIR)
 test-steam: all
 	scripts/test.sh
 
-# What a click of the stop tool costs. The results are in git, so git diff shows what a
+# What a click of each tool costs. The results are in git, so git diff shows what a
 # change of the tool does to them.
 benchmark: all $(GAME) | $(GAME_DIR)
 	scripts/test.sh $(GAME) $(GAME_DIR) benchmark
 	sed -n 's/^.*benchmark: //p' build/test-stop_cost_flat.log build/test-stop_cost_hills.log > benchmark/results.txt
 	cat benchmark/results.txt
+	sed -n 's/^.*benchmark: //p' build/test-grid_cost_flat.log build/test-grid_cost_hills.log > benchmark/grid-results.txt
+	cat benchmark/grid-results.txt
 
 install: all
 	scripts/install.sh install

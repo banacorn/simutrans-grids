@@ -63,3 +63,31 @@ function count_stops(left, top)
 	}
 	return count
 }
+
+// Include grid preparation on the first click. Later blocks share roads with
+// the blocks above and to the left, just as in tests/hills.
+function measure_grid_tool(terrain)
+{
+	if (terrain == "hills") raise_hills()
+	load_tool("grid_roads")
+	for (local top = 0; top <= 24; top += 12) {
+		for (local left = 0; left <= 24; left += 12) {
+			local name = terrain + " (" + left + "," + top + ")"
+			wait_for_operations()
+			local money = pl.get_current_net_wealth()
+			local operations = get_ops_total()
+			local result = work(pl, ground(left + 1, top + 1))
+			operations = get_ops_total() - operations
+			local credits = (money - pl.get_current_net_wealth()) / 100
+			assert_equal(result, null, name)
+			local roads = 0
+			for (local y = top; y <= top + 12; y++) {
+				for (local x = left; x <= left + 12; x++) {
+					if (ground(x, y).get_way_dirs(wt_road)) roads++
+				}
+			}
+			assert_equal(roads, 89, name + ", road tiles")
+			print("benchmark: " + name + ": " + credits + " credits, " + operations + " operations")
+		}
+	}
+}

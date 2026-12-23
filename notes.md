@@ -70,7 +70,7 @@ File names and line numbers are from the source of Simutrans 125.0.1, in `build/
 
 ## Measurements
 
-The operations of a grid block in this part are from before the `split-stops` branch, when the grid tool also built the stops and joined them. It does less now.
+The early measurements of grid blocks below are from before the `split-stops` branch, when the grid tool also built the stops and joined them. It does less now.
 
 The tool needs about 34,000 operations for a block on hills, down from about 226,000 before the `speedup` branch. The block is there 4 to 9 ms after the click, where it took about 3.5 seconds. The milliseconds are from a copy of the game without graphics, changed to select the tool and click, not from the Steam game. That change of the game is not in the repository. Operations are counted exactly: the same scenario gives the same numbers every time.
 
@@ -110,6 +110,8 @@ On a hilly map of 100x100 tiles with one town hall, the tool built 60 of the 64 
 A block that has to change a road that it shares with a turned block takes a little more. With every second block of the hills scenario turned, the 18 blocks of both patterns took up to 38,648 operations, and none of them needed a pause.
 
 The stop tool needs up to about 47,000 operations for the blocks of the benchmark, with the building. So it first saves up almost 50,000, if fewer than 49,000 are left. A click normally starts with at least 40,000, and then this takes one step of the game, about 0.2 seconds. If the game paused the tool before it builds, or too few operations are left to build, it saves up and plans a second time. If that does not work either, it refuses the click.
+
+`make benchmark` also measures the roads-only grid tool. `benchmark/grid-results.txt` records nine flat blocks and nine built on the same hills as `tests/hills`. Each map starts with a fresh tool, so (0,0) includes grid preparation. Subsequent clicks share roads with earlier blocks. Every block must end with 89 road tiles. The hills test separately checks the exact land, preview and cost.
 
 `make benchmark` measures a click of the stop tool on 18 blocks. It gives the same numbers every time. `benchmark/results.txt` has every block, and this is the summary from 2026-12-17: before the `stop-speedup` branch, after it, and after the `stop-credits` branch:
 

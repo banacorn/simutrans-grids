@@ -109,7 +109,7 @@ On a hilly map of 100x100 tiles with one town hall, the tool built 60 of the 64 
 
 A block that has to change a road that it shares with a turned block takes a little more. With every second block of the hills scenario turned, the 18 blocks of both patterns took up to 38,648 operations, and none of them needed a pause.
 
-The stop tool needs up to about 47,000 operations for the blocks of the benchmark, with the building. So it first saves up almost 50,000, if fewer than 49,000 are left. A click normally starts with at least 40,000, and then this takes one step of the game, about 0.2 seconds. If the game paused the tool before it builds, or too few operations are left to build, it saves up and plans a second time. If that does not work either, it refuses the click.
+The stop tool used up to about 47,000 operations for the blocks of the benchmark before the split, with the building. So it first saves up almost 50,000, if fewer than 49,000 are left. A click normally starts with at least 40,000, and then this takes one step of the game, about 0.2 seconds. If the game paused the tool before it builds, or too few operations are left to build, it saves up and plans a second time. If that does not work either, it refuses the click.
 
 `make benchmark` also measures the roads-only grid tool. `benchmark/grid-results.txt` records nine flat blocks and nine built on the same hills as `tests/hills`. Each map starts with a fresh tool, so (0,0) includes grid preparation. Subsequent clicks share roads with earlier blocks. Every block must end with 89 road tiles. The hills test separately checks the exact land, preview and cost.
 
@@ -142,6 +142,8 @@ A temporary piece on a road costs 1,200 credits with its removal, and one on lan
 Since the `split-stops` branch, the grid tool builds no stops. So 4 of the 5 blocks with houses start without any, and cost more than in this table.
 
 Compare the stops built and the tiles not covered too: a click that builds fewer stops is cheaper, but not better.
+
+The `cheaper-stops` branch made the 18 blocks cost **22,022 credits and 17,599 operations** per click on average, down from 23,444 credits and 41,934 operations (−6.1% and −58.0%). The most operations went from 80,222 to 23,004. All 18 blocks build the same stops and leave the same tiles uncovered as before. The credits fall because `join_stops` compares up to three trees by their price with removals, and keeps the cheapest. The minimum for these blocks is 21,956 credits on average. The tool misses it only on flat land with 3 stops missing, where `test_cost` in `tests/stops` expects 19,800 credits and a tree that crosses the block first would cost 18,600.
 
 ## Keeping it fast
 

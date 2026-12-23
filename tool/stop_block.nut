@@ -73,11 +73,20 @@ function pick_same_stop(name)
 	return pick_stop(names)
 }
 
+// Available buildings depend on the timeline month, or stay fixed
+// without a timeline. Cache descriptors only, never tiles or stations.
+road_month <- null
+extension_month <- null
+temporary_road <- null
+temporary_extension <- null
+
 // The cheapest stop that can be built on a road now. It is only for temporary pieces, so
 // it does not matter what it is for or how much fits in. A terminus cannot stand on a
 // road that goes on.
 function pick_road_piece()
 {
+	local month = world.use_timeline() ? world.get_time().raw : -1
+	if (road_month == month) return temporary_road
 	local best = null
 	foreach (good in good_desc_list_x()) {
 		local group = good.get_catg_index()
@@ -90,6 +99,8 @@ function pick_road_piece()
 			break
 		}
 	}
+	road_month = month
+	temporary_road = best
 	return best
 }
 
@@ -103,6 +114,8 @@ function tile_of(block, key)
 // ones are the cheapest in pak192.comic.
 function pick_extension()
 {
+	local month = world.use_timeline() ? world.get_time().raw : -1
+	if (extension_month == month) return temporary_extension
 	local best = null
 	foreach (good in good_desc_list_x()) {
 		// 0 is passengers, 1 is mail, and all others use the same buildings
@@ -118,6 +131,8 @@ function pick_extension()
 			break
 		}
 	}
+	extension_month = month
+	temporary_extension = best
 	return best
 }
 

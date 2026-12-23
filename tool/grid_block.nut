@@ -932,7 +932,7 @@ function choose_heights(land, limits)
 }
 
 // Work out which tiles have to change for these heights of the points.
-// Returns an error message, or the shapes that the tiles get, as [key, height, slope],
+// Returns an error message, or the shapes that the tiles get, as { key, z, slope },
 // without the tiles that already have their shape.
 function find_changes(land, heights, ox, oy)
 {
@@ -944,6 +944,8 @@ function find_changes(land, heights, ox, oy)
 	local sides = 0
 	local below = CLEAR_BELOW + settings.get_way_height_clearance()
 	local above = CLEAR_ABOVE + settings.get_way_height_clearance()
+	local square = square_x(ox, oy)
+	local flat = slope.flat
 	local up_north = dir.to_slope(dir.north)
 	local up_east = dir.to_slope(dir.east)
 	local up_south = dir.to_slope(dir.south)
@@ -954,7 +956,7 @@ function find_changes(land, heights, ox, oy)
 		// the final shape
 		local z = heights[kind.before]
 		local end = heights[kind.after]
-		local tile_slope = slope.flat
+		local tile_slope = flat
 		if (z > end) {
 			z = end
 			tile_slope = kind.vertical ? up_north : up_west
@@ -962,21 +964,29 @@ function find_changes(land, heights, ox, oy)
 		else if (z < end) {
 			tile_slope = kind.vertical ? up_south : up_east
 		}
-		if (z == ground && tile_slope == slopes[key]) {
-			continue
+		if (z == ground) {
+			if (tile_slope == slopes[key]) continue
 		}
-		shapes.append([key, z, tile_slope])
+		else {
+			// read_block covered the current clearance. Check only the
+			// extra levels below a lowered tile or above a raised one.
+			square.x = ox + kind.x
+			square.y = oy + kind.y
+			local first, last
+			if (z < ground) {
+				first = z - below
+				last = ground - below
+			}
+			else {
+				first = ground + above + 1
+				last = z + above + 1
+			}
+			for (local at = first; at < last; at++) {
+				if (square.get_tile_at_height(at)) clear = false
+			}
+		}
+		shapes.append({ key = key, z = z, slope = tile_slope })
 		sides = sides | kind.out
-		// read_block looked for bridges and tunnels around the ground as it is now
-		if (z != ground) {
-			local square = square_x(ox + kind.x, oy + kind.y)
-			for (local at = z - below; at < ground - below; at++) {
-				if (square.get_tile_at_height(at)) clear = false
-			}
-			for (local at = z + above; at > ground + above; at--) {
-				if (square.get_tile_at_height(at)) clear = false
-			}
-		}
 	}
 	if (shapes.len()) read_neighbours(land, ox, oy, sides)
 	// A flat tile at the height of the water can become water.
@@ -985,8 +995,8 @@ function find_changes(land, heights, ox, oy)
 		local offsets = [-ROW - 1, -ROW, -ROW + 1, -1, 1, ROW - 1, ROW, ROW + 1]
 		foreach (shape in shapes) {
 			foreach (d in offsets) {
-				local k = shape[0] + d
-				if (k in water && shape[1] <= zs[k]) {
+				local k = shape.key + d
+				if (k in water && shape.z <= zs[k]) {
 					return "There is water in the way of the grid block"
 				}
 			}
@@ -999,7 +1009,7 @@ function find_changes(land, heights, ox, oy)
 }
 
 // Put the slope changes that give the tiles these shapes in an order that the game
-// accepts, without making them. shapes holds [key, height, slope]. Every tile goes as
+// accepts, without making them. shapes holds { key, z, slope }. Every tile goes as
 // far as its neighbours allow, and then waits for them. zs and slopes are updated to
 // the result.
 // Appends { key, slope, z, dz, count } to changes: set this slope count times, first
@@ -1008,56 +1018,74 @@ function find_changes(land, heights, ox, oy)
 function order_changes(zs, slopes, shapes, changes)
 {
 	local total = 0
+	local east = 1
+	local south = ROW
+	local cliff = MAX_CLIFF
+	local flat = slope.flat
 	while (shapes.len() > 0) {
 		local unfinished = []
 		local before = total
 		foreach (shape in shapes) {
-			local key = shape[0]
-			local goal = shape[1]
+			local key = shape.key
+			local goal = shape.z
 			// A tile at the edge of the map never changes, so there are always four
 			// neighbours. "least" and "most" are what they allow.
-			local lowest = zs[key - ROW]
+			local lowest = zs[key - south]
 			local highest = lowest
-			local z = zs[key - 1]
+			local z = zs[key - east]
 			if (z < lowest) lowest = z
 			else if (z > highest) highest = z
-			z = zs[key + 1]
+			z = zs[key + east]
 			if (z < lowest) lowest = z
 			else if (z > highest) highest = z
-			z = zs[key + ROW]
+			z = zs[key + south]
 			if (z < lowest) lowest = z
 			else if (z > highest) highest = z
-			local least = highest - MAX_CLIFF
-			local most = lowest + MAX_CLIFF
+			local least = highest - cliff
+			local most = lowest + cliff
 
 			z = zs[key]
+			// A tilt or flattening at the current height needs just one command.
+			if (z == goal) {
+				local top = shape.slope == flat ? z : z + 1
+				if (top < least || top > most) {
+					unfinished.append(shape)
+					continue
+				}
+				shape.dz <- 0
+				shape.count <- 1
+				changes.append(shape)
+				slopes[key] = shape.slope
+				total++
+				continue
+			}
 			local tile_slope = slopes[key]
 			if (z > goal) {
 				// a sloped tile first becomes flat at its own height
 				local to = goal < least ? least : goal
-				if (tile_slope != slope.flat && z >= least && z <= most) {
+				if (tile_slope != flat && z >= least && z <= most) {
 					changes.append({ key = key, slope = slope.all_down_slope, z = z, dz = 0, count = 1 })
-					slopes[key] = tile_slope = slope.flat
+					slopes[key] = tile_slope = flat
 					total++
 				}
-				if (tile_slope == slope.flat && z > to && z - 1 <= most) {
+				if (tile_slope == flat && z > to && z - 1 <= most) {
 					changes.append({ key = key, slope = slope.all_down_slope, z = z, dz = -1, count = z - to })
 					total += z - to
 					zs[key] = z = to
 				}
 			}
-			else if (z < goal) {
+			else {
 				local to = goal > most ? most : goal
 				if (z < to && z + 1 >= least) {
 					changes.append({ key = key, slope = slope.all_up_slope, z = z, dz = 1, count = to - z })
 					total += to - z
-					slopes[key] = tile_slope = slope.flat
+					slopes[key] = tile_slope = flat
 					zs[key] = z = to
 				}
 			}
-			local goal_slope = shape[2]
+			local goal_slope = shape.slope
 			if (z == goal && tile_slope != goal_slope) {
-				local top = goal_slope == slope.flat ? z : z + 1
+				local top = goal_slope == flat ? z : z + 1
 				if (top >= least && top <= most) {
 					changes.append({ key = key, slope = goal_slope, z = z, dz = 0, count = 1 })
 					slopes[key] = tile_slope = goal_slope
@@ -1396,16 +1424,20 @@ function has_operations(plan)
 function change_land(player, ox, oy, changes)
 {
 	local pos = coord3d(0, 0, 0)
+	local kinds = grid_kinds
+	local set_slope = command_x.set_slope
 	foreach (change in changes) {
-		local kind = grid_kinds[change.key]
+		local kind = kinds[change.key]
 		pos.x = ox + kind.x
 		pos.y = oy + kind.y
 		pos.z = change.z
-		for (local i = 0; i < change.count; i++) {
-			local err = command_x.set_slope(player, pos, change.slope)
+		local remaining = change.count
+		while (true) {
+			local err = set_slope(player, pos, change.slope)
 			if (err != null) {
 				return err
 			}
+			if (--remaining == 0) break
 			pos.z += change.dz
 		}
 	}
@@ -1423,20 +1455,22 @@ function build_block(player, plan)
 	// Moving these costs fewer operations than making new ones for every command.
 	local pos = tile_x(0, 0, 0)
 	local end = coord3d(0, 0, 0)
-	local move = function(pos, spot) {
-		pos.x = ox + spot.x
-		pos.y = oy + spot.y
-		pos.z = zs[spot.key]
-	}
-
 	// The junctions at the ends keep their heights, so the plan knows them already.
-	local way_remover = command_x(tool_remove_way)
-	foreach (side in plan.freed) {
-		move(pos, side.a)
-		move(end, side.b)
-		local err = way_remover.work(player, pos, end, "" + wt_road)
-		if (err != null) {
-			return err
+	if (plan.freed.len()) {
+		local way_remover = command_x(tool_remove_way)
+		foreach (side in plan.freed) {
+			local a = side.a
+			local b = side.b
+			pos.x = ox + a.x
+			pos.y = oy + a.y
+			pos.z = zs[a.key]
+			end.x = ox + b.x
+			end.y = oy + b.y
+			end.z = zs[b.key]
+			local err = way_remover.work(player, pos, end, "" + wt_road)
+			if (err != null) {
+				return err
+			}
 		}
 	}
 
@@ -1445,13 +1479,20 @@ function build_block(player, plan)
 	if (err != null) {
 		return err
 	}
+	local build_road = command_x.build_road
 	foreach (line in plan.commands) {
-		move(pos, line.a)
-		move(end, line.b)
+		local a = line.a
+		local b = line.b
+		pos.x = ox + a.x
+		pos.y = oy + a.y
+		pos.z = zs[a.key]
+		end.x = ox + b.x
+		end.y = oy + b.y
+		end.z = zs[b.key]
 		local road = "road" in line ? line.road : plan.road
 		// Without keep_city_roads, the game keeps a road that is faster.
 		local upgrade = "upgrade" in line
-		err = command_x.build_road(player, pos, end, road, true, upgrade)
+		err = build_road(player, pos, end, road, true, upgrade)
 		if (err != null) {
 			return err
 		}

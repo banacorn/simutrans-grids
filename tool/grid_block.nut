@@ -436,6 +436,13 @@ const ROAD_DOES_NOT_FIT = "A road or the map edge does not fit the grid block"
 const CLEAR_BELOW = 2
 const CLEAR_ABOVE = 1
 
+// Both square queries use only x and y. Share those coordinates with the
+// object iterator, setting z to the ground height before iterating.
+class road_square_x extends tile_object_list_x {
+	get_ground_tile = square_x.get_ground_tile
+	get_tile_at_height = square_x.get_tile_at_height
+}
+
 // Read the road tiles of the block. read_neighbours reads the rest, if it is needed.
 // ox and oy are the map coordinates of the block's tile (0,0).
 // Returns a table:
@@ -469,29 +476,31 @@ function read_block(player, ox, oy)
 	local size = world.get_size()
 	local right = size.x - 1
 	local bottom = size.y - 1
-	local at_edge = ox == 0 || oy == 0 || ox + GRID_STEP == right || oy + GRID_STEP == bottom
+	// Only the outer rows and columns can be at a map edge.
+	local edge = 0
+	if (ox == 0) edge = edge | dir.west
+	if (oy == 0) edge = edge | dir.north
+	if (ox + GRID_STEP == right) edge = edge | dir.east
+	if (oy + GRID_STEP == bottom) edge = edge | dir.south
 	// the levels below and above a road tile where a bridge or tunnel is too close
 	local clearance = settings.get_way_height_clearance()
-	local levels = []
-	for (local offset = -CLEAR_BELOW - clearance; offset <= CLEAR_ABOVE + clearance; offset++) {
-		if (offset != 0) {
-			levels.append(offset)
-		}
-	}
 	local harmless = harmless_objects
-	// Moving these costs fewer operations than making new ones for every tile.
-	local square = square_x(0, 0)
-	local objects = tile_object_list_x(0, 0, 0)
+	local way_type = mo_way
+	local road_type = wt_road
+	// Keep the offsets in local registers for the clearance checks on every tile.
+	local one = 1
+	local two = 2
+	local three = 3
+	local four = 4
+	// Moving this costs fewer operations than making new ones for every tile.
+	local square = road_square_x(ox, oy, 0)
 
 	foreach (row, kinds in grid_rows) {
 		// The road tiles are inside the map: the click checks that the block fits.
-		local y = oy + row - 1
-		square.y = y
-		objects.y = y
+		square.y = oy + row - 1
 		foreach (kind in kinds) {
 			local key = kind.key
-			local x = ox + kind.x
-			square.x = x
+			square.x = ox + kind.x
 			local tile = square.get_ground_tile()
 			local z = tile.z
 			zs[key] = z
@@ -512,20 +521,19 @@ function read_block(player, ox, oy)
 					else level = false
 				}
 			}
-			local is_fixed = at_edge && (x == 0 || y == 0 || x == right || y == bottom)
-			objects.x = x
-			objects.z = z
-			foreach (object in objects) {
+			local is_fixed = kind.out & edge
+			square.z = z
+			foreach (object in square) {
 				local type = object.get_type()
-				if (type == mo_way) {
+				if (type == way_type) {
 					is_fixed = true
-					if (object.get_waytype() == wt_road) {
+					if (object.get_waytype() == road_type) {
 						local desc = object.get_desc()
 						local cost = desc.get_cost()
 						road_cost += cost
 						if (cost > dearest_road) dearest_road = cost
 						roads[key] <- desc
-						if (kind.junction && kind.out && (tile.get_way_dirs(wt_road) & kind.out) != 0) {
+						if (kind.junction && kind.out && (tile.get_way_dirs(road_type) & kind.out) != 0) {
 							outward[key] <- true
 						}
 						continue
@@ -542,8 +550,18 @@ function read_block(player, ox, oy)
 			if (is_fixed) {
 				fixed.append(key)
 			}
-			foreach (offset in levels) {
-				if (square.get_tile_at_height(z + offset)) blocked[key] <- SOMETHING_IN_THE_WAY
+			// CLEAR_BELOW = 2 and CLEAR_ABOVE = 1, plus 0, 1 or 2 levels
+			// of clearance on both sides. Separate checks save loop overhead.
+			if (square.get_tile_at_height(z - two)) blocked[key] <- SOMETHING_IN_THE_WAY
+			if (square.get_tile_at_height(z - one)) blocked[key] <- SOMETHING_IN_THE_WAY
+			if (square.get_tile_at_height(z + one)) blocked[key] <- SOMETHING_IN_THE_WAY
+			if (clearance) {
+				if (square.get_tile_at_height(z - three)) blocked[key] <- SOMETHING_IN_THE_WAY
+				if (square.get_tile_at_height(z + two)) blocked[key] <- SOMETHING_IN_THE_WAY
+				if (clearance == two) {
+					if (square.get_tile_at_height(z - four)) blocked[key] <- SOMETHING_IN_THE_WAY
+					if (square.get_tile_at_height(z + three)) blocked[key] <- SOMETHING_IN_THE_WAY
+				}
 			}
 		}
 	}

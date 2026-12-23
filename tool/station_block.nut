@@ -144,6 +144,35 @@ function top_corner(s)
 	return max(max(s % 3, s / 3 % 3), max(s / 9 % 3, s / 27))
 }
 
+// The heights of a tile at the two ends of its road, north or west first. An edge
+// that is not level counts as its middle, rounded down.
+function edge_heights(land, vertical)
+{
+	// the slope holds the height of each corner as a digit in base 3
+	local sw = land.slope % 3
+	local se = land.slope / 3 % 3
+	local ne = land.slope / 9 % 3
+	local nw = land.slope / 27
+	if (vertical) {
+		return [land.z + (nw + ne) / 2, land.z + (sw + se) / 2]
+	}
+	return [land.z + (nw + sw) / 2, land.z + (ne + se) / 2]
+}
+
+// The shape of a tile whose road has these heights at its two ends.
+function ramp_shape(heights, vertical)
+{
+	local first = heights[0]
+	local second = heights[1]
+	if (first == second) {
+		return { z = first, slope = slope.flat }
+	}
+	if (first > second) {
+		return { z = second, slope = dir.to_slope(vertical ? dir.north : dir.west) }
+	}
+	return { z = first, slope = dir.to_slope(vertical ? dir.south : dir.east) }
+}
+
 // The four ends of the through tracks, as { key, vertical, inward }: inward is the index
 // in edge_heights of the edge towards the station.
 function track_ends(layout)

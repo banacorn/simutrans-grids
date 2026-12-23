@@ -36,6 +36,8 @@ grid_rows <- null
 // the same tiles in one list by key, null on tiles without a road
 grid_kinds <- null
 grid_road_keys <- null
+// The road tiles between flat points, without the gaps.
+grid_ramps <- null
 
 // Roads climb between points. A point is a flat tile, or the edge between two ramps:
 // "side" is then the side of the tile that it is on.
@@ -165,9 +167,11 @@ function prepare_grid(turned = false)
 	}
 
 	local road_keys = []
+	local ramps = []
 	foreach (key, kind in kinds) {
 		if (kind != null) {
 			road_keys.append(key)
+			if (!kind.flat) ramps.append(kind)
 			kind.out <- (kind.y == 0 ? dir.north : 0) | (kind.x == GRID_STEP ? dir.east : 0)
 				| (kind.y == GRID_STEP ? dir.south : 0) | (kind.x == 0 ? dir.west : 0)
 		}
@@ -228,7 +232,7 @@ function prepare_grid(turned = false)
 	}
 	other.append(across_ring)
 	made = {
-		rows = rows, other = other, kinds = kinds, road_keys = road_keys, points = points,
+		rows = rows, other = other, ramps = ramps, kinds = kinds, road_keys = road_keys, points = points,
 		short_roads = short_roads, long_roads = long_roads, links = links,
 		roads = roads, sides = sides, edges = edges
 	}
@@ -243,6 +247,7 @@ function use_grid(made)
 	grid_rows = made.rows
 	grid_kinds = made.kinds
 	grid_road_keys = made.road_keys
+	grid_ramps = made.ramps
 	grid_points = made.points
 	grid_short_roads = made.short_roads
 	grid_long_roads = made.long_roads
@@ -305,8 +310,13 @@ function leave_gaps(blocked, outward = {})
 	}
 
 	local road_keys = []
+	local ramps = []
 	foreach (key in grid_road_keys) {
-		if (key in built) road_keys.append(key)
+		if (key in built) {
+			road_keys.append(key)
+			local kind = grid_kinds[key]
+			if (!kind.flat) ramps.append(kind)
+		}
 	}
 	local short_roads = []
 	foreach (road in grid_short_roads) {
@@ -326,6 +336,7 @@ function leave_gaps(blocked, outward = {})
 		if (side.keys[0] in built && side.keys[4] in built) sides.append(side)
 	}
 	grid_road_keys = road_keys
+	grid_ramps = ramps
 	grid_short_roads = short_roads
 	grid_long_roads = long_roads
 	grid_links = links
@@ -333,35 +344,6 @@ function leave_gaps(blocked, outward = {})
 	grid_edges = edges
 	grid_roads = edges
 	return null
-}
-
-// The heights of a tile at the two ends of its road, north or west first. An edge
-// that is not level counts as its middle, rounded down.
-function edge_heights(land, vertical)
-{
-	// the slope holds the height of each corner as a digit in base 3
-	local sw = land.slope % 3
-	local se = land.slope / 3 % 3
-	local ne = land.slope / 9 % 3
-	local nw = land.slope / 27
-	if (vertical) {
-		return [land.z + (nw + ne) / 2, land.z + (sw + se) / 2]
-	}
-	return [land.z + (nw + sw) / 2, land.z + (ne + se) / 2]
-}
-
-// The shape of a tile whose road has these heights at its two ends.
-function ramp_shape(heights, vertical)
-{
-	local first = heights[0]
-	local second = heights[1]
-	if (first == second) {
-		return { z = first, slope = slope.flat }
-	}
-	if (first > second) {
-		return { z = second, slope = dir.to_slope(vertical ? dir.north : dir.west) }
-	}
-	return { z = first, slope = dir.to_slope(vertical ? dir.south : dir.east) }
 }
 
 // The objects that can be on a road tile without being in the way: always if true,
@@ -689,28 +671,30 @@ function free_sides(player, land, ox, oy)
 // Returns null if a fixed tile does not have a shape that the block can use.
 function fixed_limits(land)
 {
+	local kinds = grid_kinds
+	local zs = land.zs
+	local slopes = land.slopes
+	local flat = slope.flat
 	local high = array(grid_points.len(), NO_LIMIT)
 	local low = array(grid_points.len(), -NO_LIMIT)
 	foreach (key in land.fixed) {
-		local kind = grid_kinds[key]
-		local first = land.zs[key]
+		local kind = kinds[key]
+		local first = zs[key]
 		local second = first
-		local tile_slope = land.slopes[key]
-		if (tile_slope != slope.flat) {
+		local tile_slope = slopes[key]
+		if (tile_slope != flat) {
 			if (kind.flat) {
 				return null
 			}
-			local heights = edge_heights({ z = first, slope = tile_slope }, kind.vertical)
-			local shape = ramp_shape(heights, kind.vertical)
-			if (abs(heights[0] - heights[1]) > 1 || shape.z != first || shape.slope != tile_slope) {
-				return null
-			}
-			first = heights[0]
-			second = heights[1]
+			// Only a single rise or fall along the road is usable.
+			if (tile_slope == dir.to_slope(kind.vertical ? dir.north : dir.west)) first++
+			else if (tile_slope == dir.to_slope(kind.vertical ? dir.south : dir.east)) second++
+			else return null
 		}
 		local i = kind.before
 		if (first < high[i]) high[i] = first
 		if (first > low[i]) low[i] = first
+		if (kind.flat) continue
 		i = kind.after
 		if (second < high[i]) high[i] = second
 		if (second > low[i]) low[i] = second
@@ -728,10 +712,13 @@ function limit_ramps(high, low)
 	local short_roads = grid_short_roads
 	local long_roads = grid_long_roads
 	// 1. The flat tiles at the two ends of each road follow its edges.
+	// fixed_limits sets both bounds together. With no fixed edge on a
+	// road there is nothing to propagate from its interior in this pass.
 	foreach (road in short_roads) {
 		local i = road.i
 		local j = road.j
 		local m = road.m
+		if (high[m] == NO_LIMIT) continue
 		local z = high[m] + 1
 		if (high[i] > z) high[i] = z
 		if (high[j] > z) high[j] = z
@@ -746,6 +733,7 @@ function limit_ramps(high, low)
 		local q = high[road.q]
 		local r = high[road.r]
 		local s = high[road.s]
+		if (p == NO_LIMIT && q == NO_LIMIT && r == NO_LIMIT && s == NO_LIMIT) continue
 		// the least of p + 1, q + 2, r + 3 and s + 4
 		local z = s + 1
 		if (r < z) z = r
@@ -845,23 +833,46 @@ function limit_ramps(high, low)
 	}
 }
 
-// If the natural heights already fit, neither pass of limit_ramps can
-// change them. Only the roads left after cutting out gaps matter.
-function heights_fit(heights, limits)
+// The caller has checked the natural heights against the fixed points.
+// A two-level step needs just its lower end raised by one in the raised
+// plan, and its higher end lowered by one in the lowered plan, provided
+// neither adjustment has to travel any further. Check both plans: if they
+// fit the fixed points too, the natural heights already lie inside the
+// propagated fixed limits. The full calculation would give the same plans.
+function try_simple_heights(heights, limits)
 {
-	local kinds = grid_kinds
-	foreach (key in grid_road_keys) {
-		local kind = kinds[key]
-		local rise = heights[kind.before] - heights[kind.after]
-		if (rise < -1 || rise > 1) return false
-	}
-	if (limits != null) {
-		local low = limits.low
-		local high = limits.high
-		foreach (i, z in heights) {
-			if (z < low[i] || z > high[i]) return false
+	local zero = 0
+	local one = 1
+	local two = 2
+	local uphill = array(heights.len(), false)
+	local downhill = array(heights.len(), false)
+	local raise = {}
+	local lower = {}
+	foreach (kind in grid_ramps) {
+		local i = kind.before
+		local j = kind.after
+		local rise = heights[j] - heights[i]
+		if (rise == zero) continue
+		if (rise < zero) {
+			local swap = i
+			i = j
+			j = swap
+			rise = -rise
 		}
+		uphill[i] = downhill[j] = true
+		if (rise == one) continue
+		if (rise > two) return false
+		raise[i] <- true
+		lower[j] <- true
 	}
+	foreach (i, unused in raise) {
+		if (downhill[i] || (limits != null && limits.high[i] == heights[i])) return false
+	}
+	foreach (i, unused in lower) {
+		if (uphill[i] || (limits != null && limits.low[i] == heights[i])) return false
+	}
+	// The midpoint rounds up, so only the raises survive.
+	foreach (i, unused in raise) heights[i]++
 	return true
 }
 
@@ -873,8 +884,15 @@ function choose_heights(land, limits)
 {
 	local zs = land.zs
 	local slopes = land.slopes
-	local heights = []
-	foreach (point in grid_points) {
+	local heights = array(grid_points.len())
+	local low = limits == null ? null : limits.low
+	local high = limits == null ? null : limits.high
+	local fits = true
+	local radix = 3
+	local south = SIDE_SOUTH
+	local northeast = radix * radix
+	local two = 2
+	foreach (i, point in grid_points) {
 		local key = point.key
 		local z = zs[key]
 		// An edge that is not level counts as its middle, rounded down. The slope
@@ -882,14 +900,16 @@ function choose_heights(land, limits)
 		// then south-east and north-east.
 		if (point.side && slopes[key]) {
 			local corners = slopes[key]
-			z += ((point.side == SIDE_SOUTH ? corners : corners / 9) % 3 + corners / 3 % 3) / 2
+			z += ((point.side == south ? corners : corners / northeast) % radix + corners / radix % radix) / two
 		}
-		heights.append(z)
+		heights[i] = z
+		if (limits) {
+			if (z < low[i]) fits = false
+			if (z > high[i]) fits = false
+		}
 	}
-	if (heights_fit(heights, limits)) return heights
+	if (fits && try_simple_heights(heights, limits)) return heights
 	if (limits != null) {
-		local high = limits.high
-		local low = limits.low
 		limit_ramps(high, low)
 		foreach (i, z in heights) {
 			if (low[i] > high[i]) {

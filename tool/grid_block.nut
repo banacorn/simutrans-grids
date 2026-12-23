@@ -1204,6 +1204,10 @@ function lay_cost(current, key, road, keep_faster)
 // The price of the dearest stone in the pakset, in 1/100 credits.
 const STONE_COST = 100000
 
+// The price of removing a stop, in 1/100 credits, which scripts cannot read. It is
+// cost_multiply_remove_haus in the pakset's simuconf.tab.
+const REMOVE_STOP_COST = 100000
+
 // About what building a planned block costs, in 1/100 credits. It looks at every
 // tile, so it is closer than block_cost, and not less than the real cost. It takes
 // too many operations for a click that builds.

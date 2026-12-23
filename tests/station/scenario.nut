@@ -582,8 +582,8 @@ function test_in_the_way()
 
 function start()
 {
-	// in 1/100 credits: enough for the station
-	pl.book_cash(100000000)
+	// in 1/100 credits: enough for the stations of all tests
+	pl.book_cash(100000000000)
 	load_tool("grid_station")
 	run_tests([test_station, test_turned, test_slopes, test_ends, test_other_heights, test_left_out, test_steep, test_track, test_pauses, test_money, test_messages, test_in_the_way])
 }

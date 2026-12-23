@@ -17,7 +17,7 @@ scripts/                      install, build and test scripts
 workshop/                     files for the pakset on the Steam Workshop
 tests/<name>/scenario.nut     an in-game test scenario, with its own map
 tests/helpers.nut             the helpers that the scenarios share
-benchmark/                    scenarios that measure the stop tool, and their results
+benchmark/                    scenarios that measure both tools, and their results
 build/                        generated files (Simutrans source, makeobj, paks); not tracked
 ```
 
@@ -39,7 +39,7 @@ Requirements: a C++ compiler (Apple clang, or g++ on Linux), `make`, `pkg-config
 | `make uninstall` | Removes the links and restores `menuconf.tab` from its backup. |
 | `make test` | Installs the mod into a test copy of the game and checks the toolbars that the game builds. Then runs each scenario in `tests/` in the game, with a separate user folder in `build/`, then stops the game. It uses a build of Simutrans 125.0.1 without graphics, so no window opens, and its own game folder, `build/game`, so it does not need Steam. The first run builds the game and downloads pak192.comic 0.7.2 (162 MB). |
 | `make test-pakset` | Builds the pakset of `make pakset`, starts the game of `make test` with it, and checks the toolbars that the game builds. |
-| `make benchmark` | Measures what a click of the stop tool costs on 18 blocks, in credits and script operations, and writes it to `benchmark/results.txt`. Run it after a change of the tool: `git diff` then shows what got cheaper or dearer. It uses the same game as `make test`, and takes about a minute. |
+| `make benchmark` | Measures credits and script operations per click on 18 blocks per tool. Grid results go to `benchmark/grid-results.txt` and stop results to `benchmark/results.txt`. Run it after a change to either tool so `git diff` shows what got cheaper or dearer. It uses the same game as `make test`, and takes about a minute. |
 | `make test-steam` | Runs the same scenarios in the Steam game. A game window opens for a few seconds per scenario. |
 
 GitHub runs `make check`, `make test` and `make test-pakset` on every push (`.github/workflows/test.yml`).

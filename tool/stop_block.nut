@@ -948,27 +948,30 @@ function join_stops(block, goals)
 // tile out of the kinds, and leave out the pieces after it. Returns how many stops are
 // there, or an error message if a piece could not be removed.
 // do_work makes sure that the game does not pause the script while the pieces are there.
-function build_stops(player, block, goals, pieces)
+function build_stops(player, block, goals, pieces, update_coverage = true)
 {
 	local temporary = []
 	local built = []
+	local tiles = block.tiles, kinds = block.kinds, building = mo_building
 	foreach (key in pieces) {
-		local tile = tile_of(block, key)
+		local tile = tiles[key]
 		local is_goal = goals.find(key) != null
 		// The map may have changed since the tool read it. The game would accept a stop
 		// that is there already.
-		if (tile.find_object(mo_building) != null
-			|| command_x.build_station(player, tile, is_goal ? block.stop : block.kinds[key] == ON_ROAD ? block.road_piece : block.extension) != null) {
+		if (tile.find_object(building) != null
+			|| command_x.build_station(player, tile, is_goal ? block.stop : kinds[key] == ON_ROAD ? block.road_piece : block.extension) != null) {
 			close_tile(block, key)
 			break
 		}
-		local station = tile_of(block, key).get_halt().id
+		// A foundation can change the ground height. Roads stay in place.
+		if (kinds[key] == ON_LAND) tile = tile_of(block, key)
+		local station = tile.get_halt().id
 		if (block.station == null) {
 			block.station = station
 		}
 		// On the outer roads a piece can join a station outside the block instead.
 		if (station != block.station) {
-			temporary.append(key)
+			temporary.append(tile)
 			close_tile(block, key)
 			break
 		}
@@ -977,15 +980,15 @@ function build_stops(player, block, goals, pieces)
 			built.append(key)
 		}
 		else {
-			temporary.append(key)
+			temporary.append(tile)
 		}
 	}
 	local remover = command_x(tool_remover)
 	local err = null
-	foreach (key in temporary) {
+	foreach (tile in temporary) {
 		// the tool removes one thing at a time, and a city car before the stop
-		while (tile_of(block, key).find_object(mo_building) != null) {
-			local remove_err = remover.work(player, tile_of(block, key))
+		while (tile.find_object(building) != null) {
+			local remove_err = remover.work(player, tile)
 			if (remove_err != null) {
 				err = remove_err
 				break
@@ -998,7 +1001,7 @@ function build_stops(player, block, goals, pieces)
 	// not earlier, because it takes operations
 	foreach (key in built) {
 		block.starts.append(key)
-		cover(block, key % ROW - 1, key / ROW - 1)
+		if (update_coverage) cover(block, key % ROW - 1, key / ROW - 1)
 	}
 	return built.len()
 }
@@ -1019,7 +1022,7 @@ function keep_whole_quarters(player, block, open, chosen, added)
 			cover_rows(rows, key % ROW - 1, key / ROW - 1)
 		}
 		foreach (index, middle in QUARTERS) {
-			if (quarter_open(rows, middle).reduce(@(all, row) all | row) == 0) {
+			if (!quarter_has_land(rows, middle)) {
 				continue
 			}
 			foreach (i, key in chosen.stops) {
@@ -1120,12 +1123,14 @@ function do_work(player, pos, end, keys)
 	}
 	local block = plan.block
 	local chosen = plan.chosen
-	local open = clone block.open
+	// Keep the original coverage for cleanup if only some stops get built.
 	local before = block.starts.len()
-	local built = build_stops(player, block, chosen.stops, plan.pieces)
+	local built = build_stops(player, block, chosen.stops, plan.pieces, false)
 	if (typeof built == "string") {
 		return built
 	}
-	local count = keep_whole_quarters(player, block, open, chosen, block.starts.slice(before))
+	// Only a partial build can invalidate the planned coverage.
+	if (built == chosen.stops.len()) return null
+	local count = keep_whole_quarters(player, block, block.open, chosen, block.starts.slice(before))
 	return typeof count == "string" ? count : null
 }

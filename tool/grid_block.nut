@@ -81,45 +81,56 @@ function prepare_grid(turned = false)
 		use_grid(made)
 		return
 	}
-	// The loops below work on the grid that is not turned. key_of and spot swap x and y.
-	local key_of = turned ? @(x, y) tile_key(y, x) : tile_key
+	// The loops work on the unturned grid. Turning swaps the two strides.
+	local east = turned ? ROW : 1
+	local south = turned ? 1 : ROW
+	local origin = tile_key(0, 0)
 	local kinds = array(ROW * ROW)
 	local points = []
-	local add_tile = function(x, y, flat, junction, vertical, before, after) {
-		local key = key_of(x, y)
-		kinds[key] = {
-			key = key,
-			x = turned ? y : x, y = turned ? x : y, flat = flat, junction = junction,
-			vertical = vertical != turned, before = before, after = after
-		}
-	}
-
 	// the flat tiles: junctions, corners and the places for stops
-	local flat_xs = [[0, 6, 12], [0, 3, 6, 9, 12], [0, 6, 12], [0, 3, 6, 9, 12], [0, 6, 12]]
-	local point_at = {}
+	local flat_xs = [grid_road_xs, grid_road_ys, grid_road_xs, grid_road_ys, grid_road_xs]
 	foreach (row, xs in flat_xs) {
 		foreach (x in xs) {
 			local i = points.len()
-			point_at[key_of(x, 3 * row)] <- i
-			points.append({ key = key_of(x, 3 * row), side = 0 })
-			add_tile(x, 3 * row, true, x % 6 == 0, false, i, i)
+			local key = origin + x * east + 3 * row * south
+			points.append({ key = key, side = 0 })
+			local junction = x % 6 == 0
+			local tx = turned ? 3 * row : x
+			local ty = turned ? x : 3 * row
+			local out = (ty == 0 ? dir.north : 0) | (tx == GRID_STEP ? dir.east : 0)
+				| (ty == GRID_STEP ? dir.south : 0) | (tx == 0 ? dir.west : 0)
+			kinds[key] = { key = key, x = tx, y = ty, flat = true, junction = junction,
+				out = out, vertical = turned, before = i, after = i }
 		}
 	}
 
 	// the ramps between two flat tiles, from (x,y) to the east or south
 	local short_roads = []
 	local long_roads = []
-	local add_ramps = function(x, y, dx, dy, count) {
-		local first = point_at[key_of(x, y)]
-		local last = point_at[key_of(x + (count + 1) * dx, y + (count + 1) * dy)]
+	local add_ramps = function(x, y, down, count) {
+		local start = origin + x * east + y * south
+		local vertical = down != turned
+		local step = vertical ? ROW : 1
+		local side = vertical ? SIDE_SOUTH : SIDE_EAST
+		local tx = turned ? y : x
+		local ty = turned ? x : y
+		local finish = start + (count + 1) * step
+		// Ramps touch only the sides common to both endpoints.
+		local out = kinds[start].out & kinds[finish].out
+		local first = kinds[start].before
+		local last = kinds[finish].before
 		local before = first
 		for (local i = 1; i <= count; i++) {
+			local key = start + i * step
 			local after = last
 			if (i < count) {
 				after = points.len()
-				points.append({ key = key_of(x + i * dx, y + i * dy), side = (dx == 0) != turned ? SIDE_SOUTH : SIDE_EAST })
+				points.append({ key = key, side = side })
 			}
-			add_tile(x + i * dx, y + i * dy, false, false, dx == 0, before, after)
+			if (vertical) ty++
+			else tx++
+			kinds[key] = { key = key, x = tx, y = ty, flat = false, junction = false,
+				out = out, vertical = vertical, before = before, after = after }
 			before = after
 		}
 		local edge = points.len() - 1
@@ -129,7 +140,7 @@ function prepare_grid(turned = false)
 		else {
 			long_roads.append({ i = first, j = last, p = edge - 3, q = edge - 2, r = edge - 1, s = edge })
 		}
-		return { i = first, j = last, n = count, key = key_of(x + dx, y + dy) }
+		return { i = first, j = last, n = count, key = start + step }
 	}
 	local back = @(link) { i = link.j, j = link.i, n = link.n, key = link.key }
 
@@ -139,18 +150,18 @@ function prepare_grid(turned = false)
 	foreach (row, xs in flat_xs) {
 		local links = []
 		for (local i = 1; i < xs.len(); i++) {
-			links.append(add_ramps(xs[i - 1], 3 * row, 1, 0, xs[i] - xs[i - 1] - 1))
+			links.append(add_ramps(xs[i - 1], 3 * row, false, xs[i] - xs[i - 1] - 1))
 		}
 		for (local i = links.len() - 1; i >= 0; i--) {
 			links.append(back(links[i]))
 		}
 		across.append(links)
 		if (row < 4) {
-			local south = []
+			local links_south = []
 			foreach (x in grid_road_xs) {
-				south.append(add_ramps(x, 3 * row, 0, 1, 2))
+				links_south.append(add_ramps(x, 3 * row, true, 2))
 			}
-			down.append(south)
+			down.append(links_south)
 		}
 	}
 	local links = []
@@ -167,70 +178,67 @@ function prepare_grid(turned = false)
 	}
 
 	local road_keys = []
+	local rows = [[]] // row 0 is the ring above the block
+	local other = []
 	local ramps = []
-	foreach (key, kind in kinds) {
-		if (kind != null) {
+	// Visit only roads, in tile order. Between full rows only the
+	// north-south roads cross the row.
+	local columns = turned ? grid_road_ys : grid_road_xs
+	local spacing = turned ? grid_road_xs[1] : grid_road_ys[1]
+	local full = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+	local ring = [-1, GRID_STEP + 1]
+	local across_ring = [-1]
+	across_ring.extend(full)
+	across_ring.append(GRID_STEP + 1)
+	local between = [-1]
+	foreach (x in full) {
+		if (columns.find(x) == null) between.append(x)
+	}
+	between.append(GRID_STEP + 1)
+	other.append(across_ring)
+	for (local y = 0; y <= GRID_STEP; y++) {
+		local row = []
+		local start = tile_key(0, y)
+		local xs = y % spacing == 0 ? full : columns
+		foreach (x in xs) {
+			local key = start + x
+			local kind = kinds[key]
+			row.append(kind)
 			road_keys.append(key)
 			if (!kind.flat) ramps.append(kind)
-			kind.out <- (kind.y == 0 ? dir.north : 0) | (kind.x == GRID_STEP ? dir.east : 0)
-				| (kind.y == GRID_STEP ? dir.south : 0) | (kind.x == 0 ? dir.west : 0)
 		}
+		rows.append(row)
+		other.append(xs == full ? ring : between)
 	}
-	local spot = @(p) { x = turned ? p[1] : p[0], y = turned ? p[0] : p[1], key = key_of(p[0], p[1]) }
+	other.append(across_ring)
+	// Walk each line by key.
 	local roads = []
 	foreach (x in grid_road_xs) {
-		roads.append({ a = spot([x, 0]), b = spot([x, GRID_STEP]) })
-	}
-	foreach (y in grid_road_ys) {
-		roads.append({ a = spot([0, y]), b = spot([GRID_STEP, y]) })
-	}
-	local sides = []
-	foreach (x in [0, GRID_STEP]) {
-		foreach (y in [0, 6]) {
-			local keys = []
-			for (local i = 1; i <= 5; i++) {
-				keys.append(key_of(x, y + i))
-			}
-			sides.append({ a = spot([x, y]), b = spot([x, y + 6]), middle = key_of(x, y + 3), keys = keys })
-		}
+		local start = origin + x * east
+		roads.append({ a = kinds[start], b = kinds[start + GRID_STEP * south] })
 	}
 	local edges = []
 	foreach (y in grid_road_ys) {
+		local start = origin + y * south
+		roads.append({ a = kinds[start], b = kinds[start + GRID_STEP * east] })
 		foreach (x in [0, 6]) {
-			local keys = []
-			for (local i = 1; i <= 5; i++) {
-				keys.append(key_of(x + i, y))
-			}
-			edges.append({ a = spot([x, y]), b = spot([x + 6, y]), keys = keys })
+			local a = start + x * east
+			edges.append({ a = kinds[a], b = kinds[a + 6 * east],
+				keys = [a + east, a + 2 * east, a + 3 * east, a + 4 * east, a + 5 * east] })
 		}
 	}
+	local sides = []
 	foreach (x in grid_road_xs) {
+		local a = origin + x * east
 		foreach (y in [0, 3, 6, 9]) {
-			edges.append({ a = spot([x, y]), b = spot([x, y + 3]), keys = [key_of(x, y + 1), key_of(x, y + 2)] })
+			edges.append({ a = kinds[a], b = kinds[a + 3 * south], keys = [a + south, a + 2 * south] })
+			if (x != 6 && y % 6 == 0) {
+				sides.append({ a = kinds[a], b = kinds[a + 6 * south], middle = a + 3 * south,
+					keys = [a + south, a + 2 * south, a + 3 * south, a + 4 * south, a + 5 * south] })
+			}
+			a += 3 * south
 		}
 	}
-	// For each row of the block, its road tiles in order of x. For each row of the
-	// block and the ring, the columns from -1 to 13 without a road, for read_neighbours.
-	local rows = [[]]
-	local across_ring = []
-	for (local x = -1; x <= GRID_STEP + 1; x++) {
-		across_ring.append(x)
-	}
-	local other = [across_ring]
-	for (local y = 0; y <= GRID_STEP; y++) {
-		local row = []
-		local columns = [-1]
-		local start = tile_key(0, y)
-		for (local x = 0; x <= GRID_STEP; x++) {
-			local kind = kinds[start + x]
-			if (kind != null) row.append(kind)
-			else columns.append(x)
-		}
-		columns.append(GRID_STEP + 1)
-		rows.append(row)
-		other.append(columns)
-	}
-	other.append(across_ring)
 	made = {
 		rows = rows, other = other, ramps = ramps, kinds = kinds, road_keys = road_keys, points = points,
 		short_roads = short_roads, long_roads = long_roads, links = links,

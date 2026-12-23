@@ -1,4 +1,4 @@
-flat (0,0): 89 credits, 28540 operations
+flat (0,0): 89 credits, 16749 operations
 flat (12,0): 76 credits, 6805 operations
 flat (24,0): 76 credits, 6805 operations
 flat (0,12): 76 credits, 6779 operations
@@ -7,7 +7,7 @@ flat (24,12): 64 credits, 7248 operations
 flat (0,24): 76 credits, 6779 operations
 flat (12,24): 64 credits, 7248 operations
 flat (24,24): 64 credits, 7248 operations
-hills (0,0): 74089 credits, 38731 operations
+hills (0,0): 74089 credits, 26940 operations
 hills (12,0): 80076 credits, 17091 operations
 hills (24,0): 52076 credits, 15668 operations
 hills (0,12): 58076 credits, 16000 operations

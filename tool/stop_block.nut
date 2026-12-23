@@ -154,7 +154,8 @@ function can_extend(player, tile)
 //   open      the land that no stop covers, by row
 //   free      the tiles of kinds that are not 0, as bits, see WORD
 //   on_roads  those of them that are ON_ROAD
-//   land_price how many pieces on roads cost as much as one on land
+//   land_price how many pieces on roads cost as much as one on land, rounded, for the search
+//   land_cost, road_cost prices including removal, for comparing whole trees
 //   roads     the keys of the tiles inside the outer roads that were ON_ROAD
 //
 // This goes over every tile, so it is written for few script operations: the tiles
@@ -171,11 +172,13 @@ function read_tiles(player, ox, oy)
 	local block = {
 		ox = ox, oy = oy, station = null, starts = starts, stop = null, extension = extension,
 		kinds = kinds, open = open, free = free, roads = roads, road_piece = pick_road_piece(),
-		on_roads = on_roads, land_price = 1
+		on_roads = on_roads, land_price = 1, road_cost = 1, land_cost = 1
 	}
 	if (extension != null && block.road_piece != null) {
 		local road_cost = block.road_piece.get_cost() + REMOVE_STOP_COST
-		block.land_price = max((extension.get_cost() + REMOVE_STOP_COST + road_cost / 2) / road_cost, 1)
+		block.road_cost = road_cost
+		block.land_cost = extension.get_cost() + REMOVE_STOP_COST
+		block.land_price = max((block.land_cost + road_cost / 2) / road_cost, 1)
 	}
 	// the tiles with a station, as [key, the player's station or false, the station]
 	local halts = []
@@ -672,7 +675,7 @@ function reached_roads(block, keys)
 // The search goes over the tiles in the order of their price, counted in pieces on roads.
 // A piece on land costs as much as some of them, so the search comes to it as many steps
 // later.
-function find_chain(block, keys, goals)
+function find_chain(block, keys, goals, diagonal = false)
 {
 	local price = block.land_price
 	// the tiles that the search has not come to
@@ -723,43 +726,109 @@ function find_chain(block, keys, goals)
 	local chain = [goal]
 	local key = goal
 	local i = steps.len() - 1
+	local offsets = diagonal ? diagonal_keys : neighbour_keys
 	while ((i -= block.kinds[key] == ON_ROAD ? 1 : price) > 0) {
 		local step = steps[i]
-		foreach (d in neighbour_keys) {
+		// Rounding the land price down can make two paths tie. Prefer roads.
+		local previous = null
+		foreach (d in offsets) {
 			local next = key + d
 			if (step[next / WORD] & 1 << next % WORD) {
-				key = next
-				break
+				if (block.kinds[next] == ON_ROAD) {
+					previous = next
+					break
+				}
+				if (previous == null) previous = next
 			}
 		}
+		key = previous
 		chain.append(key)
 	}
 	chain.reverse()
 	return chain
 }
 
-// The pieces that join stops on these tiles to the station, as keys. Each one touches the
-// station or a piece before it. A chain can start at any piece of the chains before it, so
-// they share pieces. The next chain goes to the stop that is the cheapest to join.
-function join_stops(block, goals)
+// The neighbours with the diagonals first, for tracing a chain back across the block.
+diagonal_keys <- [-ROW + 1, -ROW - 1, ROW - 1, ROW + 1, -ROW, -1, 1, ROW]
+
+// Grow a tree of pieces from the station, or from the first goal of left without one. Each
+// chain can start at any piece of the chains before it, so they share pieces, and the next
+// chain goes to the goal that is the cheapest to join. With across, the first chain goes to
+// the last goal instead, so that later chains can share the middle of it. diagonal makes
+// tracing a chain back take the diagonals first. left is changed.
+function grow_tree(block, left, across, diagonal)
 {
 	local tree = clone block.starts
 	local pieces = []
-	local left = clone goals
 	if (block.station == null) {
 		pieces.append(left.remove(0))
 		tree.append(pieces[0])
 	}
 	while (left.len() > 0) {
-		local chain = find_chain(block, tree, left)
+		local chain = find_chain(block, tree, across ? [left.top()] : left, diagonal)
 		if (chain == null) {
 			break
 		}
 		tree.extend(chain)
 		pieces.extend(chain)
 		left.remove(left.find(chain.top()))
+		if (across) {
+			// The long chain may already have gone through another goal.
+			for (local i = left.len() - 1; i >= 0; i--) {
+				if (chain.find(left[i]) != null) left.remove(i)
+			}
+			across = false
+		}
 	}
 	return pieces
+}
+
+// The price of these pieces with their removal. Every tree has the same goals, so their
+// prices cancel out in a comparison.
+function tree_cost(block, pieces)
+{
+	local cost = 0
+	foreach (key in pieces) cost += block.kinds[key] == ON_ROAD ? block.road_cost : block.land_cost
+	return cost
+}
+
+// The pieces that join stops on these tiles to the station, as keys. Each one touches the
+// station or a piece before it. This compares at most three trees and keeps the cheapest,
+// the nearest-first one on ties. With one stop per quarter, the first and last goals are
+// opposite corners.
+function join_stops(block, goals)
+{
+	local best = grow_tree(block, clone goals, false, false)
+	local n = goals.len()
+	if (n < 2 || n > 4) return best
+	local cost = tree_cost(block, best)
+	local all_road = best.len() * block.road_cost
+	local alternative = clone goals
+	if (block.station == null) {
+		// Crossing first is less useful without a road beside the central junction.
+		if (n < 3 || (block.kinds[tile_key(5, 6)] != ON_ROAD && block.kinds[tile_key(7, 6)] != ON_ROAD)) return best
+	}
+	else {
+		// Keep the all-road tree for 3 or 4 new stops. For a pair, start with the last goal
+		// if the first tree is all road, and with the first one if it crosses land.
+		if (n > 2 && cost == all_road) return best
+		if (n == 2 && cost != all_road) alternative.reverse()
+	}
+	local other = grow_tree(block, alternative, true, block.station != null && n == 2)
+	local price = tree_cost(block, other)
+	if (price < cost) {
+		best = other
+		cost = price
+	}
+	if (block.station == null && n == 4 && cost != best.len() * block.road_cost) {
+		local g = goals
+		// Start at the end with less road leading toward the middle.
+		local order = [g[1], g[0], g[3], g[2]]
+		if (block.kinds[g[2] + 1] != ON_ROAD && block.kinds[g[1] - 1] == ON_ROAD) order.reverse()
+		other = grow_tree(block, order, true, false)
+		if (tree_cost(block, other) < cost) return other
+	}
+	return best
 }
 
 // Build the pieces that join_stops returned for the goals, and then remove all of them but

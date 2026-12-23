@@ -513,6 +513,37 @@ function assert_cost(what)
 	remove_station(false)
 }
 
+// The track tiles of the station, as places in the coordinates of the block.
+function track_tiles()
+{
+	local tiles = []
+	for (local y = 0; y <= 12; y++) {
+		foreach (x, mark in station_rails[TOP + y].slice(LEFT, LEFT + 13)) {
+			if (mark != '.') tiles.append([x, y])
+		}
+	}
+	return tiles
+}
+
+// The track tiles are flat at one height below 0, so the station stays there.
+function test_below_zero()
+{
+	foreach (p in track_tiles()) {
+		slope_at(p[0], p[1], slope.all_down_slope)
+	}
+	news.clear()
+	assert_equal(station_at(1, 1, 0, "below zero"), null, "below zero, result")
+	local ends = "0.0.0.0.0.-1.0.-1.0.0.0.0.0."
+	local loop = "0.0.0.0.-1.-1.-1.-1.-1.0.0.0.0."
+	local row = "0.0.0.0.-1.-1.0.-1.-1.0.0.0.0."
+	assert_built([ends, loop, row, row, row, row, row, row, row, row, row, loop, ends], station_rails, "below zero")
+	remove_station(false)
+	foreach (p in track_tiles()) {
+		raise(LEFT + p[0], TOP + p[1], 1)
+	}
+	level_block()
+}
+
 // What keeps the tool from building anywhere, and a refusal of the game, go to the news line.
 function test_messages()
 {
@@ -585,5 +616,5 @@ function start()
 	// in 1/100 credits: enough for the stations of all tests
 	pl.book_cash(100000000000)
 	load_tool("grid_station")
-	run_tests([test_station, test_turned, test_slopes, test_ends, test_other_heights, test_left_out, test_steep, test_track, test_pauses, test_money, test_messages, test_in_the_way])
+	run_tests([test_station, test_turned, test_slopes, test_ends, test_other_heights, test_left_out, test_steep, test_track, test_pauses, test_money, test_messages, test_in_the_way, test_below_zero])
 }

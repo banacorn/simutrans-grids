@@ -192,8 +192,9 @@ function assert_news(text, what)
 	assert_equal(shown, text == null ? "" : "[" + text + " (" + (LEFT + 6) + "," + (TOP + 6) + ")]", what + ", news")
 }
 
-// Remove the platforms and the tracks of the station.
-function remove_station(turned)
+// Remove the platforms and the tracks of the station. left_out says that it has no track on
+// (7,12).
+function remove_station(turned, left_out = false)
 {
 	local remover = command_x(tool_remover)
 	foreach (p in platform_places(turned)) {
@@ -203,6 +204,7 @@ function remove_station(turned)
 	foreach (line in track_lines(turned)) {
 		local a = line[0]
 		local b = line[1]
+		if (left_out && b[0] == 7 && b[1] == 12) b = [7, 11]
 		assert_equal(way_remover.work(pl, at(a[0], a[1]), at(b[0], b[1]), "" + wt_rail), null, "remove a track")
 	}
 	local empty = ""
@@ -403,6 +405,30 @@ function test_other_heights()
 	remove_station(false)
 }
 
+// The tracks of two next blocks end at different heights, so the station meets only one.
+function test_left_out()
+{
+	local rail = way_desc_x.get_default_way_desc(wt_rail)
+	assert_equal(command_x.build_way(pl, at(5, -3), at(5, 0), rail, true), null, "track at Z0")
+	for (local y = 12; y <= 15; y++) {
+		raise(LEFT + 7, TOP + y, 1)
+	}
+	assert_equal(command_x.build_way(pl, at(7, 12), at(7, 15), rail, true), null, "track at Z0 + 1")
+	news.clear()
+	assert_equal(station_at(1, 1, 0, "left out"), null, "left out, result")
+	local land = array(13, "0.0.0.0.0.0.0.0.0.0.0.0.0.")
+	land[12] = "0.0.0.0.0.0.0.1.0.0.0.0.0."
+	assert_built(land, rails_with([[5, -3, "4"], [5, -2, "5"], [5, -1, "5"], [5, 0, "5"],
+		[7, 11, "B"], [7, 12, "4"], [7, 13, "5"], [7, 14, "5"], [7, 15, "1"]]), "left out")
+	assert_second_click(LEFT + 1, TOP + 1, 0, "left out")
+	remove_way(5, -3, 5, 0, wt_rail)
+	remove_way(7, 12, 7, 15, wt_rail)
+	for (local y = 12; y <= 15; y++) {
+		assert_equal(command_x.set_slope(player_x(1), at(7, y), slope.all_down_slope), null, "lower (7," + y + ")")
+	}
+	remove_station(false, true)
+}
+
 // (6,6) is at Z0 + 9, so the track on (5,6) has to be at Z0 + 5 or higher, because the game
 // allows a cliff of no more than 4 levels. The land around the station is at Z0, so the
 // track on x = 4 has to be at Z0 + 4 or lower. No height fits both.
@@ -510,5 +536,5 @@ function start()
 	// in 1/100 credits: enough for the station
 	pl.book_cash(100000000)
 	load_tool("grid_station")
-	run_tests([test_station, test_turned, test_slopes, test_ends, test_other_heights, test_steep, test_track, test_messages, test_in_the_way])
+	run_tests([test_station, test_turned, test_slopes, test_ends, test_other_heights, test_left_out, test_steep, test_track, test_messages, test_in_the_way])
 }

@@ -575,12 +575,10 @@ function click_station(player, ox, oy, turned)
 		local received = received_operations()
 		local plan = plan_station(player, ox, oy, turned)
 		local refused = typeof plan != "table"
-		// Look for a pause last, as build_grid_block does.
-		if ((refused || has_station_operations(plan)) && received_operations() == received) {
+		// Look for a pause last, as build_grid_block does. After waiting once, build in any
+		// case: the game then pauses the script while it builds.
+		if (((refused || has_station_operations(plan)) && received_operations() == received) || waited) {
 			return refused ? plan : build_station(player, plan)
-		}
-		if (waited) {
-			return refused ? plan : "The train station is too much to build in one go"
 		}
 		wait_for_operations()
 		waited = true

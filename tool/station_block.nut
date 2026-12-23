@@ -265,9 +265,27 @@ function find_station_obstacle(player, land, layout, platform)
 	return false
 }
 
+// Whether the game cannot reshape the track end: it has a track, or it is at the edge of
+// the map.
+function is_fixed_end(tile)
+{
+	return tile.has_ways() || tile.x == 0 || tile.y == 0
+		|| tile.x == world.get_size().x - 1 || tile.y == world.get_size().y - 1
+}
+
+// Whether the track end meets a station at this height as it is: flat, or a ramp of one
+// level along the track.
+function end_fits(land, end, height)
+{
+	local z = land.zs[end.key]
+	local heights = edge_heights({ z = z, slope = land.slopes[end.key] }, end.vertical)
+	local shape = ramp_shape(heights, end.vertical)
+	return heights[end.inward] == height && shape.z == z && shape.slope == land.slopes[end.key]
+}
+
 // Work out how the track tiles of the station come to one height: halfway between the
-// lowest and the highest of them, rounded up. The track ends are not reshaped, and have to
-// fit that height.
+// lowest and the highest of them, rounded up. The track ends that do not fit that height
+// come to it too, if the game can reshape them.
 // Returns { changes, count } for change_station_land, a message, or null if a way is on a
 // tile that has to change.
 function shape_station(land, layout)
@@ -287,10 +305,18 @@ function shape_station(land, layout)
 	}
 	local height = (lowest + highest + 1) / 2
 	local shapes = []
+	local fixed_fit = true
 	foreach (key, d in layout.dirs) {
-		if (key in ends || (land.zs[key] == height && land.slopes[key] == slope.flat)) continue
-		if (land.tiles[key].has_ways()) {
-			return null
+		if (key in ends) {
+			if (end_fits(land, ends[key], height)) continue
+			if (is_fixed_end(land.tiles[key])) {
+				fixed_fit = false
+				continue
+			}
+		}
+		else {
+			if (land.zs[key] == height && land.slopes[key] == slope.flat) continue
+			if (land.tiles[key].has_ways()) return null
 		}
 		shapes.append({ key = key, z = height, slope = slope.flat })
 	}
@@ -299,13 +325,8 @@ function shape_station(land, layout)
 	if (count == null) {
 		return "The land is too steep for a train station"
 	}
-	foreach (key, end in ends) {
-		local tile = { z = land.zs[key], slope = land.slopes[key] }
-		local heights = edge_heights(tile, end.vertical)
-		local shape = ramp_shape(heights, end.vertical)
-		if (heights[end.inward] != height || shape.z != tile.z || shape.slope != tile.slope) {
-			return "The land at the ends of the tracks does not fit the train station"
-		}
+	if (!fixed_fit) {
+		return "The land at the ends of the tracks does not fit the train station"
 	}
 	return { changes = changes, count = count }
 }

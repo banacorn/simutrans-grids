@@ -1411,17 +1411,6 @@ function default_road()
 	return way_desc_x.get_default_way_desc(wt_road)
 }
 
-// Whether the game can build this road on the ground now.
-function is_available(road)
-{
-	foreach (other in way_desc_x.get_available_ways(wt_road, st_flat)) {
-		if (other.get_name() == road.get_name()) {
-			return true
-		}
-	}
-	return false
-}
-
 // Whether the block can be built without a pause.
 function has_operations(plan)
 {
@@ -1510,7 +1499,8 @@ function build_block(player, plan)
 	return null
 }
 
-// The road for the block at (ox,oy): the one of the road tool.
+// The road for the block at (ox,oy): the one of the road tool, or the slowest one on the
+// ground if the game cannot build that one on the ground now.
 // Returns the road, or an error message.
 function choose_road(ox, oy)
 {
@@ -1518,10 +1508,16 @@ function choose_road(ox, oy)
 		return SILENT
 	}
 	local road = default_road()
-	if (road == null || !is_available(road)) {
-		return "Choose a road on the ground with the road tool first"
+	local slowest = null
+	foreach (other in way_desc_x.get_available_ways(wt_road, st_flat)) {
+		if (road != null && other.get_name() == road.get_name()) {
+			return road
+		}
+		if (slowest == null || other.get_topspeed() < slowest.get_topspeed()) {
+			slowest = other
+		}
 	}
-	return road
+	return slowest != null ? slowest : "Choose a road on the ground with the road tool first"
 }
 
 // The block that the last preview marked, as { x, y } of its tile (0,0), or null.

@@ -499,6 +499,10 @@ function plan_station(player, ox, oy, turned)
 		ox = ox, oy = oy, rail = rail, platform = platform, layout = layout, lines = lines,
 		platforms = platforms, changes = shape.changes, change_count = shape.count
 	}
+	// Player 1 is public, and the game does not limit its money.
+	if (player.nr == 1) {
+		return plan
+	}
 	// a finished station costs nothing, also for a player in debt
 	local cost = station_cost(plan)
 	return cost > 0 && cost > player.get_current_net_wealth() ? null : plan

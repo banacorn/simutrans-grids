@@ -1517,7 +1517,7 @@ function choose_road(ox, oy)
 			slowest = other
 		}
 	}
-	return slowest != null ? slowest : "Choose a road on the ground with the road tool first"
+	return slowest != null ? slowest : "No road can be built on the ground now"
 }
 
 // The block that the last preview marked, as { x, y } of its tile (0,0), or null.

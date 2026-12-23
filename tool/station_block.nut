@@ -119,14 +119,14 @@ function has_own_platform(player, tile, platform)
 }
 
 // The height of the land of the block at (ox,oy) and the ring around it, as the arrays zs
-// and slopes by tile_key, the tiles themselves, by key, and the height of the highest water,
-// or null. Squares off the map are left out.
+// and slopes by tile_key, the tiles themselves, by key, and the keys of the water tiles, as a
+// table. Squares off the map are left out.
 function read_station(ox, oy)
 {
 	local zs = array(ROW * ROW)
 	local slopes = array(ROW * ROW, slope.flat)
 	local tiles = {}
-	local water = null
+	local water = {}
 	for (local y = -1; y <= GRID_STEP + 1; y++) {
 		for (local x = -1; x <= GRID_STEP + 1; x++) {
 			local square = square_x(ox + x, oy + y)
@@ -138,7 +138,7 @@ function read_station(ox, oy)
 			zs[key] = tile.z
 			slopes[key] = tile.get_slope()
 			tiles[key] <- tile
-			if (tile.is_water() && (water == null || tile.z > water)) water = tile.z
+			if (tile.is_water()) water[key] <- true
 		}
 	}
 	return { zs = zs, slopes = slopes, tiles = tiles, water = water }
@@ -319,17 +319,26 @@ function station_heights(land, layout, inner)
 	if (way_height != null) return [way_height]
 	// Squirrel divides towards zero, so divide the difference, which is not negative.
 	local halfway = lowest + (highest - lowest + 1) / 2
-	local heights = []
-	local add = function(z) {
-		// a flat tile at the height of the water becomes water
-		if (land.water == null || z > land.water) heights.append(z)
-	}
-	add(halfway)
+	local heights = [halfway]
 	for (local d = 1; halfway + d <= most || halfway - d >= least; d++) {
-		if (halfway + d >= least && halfway + d <= most) add(halfway + d)
-		if (halfway - d >= least && halfway - d <= most) add(halfway - d)
+		if (halfway + d >= least && halfway + d <= most) heights.append(halfway + d)
+		if (halfway - d >= least && halfway - d <= most) heights.append(halfway - d)
 	}
 	return heights
+}
+
+// Whether one of these shapes is at the height of water that touches it, or lower. A flat
+// tile there can become water.
+function is_flooded(land, shapes)
+{
+	if (land.water.len() == 0) return false
+	foreach (shape in shapes) {
+		foreach (d in [-ROW - 1, -ROW, -ROW + 1, -1, 1, ROW - 1, ROW, ROW + 1]) {
+			local key = shape.key + d
+			if (key in land.water && shape.z <= land.zs[key]) return true
+		}
+	}
+	return false
 }
 
 // Work out how the track tiles of the station come to one height. The track ends that do
@@ -379,6 +388,7 @@ function shape_station(land, layout)
 					shapes.append({ key = end.key, z = height, slope = slope.flat })
 				}
 			}
+			if (is_flooded(land, shapes)) continue
 			local changes = []
 			local count = order_changes(clone land.zs, clone land.slopes, shapes, changes)
 			if (count != null) {

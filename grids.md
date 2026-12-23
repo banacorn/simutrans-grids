@@ -140,6 +140,6 @@ The tool builds a whole block, apart from its gaps, or changes nothing. The two 
 2. Plan the block: choose the heights, list the slope changes, and check everything above.
 3. Build the block. The saved operations are enough for the plan and for this, so the game does not pause the script after step 1, and nothing can change in between.
 
-If the game did pause the script, or too few operations are left for step 3, the tool saves up as many as possible and plans again. If the operations are not enough for the second try either, it builds anyway, and the game pauses it in between. If something changes on the map in such a pause, the block can stay unfinished. While the tool plans or waits, choosing another tool stops it, and nothing has changed yet.
+If the game did pause the script, or too few operations are left for step 3, the tool saves up as many as possible and plans again. If the operations are not enough for the second try either, it builds anyway, and the game pauses it in between. If something changes on the map in such a pause, the block can stay unfinished. The same happens if you choose another tool before the block is finished, because that stops the tool. While the tool still plans or waits, choosing another tool also stops it, but nothing has changed yet.
 
 The game can still refuse a part of the block for a reason that the tool does not check. Then the tool stops and writes the game's reason in the news line, and the block is not finished.

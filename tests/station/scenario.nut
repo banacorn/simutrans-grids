@@ -464,6 +464,20 @@ function test_track()
 	remove_station(false)
 }
 
+// If the operations are not enough even after waiting, the game pauses the tool while it
+// builds, and the station is there all the same.
+function test_pauses()
+{
+	local enough = has_station_operations
+	::has_station_operations <- @(plan) false
+	news.clear()
+	local result = station_at(1, 1, 0, "pauses")
+	::has_station_operations <- enough
+	assert_equal(result, null, "pauses, result")
+	assert_built(array(13, "0.0.0.0.0.0.0.0.0.0.0.0.0."), station_rails, "pauses")
+	remove_station(false)
+}
+
 // What keeps the tool from building anywhere, and a refusal of the game, go to the news line.
 function test_messages()
 {
@@ -536,5 +550,5 @@ function start()
 	// in 1/100 credits: enough for the station
 	pl.book_cash(100000000)
 	load_tool("grid_station")
-	run_tests([test_station, test_turned, test_slopes, test_ends, test_other_heights, test_left_out, test_steep, test_track, test_messages, test_in_the_way])
+	run_tests([test_station, test_turned, test_slopes, test_ends, test_other_heights, test_left_out, test_steep, test_track, test_pauses, test_messages, test_in_the_way])
 }

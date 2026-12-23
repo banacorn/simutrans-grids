@@ -149,6 +149,12 @@ for (local key = 0; key < ROW * ROW; key++) {
 	stop_words.append(key / WORD)
 }
 
+// Visit the outer roads in the same tie order for every block.
+outer_keys <- []
+for (local i = 1; i < GRID_STEP; i++) {
+	outer_keys.extend([tile_key(i, 0), tile_key(0, i), tile_key(GRID_STEP, i), tile_key(i, GRID_STEP)])
+}
+
 // Read the block at (ox,oy). Its station is the one with a tile inside the outer roads. One
 // that is only on the outer roads belongs to a neighbouring block. Returns an error message
 // if the block has two stations or one of another company, or a table:
@@ -358,14 +364,11 @@ function is_inside(key)
 }
 
 // The tiles of a row that a stop at x reaches, as bits.
-function reached_bits(x)
+function reached_bits(x, reach)
 {
-	local reach = stop_reach()
-	local bits = 0
-	for (local i = max(x - reach, 0); i <= min(x + reach, GRID_STEP); i++) {
-		bits = bits | 1 << i
-	}
-	return bits
+	local first = x > reach ? x - reach : 0
+	local last = x + reach < GRID_STEP ? x + reach : GRID_STEP
+	return (1 << (last + 1)) - (1 << first)
 }
 
 // Note that a stop at (x,y) of the block covers its land.
@@ -378,8 +381,9 @@ function cover(block, x, y)
 function cover_rows(open, x, y)
 {
 	local reach = stop_reach()
-	local bits = ~reached_bits(x)
-	for (local row = max(y - reach, 0); row <= min(y + reach, GRID_STEP); row++) {
+	local bits = ~reached_bits(x, reach)
+	local last = y + reach < GRID_STEP ? y + reach : GRID_STEP
+	for (local row = y > reach ? y - reach : 0; row <= last; row++) {
 		open[row] = open[row] & bits
 	}
 }
@@ -392,13 +396,17 @@ function quarter_open(open, middle)
 	return [open[top] & bits, open[top + 1] & bits, open[top + 2] & bits, open[top + 3] & bits, open[top + 4] & bits]
 }
 
+function quarter_has_land(open, middle)
+{
+	local y = middle[1]
+	return (open[y - 2] | open[y - 1] | open[y] | open[y + 1] | open[y + 2]) & (31 << (middle[0] - 2))
+}
+
 // Whether some quarter has land that no stop covers.
 function has_open_quarter(open)
 {
 	foreach (middle in QUARTERS) {
-		if (quarter_open(open, middle).reduce(@(all, row) all | row)) {
-			return true
-		}
+		if (quarter_has_land(open, middle)) return true
 	}
 	return false
 }
@@ -423,114 +431,93 @@ function close_around(block, x, y)
 	}
 }
 
-// The rows of a quarter, as quarter_open gives them, that a stop at place does not cover.
-function rows_left(rows, top, place)
+// Pack a quarter into 25 bits, five per row. Multiplying the horizontal
+// reach by a column of bits repeats it on exactly the rows a stop covers.
+// A pair works if the two masks of uncovered tiles have no bit in common.
+function cover_quarter(land, middle, places, outer)
 {
-	local left = clone rows
-	for (local i = 0; i < 5; i++) {
-		if (top + i >= place.first && top + i <= place.last) {
-			left[i] = left[i] & ~place.bits
-		}
-	}
-	return left
-}
-
-// The 1 or 2 places among these that cover all of the rows of a quarter, as quarter_open
-// gives them, or null. One place is tried before two. The second one is among seconds.
-function cover_quarter(rows, top, places, seconds)
-{
-	local reach = stop_reach()
-	local lefts = []
-	foreach (place in places) {
-		local left = rows_left(rows, top, place)
-		if (left.reduce(@(all, row) all | row) == 0) {
-			return [place]
-		}
-		lefts.append(left)
-	}
+	local shift = middle[0] - 2
+	local top = middle[1] - 2
+	land = land >> shift
+	local left = []
+	local seconds = []
 	foreach (i, place in places) {
-		// The second place has to reach the box around the land that is left.
-		local left = lefts[i]
-		local first = 0
-		while (left[first] == 0) first++
-		local last = 4
-		while (left[last] == 0) last--
-		local bits = left.reduce(@(all, row) all | row)
-		local low = 0
-		while (!(bits & 1 << low)) low++
-		local high = GRID_STEP
-		while (!(bits & 1 << high)) high--
-		foreach (other in seconds) {
-			if (other != place && other.x - reach <= low && other.x + reach >= high
-				&& other.y - reach <= top + first && other.y + reach >= top + last) {
-				return [place, other]
-			}
+		local first = place.first > top ? place.first - top : 0
+		local last = place.last < top + 4 ? place.last - top : 4
+		local column = ((1 << (5 * (last + 1))) - (1 << (5 * first))) / 31
+		local rest = land & ~((place.bits >> shift & 31) * column)
+		if (!rest) return [place]
+		left.append(rest)
+		if (!outer || place.outer) seconds.append(i)
+	}
+	foreach (i, rest in left) {
+		foreach (j in seconds) {
+			if (!(rest & left[j])) return [places[i], places[j]]
 		}
 	}
 	return null
 }
 
 // A place for a stop. outer is whether it is on the outer roads.
-function stop_place(key, outer)
+function stop_place(key, outer, reach)
 {
-	local reach = stop_reach()
 	local x = key % ROW - 1
 	local y = key / ROW - 1
 	return {
-		key = key, x = x, y = y, bits = reached_bits(x), first = y > reach ? y - reach : 0,
+		key = key, x = x, y = y, bits = reached_bits(x, reach), first = y > reach ? y - reach : 0,
 		last = y + reach < GRID_STEP ? y + reach : GRID_STEP, outer = outer
 	}
-}
-
-// The places for stops on the outer roads, among the tiles that a chain can reach.
-function outer_places(block, reached)
-{
-	local places = []
-	for (local i = 1; i < GRID_STEP; i++) {
-		foreach (key in [tile_key(i, 0), tile_key(0, i), tile_key(GRID_STEP, i), tile_key(i, GRID_STEP)]) {
-			if (reached[key / WORD] & block.on_roads[key / WORD] & 1 << key % WORD) {
-				places.append(stop_place(key, true))
-			}
-		}
-	}
-	return places
 }
 
 // Go over the quarters once, and add 1 or 2 of these places to chosen for each one that they
 // cover all of. With outer, one of them has to be on the outer roads, because the places inside
 // failed before, and only the first such quarter gets stops. Returns whether one got stops.
-function cover_quarters(chosen, places, outer)
+function cover_quarters(chosen, keys, outer)
 {
 	local counts = bit_counts
-	local far = stop_reach() + 2
+	local reach = stop_reach()
+	local far = reach + 2
 	local open = chosen.open
 	local failed = outer ? chosen.failed_outer : chosen.failed
 	local more = false
 	foreach (index, middle in QUARTERS) {
 		local rows = quarter_open(open, middle)
-		local land = 0
-		foreach (row in rows) land += counts[row & 63] + counts[row >> 6]
-		// Open land only shrinks, so the same number means the same land.
+		// Open land only shrinks. Identical rows mean the last failure still applies.
+		local land = rows[0] | rows[1] << 5 | rows[2] << 10 | rows[3] << 15 | rows[4] << 20
 		if (land == 0 || land == failed[index]) {
 			continue
 		}
-		// the places that reach the quarter, the closest to its middle first, then by their
-		// order in places
-		local near = []
-		local distances = []
-		foreach (place in places) {
-			local dx = place.x > middle[0] ? place.x - middle[0] : middle[0] - place.x
-			local dy = place.y > middle[1] ? place.y - middle[1] : middle[1] - place.y
-			if (dx > far || dy > far || chosen.stops.find(place.key) != null) {
-				continue
-			}
-			local i = near.len()
-			while (i > 0 && distances[i - 1] > dx + dy) i--
-			near.insert(i, place)
-			distances.insert(i, dx + dy)
+		// The middle wins every tie and reaches the entire quarter at radius 2.
+		local center = tile_key(middle[0], middle[1])
+		local found = null
+		if (far >= 4 && chosen.roads.find(center) != null) {
+			found = [stop_place(center, false, reach)]
 		}
-		local seconds = outer ? near.filter(@(i, place) place.outer) : near
-		local found = cover_quarter(rows, middle[1] - 2, near, seconds)
+		else {
+			// At reach two, only the middle can cover three corners.
+			// If all four need coverage, each of a pair must cover a
+			// whole side, so its row or column passes through the middle.
+			local mx = middle[0], my = middle[1]
+			local corners = 17 << (mx - 2)
+			local aligned = reach == 2 && (rows[0] & rows[4] & corners) == corners
+			// Preserve road order at equal distances. Work out coverage
+			// only for candidates that can help this quarter.
+			local buckets = array(2 * far + 1)
+			local inside = chosen.roads.len()
+			foreach (i, key in keys) {
+				local x = key % ROW - 1, y = key / ROW - 1
+				if (aligned && x != mx && y != my) continue
+				local dx = x > mx ? x - mx : mx - x
+				local dy = y > my ? y - my : my - y
+				if (dx > far || dy > far || chosen.stops.find(key) != null) continue
+				local distance = dx + dy
+				if (buckets[distance] == null) buckets[distance] = []
+				buckets[distance].append(stop_place(key, i >= inside, reach))
+			}
+			local near = []
+			foreach (bucket in buckets) if (bucket != null) near.extend(bucket)
+			found = cover_quarter(land, middle, near, outer)
+		}
 		if (found == null) {
 			failed[index] = land
 			continue
@@ -559,18 +546,18 @@ function cover_quarters(chosen, places, outer)
 //   covered       how many tiles they cover
 //   quarters      for each stop the index of its quarter in QUARTERS
 //   open          the land that is left, as in the block
-//   places        the places inside the outer roads
-//   failed        how much open land each quarter had when those could not cover it
+//   roads         reachable road keys inside the outer roads
+//   failed        which open tiles each quarter had when those could not cover it
 //   failed_outer  the same for all places
 function choose_stops(block, part)
 {
 	local count = QUARTERS.len()
 	local chosen = {
 		stops = [], covered = 0, quarters = [], open = clone block.open,
-		places = part.roads.map(@(key) stop_place(key, false)),
+		roads = part.roads,
 		failed = array(count, 0), failed_outer = array(count, 0)
 	}
-	while (cover_quarters(chosen, chosen.places, false)) {
+	while (cover_quarters(chosen, chosen.roads, false) && has_open_quarter(chosen.open)) {
 	}
 	return chosen
 }
@@ -582,20 +569,49 @@ function add_outer_stops(block, part, chosen)
 	if (!has_open_quarter(chosen.open)) {
 		return
 	}
-	local all = clone chosen.places
-	all.extend(outer_places(block, part.reached))
+	// Outer roads follow all inner roads in the tie order.
+	local all = clone chosen.roads
+	local words = stop_words, bits = stop_bits, roads = block.on_roads, reached = part.reached
+	foreach (key in outer_keys) {
+		local word = words[key]
+		if (reached[word] & roads[word] & bits[key]) all.append(key)
+	}
 	while (has_open_quarter(chosen.open) && cover_quarters(chosen, all, true)) {
-		while (cover_quarters(chosen, chosen.places, false)) {
+		while (cover_quarters(chosen, chosen.roads, false) && has_open_quarter(chosen.open)) {
 		}
 	}
 }
 
-// Choose the stops to build. All of them can be joined into one station.
-// Returns them as choose_stops does.
+// At radius two each middle covers exactly its own quarter and wins
+// every tie. Without a station the first component must also win on
+// total coverage, so only try this when no open land lies between quarters.
+function middle_stops(block)
+{
+	if (stop_reach() != 2) return null
+	local open = block.open
+	if (block.station == null) {
+		if (open[6]) return null
+		foreach (row in open) if (row & (1 << 6)) return null
+	}
+	local stops = [], quarters = []
+	foreach (i, middle in QUARTERS) {
+		if (quarter_has_land(open, middle)) {
+			local key = tile_key(middle[0], middle[1])
+			if (block.kinds[key] != ON_ROAD) return null
+			stops.append(key)
+			quarters.append(i)
+		}
+	}
+	return { stops = stops, quarters = quarters }
+}
+
+// Choose the stops and their quarters in one connected component.
 function plan_stops(block)
 {
 	if (block.station != null) {
-		local part = reached_roads(block, block.starts)
+		local centers = middle_stops(block)
+		local part = reached_roads(block, block.starts, centers)
+		if (part == null) return centers
 		local chosen = choose_stops(block, part)
 		add_outer_stops(block, part, chosen)
 		return chosen
@@ -607,7 +623,14 @@ function plan_stops(block)
 	local seen = {}
 	foreach (key in block.roads) {
 		if (block.kinds[key] && !(key in seen)) {
-			local part = reached_roads(block, [key])
+			local centers = best == null ? middle_stops(block) : null
+			local part = reached_roads(block, [key], centers)
+			if (part == null) return centers
+			if (part.roads.len() == block.roads.len()) {
+				local chosen = choose_stops(block, part)
+				add_outer_stops(block, part, chosen)
+				return chosen
+			}
 			foreach (other in part.roads) {
 				seen[other] <- true
 			}
@@ -631,12 +654,21 @@ function plan_stops(block)
 
 // What a chain from these keys can reach: roads, the keys of the roads inside the outer ones,
 // and reached, all tiles as bits, as in block.free.
-function reached_roads(block, keys)
+// Return null early if the component reaches all the proposed middles.
+function reached_roads(block, keys, centers = null)
 {
 	local free = block.free
 	local reached = array(WORDS, 0)
 	foreach (key in keys) {
 		reached[key / WORD] = reached[key / WORD] | 1 << key % WORD
+	}
+	// The two rows of middles are in words 1 and 2.
+	local upper = 0, lower = 0
+	if (centers != null) {
+		foreach (key in centers.stops) {
+			if (key / WORD == 1) upper = upper | 1 << key % WORD
+			else lower = lower | 1 << key % WORD
+		}
 	}
 	// Include occupied starts. Keep the four words in locals throughout
 	// the flood, masking out the border after each expansion.
@@ -653,6 +685,7 @@ function reached_roads(block, keys)
 		local v = (y | y << row | y >> row | x >> cross | z << cross) & f1
 		local m = (z | z << row | z >> row | y >> cross | w << cross) & f2
 		local n = (w | w << row | w >> row | z >> cross) & f3
+		if (centers != null && (v & upper) == upper && (m & lower) == lower) return null
 		if (u == a && v == b && m == c && n == d) break
 		a = u
 		b = v

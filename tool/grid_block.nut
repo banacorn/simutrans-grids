@@ -1640,11 +1640,9 @@ function build_grid_block(player, ox, oy, turned)
 		local refused = typeof plan == "string"
 		// Look for a pause last: one could come before has_operations, but not after
 		// it, because then enough operations are left.
-		if ((refused || has_operations(plan)) && received_operations() == received) {
+		// After waiting once, build in any case: the game then pauses the script while it builds.
+		if (((refused || has_operations(plan)) && received_operations() == received) || waited) {
 			return refused ? plan : build_block(player, plan)
-		}
-		if (waited) {
-			return refused ? plan : "The grid block is too much to build in one go"
 		}
 		// Plan again with as many operations as possible.
 		wait_for_operations()

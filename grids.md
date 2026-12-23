@@ -134,12 +134,12 @@ A click with Ctrl, or with Command on a Mac, builds nothing. It shows about what
 
 ## All or nothing
 
-The tool builds a whole block, apart from its gaps, or changes nothing.
+The tool builds a whole block, apart from its gaps, or changes nothing. The two exceptions are at the end of this section.
 
 1. Make sure that enough script operations are saved up. The game pauses a script when it has used up its operations, but it gives more to the selected tool between two clicks. So there is usually nothing to wait for, and the block is there at once.
 2. Plan the block: choose the heights, list the slope changes, and check everything above.
 3. Build the block. The saved operations are enough for the plan and for this, so the game does not pause the script after step 1, and nothing can change in between.
 
-If the game did pause the script, or too few operations are left for step 3, the tool saves up as many as possible and plans again. If the second try does not work either, the tool changes nothing, and says why in the news line or stays silent as above, or says there that the block is too much to build in one go. While the tool plans or waits, choosing another tool stops it, and nothing has changed yet.
+If the game did pause the script, or too few operations are left for step 3, the tool saves up as many as possible and plans again. If the operations are not enough for the second try either, it builds anyway, and the game pauses it in between. If something changes on the map in such a pause, the block can stay unfinished. While the tool plans or waits, choosing another tool stops it, and nothing has changed yet.
 
 The game can still refuse a part of the block for a reason that the tool does not check. Then the tool stops and writes the game's reason in the news line, and the block is not finished.

@@ -4,7 +4,7 @@ flat, 3 stops missing: 19800 credits, 40755 operations, stops built: 3, tiles no
 flat, no stops: 20800 credits, 43648 operations, stops built: 4, tiles not covered: 0
 house on the middle junction: 29600 credits, 39533 operations, stops built: 4, tiles not covered: 15
 house on the road between the stops: 26800 credits, 45231 operations, stops built: 4, tiles not covered: 2
-house on a stop tile: 19800 credits, 80217 operations, stops built: 3, tiles not covered: 25
+house on a stop tile: 19800 credits, 80222 operations, stops built: 3, tiles not covered: 25
 house on a stop tile, with a detour: 24600 credits, 46654 operations, stops built: 5, tiles not covered: 0
 houses on all land, no stops: 20800 credits, 44931 operations, stops built: 4, tiles not covered: 0
 hills, 1 stop missing: 15400 credits, 29522 operations, stops built: 1, tiles not covered: 0

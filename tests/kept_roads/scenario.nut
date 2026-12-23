@@ -69,7 +69,7 @@ function test_no_chosen_road()
 {
 	local ways = way_desc_x
 	::way_desc_x <- { get_default_way_desc = @(wt) null, get_available_ways = @(wt, st) [] }
-	assert_refused(24, 0, "Choose a road on the ground with the road tool first", "no road")
+	assert_refused(24, 0, "No road can be built on the ground now", "no road")
 	::way_desc_x <- ways
 
 	local chosen = default_road

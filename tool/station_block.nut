@@ -287,7 +287,7 @@ function shape_station(land, layout)
 		if (land.tiles[key].has_ways()) {
 			return "Something is in the way of the train station"
 		}
-		shapes.append([key, height, slope.flat])
+		shapes.append({ key = key, z = height, slope = slope.flat })
 	}
 	local changes = []
 	local count = order_changes(clone land.zs, clone land.slopes, shapes, changes)

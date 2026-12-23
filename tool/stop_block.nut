@@ -121,24 +121,16 @@ function pick_extension()
 	return best
 }
 
-// Whether a station building can stand on an empty tile, and leaves it as it was. A
-// slope needs a free space above it for the foundation. The tool that removes the
-// building would remove a power line first, and the game removes a label.
-function can_extend(player, tile)
-{
-	if (tile.can_remove_all_objects(player) != null || tile.find_object(mo_powerline) != null
-		|| tile.find_object(mo_label) != null) {
-		return false
-	}
-	local corners = tile.get_slope()
-	if (corners == slope.flat) {
-		return true
-	}
-	local square = square_x(tile.x, tile.y)
-	// the height of each corner is a digit in base 3
-	local steep = corners % 3 == 2 || corners / 3 % 3 == 2 || corners / 9 % 3 == 2 || corners / 27 == 2
-	return !square.get_tile_at_height(tile.z + 1) && !(steep && square.get_tile_at_height(tile.z + 2))
+// A slope needs space above it for a foundation. Each corner height
+// is a digit in base 3. A height of two needs a second level clear.
+stop_steep <- []
+for (local s = 0; s < 81; s++) {
+	stop_steep.append(s % 3 == 2 || s / 3 % 3 == 2 || s / 9 % 3 == 2 || s / 27 == 2)
 }
+
+// Any combination of directions on a single axis is straight.
+stop_bend <- []
+for (local d = 0; d < 16; d++) stop_bend.append((d & dir.northsouth) && (d & dir.eastwest))
 
 // The same neighbours are tested repeatedly while tracing chains back.
 // Include the padding so that the edges need no special cases.
@@ -155,6 +147,10 @@ for (local i = 1; i < GRID_STEP; i++) {
 	outer_keys.extend([tile_key(i, 0), tile_key(0, i), tile_key(GRID_STEP, i), tile_key(i, GRID_STEP)])
 }
 
+// One bit per column, in scan order.
+stop_columns <- []
+for (local x = 0; x <= GRID_STEP; x++) stop_columns.append(1 << x)
+
 // Read the block at (ox,oy). Its station is the one with a tile inside the outer roads. One
 // that is only on the outer roads belongs to a neighbouring block. Returns an error message
 // if the block has two stations or one of another company, or a table:
@@ -164,12 +160,13 @@ for (local i = 1; i < GRID_STEP; i++) {
 //             null if there is none that can be built now
 //   extension the building for the temporary pieces on land, or null
 //   road_piece the stop for the temporary pieces on roads
+//   tiles     ground positions for building, by key
 //   kinds     ON_LAND or ON_ROAD for the tiles where a piece of station can stand, by
 //             key, and 0 for all others
 //   open      the land that no stop covers, by row
 //   free      the tiles of kinds that are not 0, as bits, see WORD
 //   on_roads  those of them that are ON_ROAD
-//   land_price how many pieces on roads cost as much as one on land, rounded, for the search
+//   land_price rounded cost of land in road pieces, for the search
 //   land_cost, road_cost prices including removal, for comparing whole trees
 //   roads     the keys of the tiles inside the outer roads that were ON_ROAD
 //
@@ -177,6 +174,7 @@ for (local i = 1; i < GRID_STEP; i++) {
 // with nothing on them and the roads with nothing else on them need no closer look.
 function read_tiles(player, ox, oy)
 {
+	local tiles = array(ROW * ROW)
 	local kinds = array(ROW * ROW, 0)
 	local open = array(GRID_STEP + 1, 0)
 	local free = array(WORDS, 0)
@@ -186,7 +184,7 @@ function read_tiles(player, ox, oy)
 	local extension = pick_extension()
 	local block = {
 		ox = ox, oy = oy, station = null, starts = starts, stop = null, extension = extension,
-		kinds = kinds, open = open, free = free, roads = roads, road_piece = pick_road_piece(),
+		tiles = tiles, kinds = kinds, open = open, free = free, roads = roads, road_piece = pick_road_piece(),
 		on_roads = on_roads, land_price = 1, road_cost = 1, land_cost = 1
 	}
 	if (extension != null && block.road_piece != null) {
@@ -202,79 +200,82 @@ function read_tiles(player, ox, oy)
 	// the road tiles with something else on them, as [key, tile, whether the road is vertical]
 	local busy_roads = []
 	// A local variable costs fewer operations than a global one.
+	local player_nr = player.nr
 	local level = slope.flat
 	local road_type = wt_road
 	local north_south = dir.northsouth
-	local east_west = dir.eastwest
-	// Moving these costs fewer operations than making new ones for every tile.
+	// Moving the square costs fewer operations than making a new one for every tile.
 	local square = square_x(0, 0)
-	local objects = tile_object_list_x(0, 0, 0)
+	// The native count reads x, y and z directly. Use the ground tile
+	// as its receiver instead of copying those fields into a list.
+	local object_count = tile_object_list_x.get_count
+	local way = mo_way, building = mo_building, one = 1
+	local columns = stop_columns
+	local bend = stop_bend, steep = stop_steep
+	local land = ON_LAND, road_kind = ON_ROAD
 	for (local row = 0; row <= GRID_STEP; row++) {
-		objects.y = square.y = oy + row
-		local key = tile_key(0, row)
+		square.y = oy + row
+		local inner = row % GRID_STEP != 0
+		local first = (row + 1) * ROW + 1
+		local key = first - 1
 		local open_row = 0
-		local free_row = 0
+		local land_row = 0
 		local road_row = 0
-		for (local bit = 1, x = ox; bit <= 1 << GRID_STEP; bit = bit << 1, x++, key++) {
-			square.x = x
+		square.x = ox - 1
+		foreach (bit in columns) {
+			key++
+			square.x++
 			local tile = square.get_ground_tile()
-			if (square.get_halt()) {
+			tiles[key] = tile
+			local halt = square.get_halt()
+			if (halt) {
 				// Two companies can have stations above each other.
-				halts.append([key, square.get_player_halt(player), square.get_halt()])
+				halts.append([key, square.get_player_halt(player), halt])
 			}
 			if (tile.is_empty()) {
 				open_row = open_row | bit
-				if (extension != null) {
-					objects.x = x
-					objects.z = tile.z
-					local is_bare = tile.get_slope() == level
-					if (is_bare) {
-						foreach (object in objects) {
-							is_bare = false
-							break
-						}
+				if (extension) {
+					// Removal takes a power line first, and building removes a label.
+					if (object_count.call(tile)) {
+						if (tile.can_remove_all_objects(player) != null || tile.find_object(mo_powerline) != null
+							|| tile.find_object(mo_label) != null) continue
 					}
-					if (is_bare || can_extend(player, tile)) {
-						kinds[key] = ON_LAND
-						free_row = free_row | bit
+					local corners = tile.get_slope()
+					if (corners != level) {
+						if (square.get_tile_at_height(tile.z + 1)) continue
+						if (steep[corners] && square.get_tile_at_height(tile.z + 2)) continue
 					}
+					kinds[key] = land
+					land_row = land_row | bit
 				}
 				continue
 			}
 			local dirs = tile.get_way_dirs(road_type)
 			if (dirs) {
 				// a stop needs a flat and straight road
-				local vertical = (dirs & north_south) != 0
-				if (vertical && (dirs & east_west) || tile.get_slope() != level) {
+				if (bend[dirs] || tile.get_slope() != level) {
 					continue
 				}
-				objects.x = x
-				objects.z = tile.z
-				local count = 0
-				local owner = null
-				foreach (object in objects) {
-					count++
-					owner = object.get_owner()
+				// A single object has to be the road. Player 1 is public.
+				if (object_count.call(tile) == one) {
+					local owner = tile.find_object(way).get_owner()
+					if (owner.nr == player_nr || owner.nr == 1 || !owner.is_valid()) {
+						kinds[key] = road_kind
+						road_row = road_row | bit
+						if (inner && bit & inside) roads.append(key)
+						continue
+					}
 				}
-				// The only object is the road. Player 1 is the public player.
-				if (count == 1 && (!owner.is_valid() || owner.nr == player.nr || owner.nr == 1)) {
-					kinds[key] = ON_ROAD
-					free_row = free_row | bit
-					road_row = road_row | bit
-					if (row % GRID_STEP && bit & inside) roads.append(key)
-				}
-				else {
-					busy_roads.append([key, tile, vertical])
-				}
+				busy_roads.append([key, tile, (dirs & north_south) != 0])
 			}
-			else if (tile.find_object(mo_building) != null && !tile.is_water() && !tile.has_ways() && tile.get_halt() == null) {
+			else if (tile.find_object(building) != null && !tile.is_water() && !tile.has_ways() && tile.get_halt() == null) {
 				open_row = open_row | bit
 			}
 		}
-		local first = tile_key(0, row)
-		free[first / WORD] = free[first / WORD] | free_row << first % WORD
-		on_roads[first / WORD] = on_roads[first / WORD] | road_row << first % WORD
-		if (row % GRID_STEP) {
+		local word = first / WORD, shift = first % WORD
+		free[word] = free[word] | (land_row | road_row) << shift
+		on_roads[word] = on_roads[word] | road_row << shift
+		if (inner) {
 			open[row] = open_row & inside
 		}
 	}
@@ -307,15 +308,11 @@ function read_tiles(player, ox, oy)
 	if (station != null && !station.can_use_halt(player)) {
 		return "The station in this block belongs to another company"
 	}
-	// A station may reach far outside this block. Use only its tiles in the block, and its
-	// stops in the ring below.
+	// A station may extend far outside this block. Use only the squares we read.
 	foreach (key in starts) {
 		cover(block, key % ROW - 1, key / ROW - 1)
 		if (block.stop == null) {
-			square.x = ox + key % ROW - 1
-			square.y = oy + key / ROW - 1
-			local tile = square.get_ground_tile()
-			// not a stop for freight or only for mail, which pick_stop does not find
+			local tile = tiles[key]
 			if (tile.has_way(wt_road) && tile.get_halt() && tile.get_halt().id == block.station) {
 				block.stop = pick_same_stop(tile.find_object(mo_building).get_desc().get_name())
 			}
@@ -335,7 +332,7 @@ function read_tiles(player, ox, oy)
 		if (find_obstacle(player, road[1], kind, true) == 0) {
 			local key = road[0]
 			local bit = 1 << key % WORD
-			kinds[key] = ON_ROAD
+			kinds[key] = road_kind
 			free[key / WORD] = free[key / WORD] | bit
 			on_roads[key / WORD] = on_roads[key / WORD] | bit
 			if ((key / ROW - 1) % GRID_STEP && 1 << key % ROW - 1 & inside) roads.append(key)
@@ -347,15 +344,29 @@ function read_tiles(player, ox, oy)
 		close_around(block, entry[0] % ROW - 1, entry[0] / ROW - 1)
 	}
 	local size = world.get_size()
-	for (local i = -1; i <= GRID_STEP + 1; i++) {
-		foreach (p in [[i, -1], [i, GRID_STEP + 1], [-1, i], [GRID_STEP + 1, i]]) {
-			square.x = ox + p[0]
-			square.y = oy + p[1]
-			if (square.x < 0 || square.y < 0 || square.x >= size.x || square.y >= size.y) {
-				continue
-			}
+	// Walk each side once. Clip the ends before looking up squares.
+	local left = ox > 0 ? -1 : 0
+	local top = oy > 0 ? -1 : 0
+	local right = ox + GRID_STEP + 1 < size.x ? GRID_STEP + 1 : GRID_STEP
+	local bottom = oy + GRID_STEP + 1 < size.y ? GRID_STEP + 1 : GRID_STEP
+	foreach (y in [top, bottom]) {
+		if (y == 0 || y == GRID_STEP) continue
+		square.y = oy + y
+		square.x = ox + left - 1
+		for (local x = left; x <= right; x++) {
+			square.x++
 			local halt = square.get_player_halt(player)
-			if (halt) check_neighbour(halt, block, p[0], p[1])
+			if (halt) check_neighbour(halt, block, x, y)
+		}
+	}
+	foreach (x in [left, right]) {
+		if (x == 0 || x == GRID_STEP) continue
+		square.x = ox + x
+		square.y = oy - 1
+		for (local y = 0; y <= GRID_STEP; y++) {
+			square.y++
+			local halt = square.get_player_halt(player)
+			if (halt) check_neighbour(halt, block, x, y)
 		}
 	}
 	return block

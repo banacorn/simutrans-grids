@@ -140,6 +140,15 @@ function can_extend(player, tile)
 	return !square.get_tile_at_height(tile.z + 1) && !(steep && square.get_tile_at_height(tile.z + 2))
 }
 
+// The same neighbours are tested repeatedly while tracing chains back.
+// Include the padding so that the edges need no special cases.
+stop_bits <- []
+stop_words <- []
+for (local key = 0; key < ROW * ROW; key++) {
+	stop_bits.append(1 << key % WORD)
+	stop_words.append(key / WORD)
+}
+
 // Read the block at (ox,oy). Its station is the one with a tile inside the outer roads. One
 // that is only on the outer roads belongs to a neighbouring block. Returns an error message
 // if the block has two stations or one of another company, or a table:
@@ -394,26 +403,6 @@ function has_open_quarter(open)
 	return false
 }
 
-// All neighbours of these tiles, and the tiles themselves, with bits as in block.free. Some
-// bits outside the block are set too.
-function neighbours_of(tiles)
-{
-	local a = tiles[0]
-	local b = tiles[1]
-	local c = tiles[2]
-	local d = tiles[3]
-	a = a | a << 1 | a >> 1
-	b = b | b << 1 | b >> 1
-	c = c | c << 1 | c >> 1
-	d = d | d << 1 | d >> 1
-	return [
-		a | a << 15 | a >> 15 | b << 45,
-		b | b << 15 | b >> 15 | a >> 45 | c << 45,
-		c | c << 15 | c >> 15 | b >> 45 | d << 45,
-		d | d << 15 | d >> 15 | c >> 45
-	]
-}
-
 // Note that no piece of station can stand on the tile with this key.
 function close_tile(block, key)
 {
@@ -649,18 +638,28 @@ function reached_roads(block, keys)
 	foreach (key in keys) {
 		reached[key / WORD] = reached[key / WORD] | 1 << key % WORD
 	}
-	local more = true
-	while (more) {
-		more = false
-		local next = neighbours_of(reached)
-		foreach (i, tiles in free) {
-			local all = next[i] & tiles | reached[i]
-			if (all != reached[i]) {
-				reached[i] = all
-				more = true
-			}
-		}
+	// Include occupied starts. Keep the four words in locals throughout
+	// the flood, masking out the border after each expansion.
+	local a = reached[0], b = reached[1], c = reached[2], d = reached[3]
+	local f0 = free[0] | a, f1 = free[1] | b, f2 = free[2] | c, f3 = free[3] | d
+	// Keep the shift counts in registers throughout the search.
+	local one = 1, row = ROW, cross = WORD - ROW
+	while (true) {
+		local x = a | a << one | a >> one
+		local y = b | b << one | b >> one
+		local z = c | c << one | c >> one
+		local w = d | d << one | d >> one
+		local u = (x | x << row | x >> row | y << cross) & f0
+		local v = (y | y << row | y >> row | x >> cross | z << cross) & f1
+		local m = (z | z << row | z >> row | y >> cross | w << cross) & f2
+		local n = (w | w << row | w >> row | z >> cross) & f3
+		if (u == a && v == b && m == c && n == d) break
+		a = u
+		b = v
+		c = m
+		d = n
 	}
+	reached = [a, b, c, d]
 	local kinds = block.kinds
 	local roads = []
 	foreach (key in block.roads) {
@@ -675,48 +674,100 @@ function reached_roads(block, keys)
 // The search goes over the tiles in the order of their price, counted in pieces on roads.
 // A piece on land costs as much as some of them, so the search comes to it as many steps
 // later.
-function find_chain(block, keys, goals, diagonal = false)
+function find_chain(block, keys, goals, diagonal = false, shared = null)
 {
+	local tree = array(WORDS, 0)
+	foreach (key in keys) tree[key / WORD] = tree[key / WORD] | 1 << key % WORD
+	return chain_from_tree(block, tree, goals, diagonal, shared)
+}
+
+// The tree is already packed into the same four words as block.free.
+function chain_from_tree(block, tree, goals, diagonal, shared)
+{
+	// Literal array indices cost a load on each use in Squirrel.
+	local zero = 0, one = 1, two = 2, three = 3
+	local bits = stop_bits, words = stop_words
 	local price = block.land_price
-	// the tiles that the search has not come to
-	local roads = clone block.on_roads
-	local land = clone block.free
-	foreach (i, tiles in roads) {
-		land[i] = land[i] & ~tiles
+	local roads = block.on_roads
+	local free = block.free
+	// The first two trees start at the same tiles. The second search
+	// has one target from the original set, so it cannot finish earlier
+	// than the nearest target. Resume at that price, including ties.
+	local steps, reached
+	if (shared != null && shared.steps != null) {
+		steps = shared.steps
+		reached = steps.top()
 	}
-	local none = array(WORDS, 0)
-	local front = clone none
-	foreach (key in keys) {
-		front[key / WORD] = front[key / WORD] | 1 << key % WORD
+	else {
+		// A resumed search may compare against step zero after the
+		// first tree has grown another branch. Keep its original bits.
+		reached = shared == null ? tree : clone tree
+		steps = [reached]
+		if (shared != null) shared.steps = steps
 	}
-	// for each step the tiles that it came to, and their neighbours
-	local steps = [front]
-	local nears = []
 	local goal = null
-	local quiet = 0
+	// Each step stores four reached words and the four neighbours
+	// from the preceding step, due on land after the extra delay.
+	local near0 = 4, near1 = 5, near2 = 6, near3 = 7
+	local r0 = roads[zero], r1 = roads[one], r2 = roads[two], r3 = roads[three]
+	local f0 = free[zero], f1 = free[one], f2 = free[two], f3 = free[three]
+	local a = reached[zero], b = reached[one], c = reached[two], d = reached[three]
+	local first = goals[zero]
+	local word = words[first]
+	local bit = bits[first]
+	// Most branches have only one or two targets. Keep their tie order.
+	local count = goals.len()
+	local second_word, second_bit
+	if (count > one) {
+		second_word = words[goals[one]]
+		second_bit = bits[goals[one]]
+	}
+	local delayed = steps.len() - price
+	if (reached[word] & bit) goal = first
+	// Keep the shift counts in registers throughout the search.
+	local row = ROW, cross = WORD - ROW
 	while (goal == null) {
-		local near = quiet ? none : neighbours_of(front)
-		nears.append(near)
-		local late = nears.len() < price ? none : nears[nears.len() - price]
-		front = [0, 0, 0, 0]
-		quiet++
-		foreach (i, tiles in near) {
-			local road = tiles & roads[i]
-			local other = late[i] & land[i]
-			if (road || other) {
-				roads[i] = roads[i] & ~road
-				land[i] = land[i] & ~other
-				front[i] = road | other
-				quiet = 0
+		// Same expansion as reached_roads, with a delay for land.
+		local x = a | a << one | a >> one
+		local y = b | b << one | b >> one
+		local z = c | c << one | c >> one
+		local w = d | d << one | d >> one
+		local u = x | x << row | x >> row | y << cross
+		local v = y | y << row | y >> row | x >> cross | z << cross
+		local m = z | z << row | z >> row | y >> cross | w << cross
+		local n = w | w << row | w >> row | z >> cross
+		a = a | u & r0
+		b = b | v & r1
+		c = c | m & r2
+		d = d | n & r3
+		if (delayed >= zero) {
+			if (price == one) {
+				a = a | u & f0
+				b = b | v & f1
+				c = c | m & f2
+				d = d | n & f3
 			}
+			else {
+				local late = steps[delayed + one]
+				a = a | late[near0] & f0
+				b = b | late[near1] & f1
+				c = c | late[near2] & f2
+				d = d | late[near3] & f3
+			}
+			// Reach only grows. No change over a full land price
+			// means that no pending neighbour can extend the search.
+			local old = steps[delayed]
+			if (a == old[zero] && b == old[one] && c == old[two] && d == old[three]) return null
 		}
-		if (quiet > price) {
-			return null
-		}
-		steps.append(front)
-		if (quiet == 0) {
-			foreach (key in goals) {
-				if (front[key / WORD] & 1 << key % WORD) {
+		delayed++
+		reached = [a, b, c, d, u, v, m, n]
+		steps.append(reached)
+		if (reached[word] & bit) goal = first
+		else if (count > one) {
+			if (reached[second_word] & second_bit) goal = goals[one]
+			else for (local i = two; i < count; i++) {
+				local key = goals[i]
+				if (reached[words[key]] & bits[key]) {
 					goal = key
 					break
 				}
@@ -726,15 +777,17 @@ function find_chain(block, keys, goals, diagonal = false)
 	local chain = [goal]
 	local key = goal
 	local i = steps.len() - 1
+	local kinds = block.kinds
 	local offsets = diagonal ? diagonal_keys : neighbour_keys
-	while ((i -= block.kinds[key] == ON_ROAD ? 1 : price) > 0) {
+	local road = ON_ROAD
+	while ((i -= kinds[key] == road ? one : price) > 0) {
 		local step = steps[i]
 		// Rounding the land price down can make two paths tie. Prefer roads.
 		local previous = null
-		foreach (d in offsets) {
-			local next = key + d
-			if (step[next / WORD] & 1 << next % WORD) {
-				if (block.kinds[next] == ON_ROAD) {
+		foreach (offset in offsets) {
+			local next = key + offset
+			if (step[words[next]] & bits[next]) {
+				if (kinds[next] == road) {
 					previous = next
 					break
 				}
@@ -748,28 +801,30 @@ function find_chain(block, keys, goals, diagonal = false)
 	return chain
 }
 
-// The neighbours with the diagonals first, for tracing a chain back across the block.
 diagonal_keys <- [-ROW + 1, -ROW - 1, ROW - 1, ROW + 1, -ROW, -1, 1, ROW]
 
-// Grow a tree of pieces from the station, or from the first goal of left without one. Each
-// chain can start at any piece of the chains before it, so they share pieces, and the next
-// chain goes to the goal that is the cheapest to join. With across, the first chain goes to
-// the last goal instead, so that later chains can share the middle of it. diagonal makes
-// tracing a chain back take the diagonals first. left is changed.
-function grow_tree(block, left, across, diagonal)
+// Grow a tree from the station or the first stop. Optionally cross the
+// block first so that later branches can share the middle of the chain.
+function grow_tree(block, left, across, diagonal, shared = null)
 {
-	local tree = clone block.starts
+	local tree = array(WORDS, 0)
+	local words = stop_words, bits = stop_bits
+	foreach (key in block.starts) tree[words[key]] = tree[words[key]] | bits[key]
 	local pieces = []
 	if (block.station == null) {
 		pieces.append(left.remove(0))
-		tree.append(pieces[0])
+		local first = pieces[0]
+		tree[first / WORD] = 1 << first % WORD
 	}
-	while (left.len() > 0) {
-		local chain = find_chain(block, tree, across ? [left.top()] : left, diagonal)
-		if (chain == null) {
-			break
+	while (left.len()) {
+		local chain = chain_from_tree(block, tree, across ? [left.top()] : left, diagonal, shared)
+		shared = null
+		if (chain == null) break
+		// Only add the new branch. The search never backtracks to
+		// step zero, so the starting bits can be reused in place.
+		if (left.len() > 1) {
+			foreach (key in chain) tree[words[key]] = tree[words[key]] | bits[key]
 		}
-		tree.extend(chain)
 		pieces.extend(chain)
 		left.remove(left.find(chain.top()))
 		if (across) {
@@ -783,38 +838,39 @@ function grow_tree(block, left, across, diagonal)
 	return pieces
 }
 
-// The price of these pieces with their removal. Every tree has the same goals, so their
-// prices cancel out in a comparison.
+// All candidates contain the same permanent stops, so their prices cancel.
 function tree_cost(block, pieces)
 {
-	local cost = 0
-	foreach (key in pieces) cost += block.kinds[key] == ON_ROAD ? block.road_cost : block.land_cost
+	local cost = 0, on_road = ON_ROAD
+	local kinds = block.kinds
+	local road = block.road_cost, land = block.land_cost
+	foreach (key in pieces) cost += kinds[key] == on_road ? road : land
 	return cost
 }
 
-// The pieces that join stops on these tiles to the station, as keys. Each one touches the
-// station or a piece before it. This compares at most three trees and keeps the cheapest,
-// the nearest-first one on ties. With one stop per quarter, the first and last goals are
-// opposite corners.
+// plan_stops selected goals in one connected component. Compare at most
+// three ways to join them, keeping the nearest-first tree on ties. With
+// one stop per quarter, the first and last goals are opposite corners.
 function join_stops(block, goals)
 {
-	local best = grow_tree(block, clone goals, false, false)
+	local shared = { steps = null }
+	local best = grow_tree(block, clone goals, false, false, shared)
 	local n = goals.len()
 	if (n < 2 || n > 4) return best
 	local cost = tree_cost(block, best)
-	local all_road = best.len() * block.road_cost
 	local alternative = clone goals
 	if (block.station == null) {
-		// Crossing first is less useful without a road beside the central junction.
+		// A diagonal is less useful without a road beside the central junction.
 		if (n < 3 || (block.kinds[tile_key(5, 6)] != ON_ROAD && block.kinds[tile_key(7, 6)] != ON_ROAD)) return best
 	}
 	else {
-		// Keep the all-road tree for 3 or 4 new stops. For a pair, start with the last goal
-		// if the first tree is all road, and with the first one if it crosses land.
-		if (n > 2 && cost == all_road) return best
-		if (n == 2 && cost != all_road) alternative.reverse()
+		// Keep the existing all-road build order for larger expansions.
+		// For a pair, try diagonal steps toward the middle on ties. Start
+		// with the last goal on roads, the first when crossing land.
+		if (n > 2 && cost == best.len() * block.road_cost) return best
+		if (n == 2 && cost != best.len() * block.road_cost) alternative.reverse()
 	}
-	local other = grow_tree(block, alternative, true, block.station != null && n == 2)
+	local other = grow_tree(block, alternative, true, block.station != null && n == 2, shared)
 	local price = tree_cost(block, other)
 	if (price < cost) {
 		best = other

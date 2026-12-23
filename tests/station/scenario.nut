@@ -346,6 +346,63 @@ function test_ends()
 	level_block()
 }
 
+// station_rails, but with these directions on some tiles, as [x, y, directions] in the
+// coordinates of the block.
+function rails_with(tiles)
+{
+	local rows = clone station_rails
+	foreach (tile in tiles) {
+		local x = LEFT + tile[0]
+		local y = TOP + tile[1]
+		rows[y] = rows[y].slice(0, x) + tile[2] + rows[y].slice(x + 1)
+	}
+	return rows
+}
+
+// The height halfway between the lowest and the highest track tile does not work, but
+// another one does.
+function test_other_heights()
+{
+	// (6,6) is 8 levels above the land around the station, so only 4 is within a cliff of
+	// both.
+	foreach (p in [[5, 6], [7, 6], [6, 5], [6, 7]]) {
+		raise(LEFT + p[0], TOP + p[1], 4)
+	}
+	raise(LEFT + 6, TOP + 6, 8)
+	news.clear()
+	assert_equal(station_at(1, 1, 0, "tower"), null, "tower, result")
+	assert_built([
+		"0.0.0.0.0.4.0.4.0.0.0.0.0.",
+		"0.0.0.0.4.4.4.4.4.0.0.0.0.",
+		"0.0.0.0.4.4.0.4.4.0.0.0.0.",
+		"0.0.0.0.4.4.0.4.4.0.0.0.0.",
+		"0.0.0.0.4.4.0.4.4.0.0.0.0.",
+		"0.0.0.0.4.4.4.4.4.0.0.0.0.",
+		"0.0.0.0.4.4.8.4.4.0.0.0.0.",
+		"0.0.0.0.4.4.4.4.4.0.0.0.0.",
+		"0.0.0.0.4.4.0.4.4.0.0.0.0.",
+		"0.0.0.0.4.4.0.4.4.0.0.0.0.",
+		"0.0.0.0.4.4.0.4.4.0.0.0.0.",
+		"0.0.0.0.4.4.4.4.4.0.0.0.0.",
+		"0.0.0.0.0.4.0.4.0.0.0.0.0."
+	], station_rails, "tower")
+	assert_second_click(LEFT + 1, TOP + 1, 0, "tower")
+	remove_station(false)
+	level_block()
+
+	// The track of the next block keeps its end at Z0, so the station has to be there too.
+	local rail = way_desc_x.get_default_way_desc(wt_rail)
+	assert_equal(command_x.build_way(pl, at(5, -3), at(5, 0), rail, true), null, "track of the next block")
+	raise(LEFT + 4, TOP + 5, 1)
+	news.clear()
+	assert_equal(station_at(1, 1, 0, "fixed end"), null, "fixed end, result")
+	assert_built(array(13, "0.0.0.0.0.0.0.0.0.0.0.0.0."),
+		rails_with([[5, -3, "4"], [5, -2, "5"], [5, -1, "5"], [5, 0, "5"]]), "fixed end")
+	assert_second_click(LEFT + 1, TOP + 1, 0, "fixed end")
+	remove_way(5, -3, 5, 0, wt_rail)
+	remove_station(false)
+}
+
 // (6,6) is at Z0 + 9, so the track on (5,6) has to be at Z0 + 5 or higher, because the game
 // allows a cliff of no more than 4 levels. The land around the station is at Z0, so the
 // track on x = 4 has to be at Z0 + 4 or lower. No height fits both.
@@ -453,5 +510,5 @@ function start()
 	// in 1/100 credits: enough for the station
 	pl.book_cash(100000000)
 	load_tool("grid_station")
-	run_tests([test_station, test_turned, test_slopes, test_ends, test_steep, test_track, test_messages, test_in_the_way])
+	run_tests([test_station, test_turned, test_slopes, test_ends, test_other_heights, test_steep, test_track, test_messages, test_in_the_way])
 }

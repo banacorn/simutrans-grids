@@ -13,6 +13,9 @@ scenario.version = "1"
 // The cheapest passenger platform for a through station in 1930.
 const PLATFORM = "Narrowgauge_Station_Passenger_1"
 
+// The slowest track on the ground in 1930.
+const SLOWEST_TRACK = "narrowgauge_track"
+
 // The block of the station.
 const LEFT = 12
 const TOP = 12
@@ -329,6 +332,24 @@ function test_steep()
 	level_block()
 }
 
+// The last track built with the rail tool was an elevated one, so the station gets the
+// slowest track on the ground.
+function test_track()
+{
+	local ways = way_desc_x
+	// the game needs the real way_desc_x to make this list
+	local flat = ways.get_available_ways(wt_rail, st_flat)
+	::way_desc_x <- { get_default_way_desc = @(wt) { get_name = @() "elevated" }, get_available_ways = @(wt, st) flat }
+	news.clear()
+	local result = station_at(1, 1, 0, "track")
+	::way_desc_x <- ways
+	assert_equal(result, null, "track, result")
+	assert_news(null, "track")
+	assert_rails(station_rails, "track")
+	assert_equal(at(5, 6).get_way(wt_rail).get_desc().get_name(), SLOWEST_TRACK, "track, name")
+	remove_station(false)
+}
+
 // What keeps the tool from building anywhere, and a refusal of the game, go to the news line.
 function test_messages()
 {
@@ -401,5 +422,5 @@ function start()
 	// in 1/100 credits: enough for the station
 	pl.book_cash(100000000)
 	load_tool("grid_station")
-	run_tests([test_station, test_turned, test_slopes, test_ends, test_steep, test_messages, test_in_the_way])
+	run_tests([test_station, test_turned, test_slopes, test_ends, test_steep, test_track, test_messages, test_in_the_way])
 }

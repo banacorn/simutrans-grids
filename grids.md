@@ -65,7 +65,7 @@ It stays silent if:
 - a road tile would change to the height of water that touches it, or lower,
 - a road tile would come too close to a bridge or tunnel by changing its height,
 - every road of the block is blocked (see Gaps),
-- the land has to change, and the player does not have enough money for that and for the roads.
+- the land has to change, and the player does not have enough money for that and for the roads. The public player does not need the money. In freeplay you still do, because scripts cannot tell that a game is in freeplay.
 
 The road is the one last built with the road tool, or the slowest one on the ground if that one cannot be built on the ground now.
 

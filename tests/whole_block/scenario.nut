@@ -113,15 +113,9 @@ function test_changed_land()
 	assert_block(12, 0, land, "changed land")
 }
 
-// A road tool with the wrong road, and things that are not in the way.
+// Things that are not in the way.
 function test_obstacles()
 {
-	// The road tool can have a road chosen that is not on the ground.
-	local chosen = "default_road" in getroottable() ? default_road : null
-	::default_road <- @() rail()
-	assert_refused(24, 0, "Choose a road on the ground with the road tool first", "not a road")
-	::default_road <- chosen
-
 	// a crossing that is there already
 	build_way(pl, road(), 24, 1, 24, 3)
 	build_way(pl, rail(), 23, 2, 25, 2)

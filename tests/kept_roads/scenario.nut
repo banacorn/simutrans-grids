@@ -1,5 +1,5 @@
-// Tests that roads of another type keep their type and owner in a grid block. The map is
-// the flat one of neighbours_1930.
+// Tests which road a grid block gets, and that roads of another type keep their type and
+// owner. The map is the flat one of neighbours_1930.
 
 include("../helpers")
 
@@ -63,10 +63,28 @@ function test_kept_roads()
 	assert_equal(road_name(18, 6), "asphalt_road", "faster road, road at (18,6)")
 }
 
+// The last road built with the road tool was an elevated one, so the block gets the slowest
+// road on the ground. Without any road, the news line says so.
+function test_no_chosen_road()
+{
+	local ways = way_desc_x
+	::way_desc_x <- { get_default_way_desc = @(wt) null, get_available_ways = @(wt, st) [] }
+	assert_refused(24, 0, "Choose a road on the ground with the road tool first", "no road")
+	::way_desc_x <- ways
+
+	local chosen = default_road
+	::default_road <- @() { get_name = @() "elevated" }
+	local result = build_at(25, 1, "elevated road")
+	::default_road <- chosen
+	assert_equal(result, null, "elevated road, result")
+	assert_block(24, 0, array(13, flat), "elevated road")
+	assert_equal(road_name(30, 3), "dirt_road", "elevated road, road at (30,3)")
+}
+
 function start()
 {
 	load_tool("grid_roads")
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
-	run_tests([test_kept_roads])
+	run_tests([test_kept_roads, test_no_chosen_road])
 }

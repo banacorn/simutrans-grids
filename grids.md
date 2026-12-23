@@ -55,7 +55,7 @@ The tool checks all of this first, and changes nothing if it cannot build the bl
 - the ramps would leave a cliff of more than 4 levels, which the game does not allow,
 - two fixed tiles are too far apart in height for the ramps between them,
 - a shared road has to change, but a vehicle other than a city car is on it,
-- the road chosen in the road tool is not one that can be built on the ground now.
+- no road can be built on the ground now.
 
 It stays silent if:
 
@@ -67,9 +67,11 @@ It stays silent if:
 - every road of the block is blocked (see Gaps),
 - the land has to change, and the player does not have enough money for that and for the roads.
 
+The road is the one last built with the road tool, or the slowest one on the ground if that one cannot be built on the ground now.
+
 ## Gaps
 
-A road cannot go through a town hall. If a tile between two junctions is blocked, the tool leaves out that whole edge, so the slots on its two sides become one larger slot and no road ends halfway. If a junction is blocked, all edges that meet there are left out. An edge whose end would then meet no other road is left out too, unless a road there already leaves the block, so no road of the block ends at nothing. The tool never removes what is in the way, and it never builds a detour. Roads that are there already stay, with their type and owner: the road chosen in the road tool goes only on tiles without a road. The game cannot keep both of two roads of different types with the same top speed on one line of the block, and a single new tile between two roads that are slower than the chosen one gets the slower road, unless another road of the block crosses it there.
+A road cannot go through a town hall. If a tile between two junctions is blocked, the tool leaves out that whole edge, so the slots on its two sides become one larger slot and no road ends halfway. If a junction is blocked, all edges that meet there are left out. An edge whose end would then meet no other road is left out too, unless a road there already leaves the block, so no road of the block ends at nothing. The tool never removes what is in the way, and it never builds a detour. Roads that are there already stay, with their type and owner: the chosen road goes only on tiles without a road. The game cannot keep both of two roads of different types with the same top speed on one line of the block, and a single new tile between two roads that are slower than the chosen one gets the slower road, unless another road of the block crosses it there.
 
 A tile is blocked if there is water on it, if a bridge or tunnel is too close above or below it, or if there is anything on it that the tool does not know to be harmless. Trees, stones, people, cars, signs and roads are harmless. So is a crossing with another way, or your own stop, on a tile that the road already goes straight through.
 

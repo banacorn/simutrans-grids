@@ -169,6 +169,26 @@ function station_at(x, y, keys, what)
 	return result
 }
 
+// A click on the tile (x,y) of the block builds nothing and opens no window: the result is
+// null. The news line shows the text, or nothing if it is null.
+function assert_no_station(x, y, text, what)
+{
+	local before = map_state()
+	local money = pl.get_current_net_wealth()
+	news.clear()
+	assert_equal(work(pl, at(x, y)), null, what + ", result")
+	assert_news(text, what)
+	assert_map_unchanged(before, money, what)
+}
+
+// The last click showed this text in the news line, at the middle of the block, or
+// nothing if it is null.
+function assert_news(text, what)
+{
+	local shown = news.reduce(@(list, line) list + "[" + line + "]", "")
+	assert_equal(shown, text == null ? "" : "[" + text + " (" + (LEFT + 6) + "," + (TOP + 6) + ")]", what + ", news")
+}
+
 // Remove the platforms and the tracks of the station.
 function remove_station(turned)
 {
@@ -288,20 +308,47 @@ function test_slopes()
 function test_ends()
 {
 	raise(LEFT + 4, TOP + 5, 1)
-	assert_refused(LEFT, TOP, "The land at the ends of the tracks does not fit the train station", "ends")
+	assert_no_station(1, 1, "The land at the ends of the tracks does not fit the train station", "ends")
 	level_block()
 }
 
-// The track tiles go from Z0 to Z0 + 4, so the station is at Z0 + 2. (5,6) would then be 6
-// levels below (6,6), and the game allows no more than 4.
+// (6,6) is at Z0 + 9, so the track on (5,6) has to be at Z0 + 5 or higher, because the game
+// allows a cliff of no more than 4 levels. The land around the station is at Z0, so the
+// track on x = 4 has to be at Z0 + 4 or lower. No height fits both.
 function test_steep()
 {
-	foreach (p in [[5, 6], [7, 6], [6, 5], [6, 7]]) {
-		raise(LEFT + p[0], TOP + p[1], 4)
+	foreach (p in [[4, 6], [8, 6], [5, 5], [5, 7], [7, 5], [7, 7], [6, 4], [6, 8]]) {
+		raise(LEFT + p[0], TOP + p[1], 1)
 	}
-	raise(LEFT + 6, TOP + 6, 8)
-	assert_refused(LEFT, TOP, "The land is too steep for a train station", "steep")
+	raise(LEFT + 6, TOP + 6, 4)
+	foreach (p in [[5, 6], [7, 6], [6, 5], [6, 7]]) {
+		raise(LEFT + p[0], TOP + p[1], 5)
+	}
+	raise(LEFT + 6, TOP + 6, 5)
+	assert_no_station(1, 1, "The land is too steep for a train station", "steep")
 	level_block()
+}
+
+// What keeps the tool from building anywhere, and a refusal of the game, go to the news line.
+function test_messages()
+{
+	local ways = way_desc_x
+	::way_desc_x <- { get_default_way_desc = @(wt) null, get_available_ways = @(wt, st) [] }
+	assert_no_station(1, 1, "Choose a track on the ground with the rail tool first", "no track")
+	::way_desc_x <- ways
+
+	local pick = pick_platform
+	::pick_platform <- @() "No platform for a train station can be built now"
+	assert_no_station(1, 1, "No platform for a train station can be built now", "no platform")
+	::pick_platform <- pick
+
+	local build = build_station
+	::build_station <- @(player, plan) "refused"
+	assert_no_station(1, 1, "refused", "refused by the game")
+	// the game also refuses without a reason
+	::build_station <- @(player, plan) ""
+	assert_no_station(1, 1, null, "refused without a reason")
+	::build_station <- build
 }
 
 // Remove the way of this type from (x1,y1) to (x2,y2) of the block.
@@ -310,35 +357,36 @@ function remove_way(x1, y1, x2, y2, type)
 	assert_equal(command_x(tool_remove_way).work(pl, at(x1, y1), at(x2, y2), "" + type), null, "remove a way")
 }
 
-// Something on a track tile, or a station next to a platform, keeps the tool from building.
+// Something on a track tile, or a station next to a platform, keeps the tool from building,
+// without a message.
 // The track of a neighbouring block at a track end does not.
 function test_in_the_way()
 {
-	local message = "Something is in the way of the train station"
 	local road = way_desc_x.get_default_way_desc(wt_road)
 	local rail = way_desc_x.get_default_way_desc(wt_rail)
 
 	assert_equal(command_x.build_road(pl, at(3, 6), at(4, 6), road, true, true), null, "road")
-	assert_refused(LEFT, TOP, message, "road")
+	assert_no_station(1, 1, null, "road")
 	remove_way(3, 6, 4, 6, wt_road)
 
 	assert_equal(command_x.build_way(player_x(1), at(5, 3), at(5, 4), rail, true), null, "public rail")
-	assert_refused(LEFT, TOP, message, "public rail")
+	assert_no_station(1, 1, null, "public rail")
 	assert_equal(command_x(tool_remove_way).work(player_x(1), at(5, 3), at(5, 4), "" + wt_rail), null, "remove the public rail")
 
 	assert_equal(command_x.build_way(pl, at(4, 1), at(4, 3), rail, true), null, "rail for one platform")
 	assert_equal(command_x.build_station(pl, at(4, 2), building_desc_x(PLATFORM)), null, "one platform")
-	assert_refused(LEFT, TOP, message, "one platform")
+	assert_no_station(1, 1, null, "one platform")
 	assert_equal(command_x(tool_remover).work(pl, at(4, 2)), null, "remove the platform")
 	remove_way(4, 1, 4, 3, wt_rail)
 
 	assert_equal(command_x.build_road(pl, at(3, 1), at(3, 3), road, true, true), null, "road for a stop")
 	assert_equal(command_x.build_station(pl, at(3, 2), building_desc_x("road_busstop1845medium_post")), null, "stop")
-	assert_refused(LEFT, TOP, message, "stop next to a platform")
+	assert_no_station(1, 1, null, "stop next to a platform")
 	assert_equal(command_x(tool_remover).work(pl, at(3, 2)), null, "remove the stop")
 	remove_way(3, 1, 3, 3, wt_road)
 
-	assert_equal(work(pl, ground(37, 37)), "The train station does not fit on the map", "off the map")
+	// the map tile (37,37), whose block goes over the edge of the map
+	assert_no_station(25, 25, null, "off the map")
 
 	assert_equal(command_x.build_way(pl, at(5, -3), at(5, 0), rail, true), null, "track of the next block")
 	assert_equal(station_at(1, 1, 0, "next block"), null, "next block, result")
@@ -353,5 +401,5 @@ function start()
 	// in 1/100 credits: enough for the station
 	pl.book_cash(100000000)
 	load_tool("grid_station")
-	run_tests([test_station, test_turned, test_slopes, test_ends, test_steep, test_in_the_way])
+	run_tests([test_station, test_turned, test_slopes, test_ends, test_steep, test_messages, test_in_the_way])
 }

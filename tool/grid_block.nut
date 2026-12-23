@@ -27,13 +27,13 @@ function tile_key(x, y)
 // out on the first click for each direction of the grid, because the game cannot pause a script while it loads.
 // Tiles are named by their tile_key, and points by their place in grid_points.
 //
-// The 15x15 tiles of a block and the ring around it, as rows. null is land that the
-// block leaves alone. For a road tile:
+// The road tiles by row: row 0 is the ring above the block, and is empty. For a road tile:
 //   flat, junction  whether it has to be flat, and whether it is a junction or corner
+//   out             sides of the block touching the tile, as direction bits
 //   vertical        whether its road runs from north to south
 //   before, after   the points at the two ends of its road, north or west first
 grid_rows <- null
-// the same tiles in one list, by key
+// the same tiles in one list by key, null on tiles without a road
 grid_kinds <- null
 grid_road_keys <- null
 
@@ -168,8 +168,6 @@ function prepare_grid(turned = false)
 	foreach (key, kind in kinds) {
 		if (kind != null) {
 			road_keys.append(key)
-			// Only a junction can be the end of an edge after leave_gaps.
-			if (!kind.junction) continue
 			kind.out <- (kind.y == 0 ? dir.north : 0) | (kind.x == GRID_STEP ? dir.east : 0)
 				| (kind.y == GRID_STEP ? dir.south : 0) | (kind.x == 0 ? dir.west : 0)
 		}
@@ -207,12 +205,30 @@ function prepare_grid(turned = false)
 			edges.append({ a = spot([x, y]), b = spot([x, y + 3]), keys = [key_of(x, y + 1), key_of(x, y + 2)] })
 		}
 	}
-	local rows = []
-	for (local row = 0; row < ROW; row++) {
-		rows.append(kinds.slice(ROW * row, ROW * (row + 1)))
+	// For each row of the block, its road tiles in order of x. For each row of the
+	// block and the ring, the columns from -1 to 13 without a road, for read_neighbours.
+	local rows = [[]]
+	local across_ring = []
+	for (local x = -1; x <= GRID_STEP + 1; x++) {
+		across_ring.append(x)
 	}
+	local other = [across_ring]
+	for (local y = 0; y <= GRID_STEP; y++) {
+		local row = []
+		local columns = [-1]
+		local start = tile_key(0, y)
+		for (local x = 0; x <= GRID_STEP; x++) {
+			local kind = kinds[start + x]
+			if (kind != null) row.append(kind)
+			else columns.append(x)
+		}
+		columns.append(GRID_STEP + 1)
+		rows.append(row)
+		other.append(columns)
+	}
+	other.append(across_ring)
 	made = {
-		rows = rows, kinds = kinds, road_keys = road_keys, points = points,
+		rows = rows, other = other, kinds = kinds, road_keys = road_keys, points = points,
 		short_roads = short_roads, long_roads = long_roads, links = links,
 		roads = roads, sides = sides, edges = edges
 	}
@@ -420,15 +436,15 @@ const ROAD_DOES_NOT_FIT = "A road or the map edge does not fit the grid block"
 const CLEAR_BELOW = 2
 const CLEAR_ABOVE = 1
 
-// Read all of the block and the ring around it in one pass.
+// Read the road tiles of the block. read_neighbours reads the rest, if it is needed.
 // ox and oy are the map coordinates of the block's tile (0,0).
 // Returns a table:
 //   blocked     the keys of the road tiles where something is in the way, with the
 //               error messages
 //   level       whether all road tiles that are not water are flat at one height
-//   zs, slopes  the height of each tile, and the slope of each road tile, by key
-//   water       the keys of the tiles of the ring and between the roads that are
-//               water, as a table, or null without any
+//   zs, slopes  the height and slope of each road tile, by key
+//   water       the keys of the road tiles that are water, as a table, or null
+//               without any
 //   fixed       the keys of the road tiles that the game does not reshape: those at
 //               the edge of the map and those with a road straight through them
 //   road_cost   the price of all roads that are there
@@ -453,8 +469,6 @@ function read_block(player, ox, oy)
 	local size = world.get_size()
 	local right = size.x - 1
 	local bottom = size.y - 1
-	local first_x = max(ox - 1, 0)
-	local last_x = min(ox + GRID_STEP + 1, right)
 	local at_edge = ox == 0 || oy == 0 || ox + GRID_STEP == right || oy + GRID_STEP == bottom
 	// the levels below and above a road tile where a bridge or tunnel is too close
 	local clearance = settings.get_way_height_clearance()
@@ -470,32 +484,17 @@ function read_block(player, ox, oy)
 	local objects = tile_object_list_x(0, 0, 0)
 
 	foreach (row, kinds in grid_rows) {
+		// The road tiles are inside the map: the click checks that the block fits.
 		local y = oy + row - 1
-		if (y < 0 || y > bottom) {
-			continue
-		}
 		square.y = y
 		objects.y = y
-		if (at_edge) {
-			kinds = kinds.slice(first_x - ox + 1, last_x - ox + 2)
-		}
-		local x = first_x - 1
-		local key = tile_key(x - ox, row - 1)
 		foreach (kind in kinds) {
-			square.x = ++x
+			local key = kind.key
+			local x = ox + kind.x
+			square.x = x
 			local tile = square.get_ground_tile()
 			local z = tile.z
-			zs[++key] = z
-			if (!kind) {
-				if (tile.is_water()) {
-					if (water == null) {
-						water = {}
-					}
-					water[key] <- true
-				}
-				continue
-			}
-
+			zs[key] = z
 			if (tile.is_water()) {
 				if (water == null) {
 					water = {}
@@ -553,6 +552,40 @@ function read_block(player, ox, oy)
 		roads = roads, dearest_road = dearest_road, outward = outward,
 		blocked = blocked, level = level
 	}
+}
+
+// Only slope changes need the heights and water of the other tiles of the block and
+// the ring. sides holds the sides of the block where a tile changes, as direction bits:
+// the ring is read only on those sides.
+function read_neighbours(land, ox, oy, sides)
+{
+	local square = square_x(0, 0)
+	local zs = land.zs
+	local water = land.water
+	// A tile at the edge of the map never changes, so its side is never in sides, and
+	// no tile beyond the map edge is read.
+	local clip_left = sides & dir.west ? 0 : 1
+	local clip_right = sides & dir.east ? 0 : 1
+	local first = sides & dir.north ? 0 : 1
+	local last = sides & dir.south ? ROW - 1 : ROW - 2
+	local other = grid_whole.other
+	for (local row = first; row <= last; row++) {
+		local xs = other[row]
+		square.y = oy + row - 1
+		local start = row * ROW + 1
+		// Every row starts and ends with the two columns of the ring.
+		local columns = clip_left || clip_right ? xs.slice(clip_left, xs.len() - clip_right) : xs
+		foreach (dx in columns) {
+			square.x = ox + dx
+			local tile = square.get_ground_tile()
+			zs[start + dx] = tile.z
+			if (tile.is_water()) {
+				if (water == null) water = {}
+				water[start + dx] <- true
+			}
+		}
+	}
+	land.water = water
 }
 
 // Whether the road on a tile can be taken off, so that the tile can change. along is the
@@ -870,7 +903,7 @@ function find_changes(land, heights, ox, oy)
 	local kinds = grid_kinds
 	local shapes = []
 	local clear = true
-	local water = land.water
+	local sides = 0
 	local below = CLEAR_BELOW + settings.get_way_height_clearance()
 	local above = CLEAR_ABOVE + settings.get_way_height_clearance()
 	local up_north = dir.to_slope(dir.north)
@@ -895,15 +928,7 @@ function find_changes(land, heights, ox, oy)
 			continue
 		}
 		shapes.append([key, z, tile_slope])
-
-		// A flat tile at the height of the water can become water.
-		if (water != null) {
-			foreach (d in [-ROW - 1, -ROW, -ROW + 1, -1, 1, ROW - 1, ROW, ROW + 1]) {
-				if (key + d in water && z <= zs[key + d]) {
-					return "There is water in the way of the grid block"
-				}
-			}
-		}
+		sides = sides | kind.out
 		// read_block looked for bridges and tunnels around the ground as it is now
 		if (z != ground) {
 			local square = square_x(ox + kind.x, oy + kind.y)
@@ -912,6 +937,20 @@ function find_changes(land, heights, ox, oy)
 			}
 			for (local at = z + above; at > ground + above; at--) {
 				if (square.get_tile_at_height(at)) clear = false
+			}
+		}
+	}
+	if (shapes.len()) read_neighbours(land, ox, oy, sides)
+	// A flat tile at the height of the water can become water.
+	local water = land.water
+	if (water != null) {
+		local offsets = [-ROW - 1, -ROW, -ROW + 1, -1, 1, ROW - 1, ROW, ROW + 1]
+		foreach (shape in shapes) {
+			foreach (d in offsets) {
+				local k = shape[0] + d
+				if (k in water && shape[1] <= zs[k]) {
+					return "There is water in the way of the grid block"
+				}
 			}
 		}
 	}

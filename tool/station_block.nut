@@ -119,12 +119,14 @@ function has_own_platform(player, tile, platform)
 }
 
 // The height of the land of the block at (ox,oy) and the ring around it, as the arrays zs
-// and slopes by tile_key, and the tiles themselves, by key. Squares off the map are left out.
+// and slopes by tile_key, the tiles themselves, by key, and the height of the highest water,
+// or null. Squares off the map are left out.
 function read_station(ox, oy)
 {
 	local zs = array(ROW * ROW)
 	local slopes = array(ROW * ROW, slope.flat)
 	local tiles = {}
+	local water = null
 	for (local y = -1; y <= GRID_STEP + 1; y++) {
 		for (local x = -1; x <= GRID_STEP + 1; x++) {
 			local square = square_x(ox + x, oy + y)
@@ -136,9 +138,10 @@ function read_station(ox, oy)
 			zs[key] = tile.z
 			slopes[key] = tile.get_slope()
 			tiles[key] <- tile
+			if (tile.is_water() && (water == null || tile.z > water)) water = tile.z
 		}
 	}
-	return { zs = zs, slopes = slopes, tiles = tiles }
+	return { zs = zs, slopes = slopes, tiles = tiles, water = water }
 }
 
 // The highest corner of a slope, in levels above the tile. The slope holds the height of
@@ -283,52 +286,98 @@ function end_fits(land, end, height)
 	return heights[end.inward] == height && shape.z == z && shape.slope == land.slopes[end.key]
 }
 
-// Work out how the track tiles of the station come to one height: halfway between the
-// lowest and the highest of them, rounded up. The track ends that do not fit that height
-// come to it too, if the game can reshape them.
+// The heights to try for the station, the best first: halfway between the lowest and the
+// highest track tile, rounded up, and then the others by how near they are to it, the
+// higher of two first. inner holds the keys of the track tiles without the ends.
+// Track tiles with a way cannot change, so the station has to be at their height.
+// Returns null if there is no such height.
+function station_heights(land, layout, inner)
+{
+	local zs = land.zs
+	local lowest = null
+	local highest = null
+	local way_height = null
+	// the heights that are within a cliff of all land that touches the track tiles
+	local least = -NO_LIMIT
+	local most = NO_LIMIT
+	foreach (key in inner) {
+		local z = zs[key]
+		local top = z + top_corner(land.slopes[key])
+		if (land.tiles[key].has_ways()) {
+			if (top != z || (way_height != null && way_height != z)) return null
+			way_height = z
+		}
+		if (lowest == null || z < lowest) lowest = z
+		if (highest == null || top > highest) highest = top
+		foreach (d in [-ROW, -1, 1, ROW]) {
+			local other = key + d
+			if (other in layout.dirs) continue
+			if (zs[other] - MAX_CLIFF > least) least = zs[other] - MAX_CLIFF
+			if (zs[other] + MAX_CLIFF < most) most = zs[other] + MAX_CLIFF
+		}
+	}
+	if (way_height != null) return [way_height]
+	local halfway = (lowest + highest + 1) / 2
+	local heights = []
+	local add = function(z) {
+		// a flat tile at the height of the water becomes water
+		if (land.water == null || z > land.water) heights.append(z)
+	}
+	add(halfway)
+	for (local d = 1; halfway + d <= most || halfway - d >= least; d++) {
+		if (halfway + d >= least && halfway + d <= most) add(halfway + d)
+		if (halfway - d >= least && halfway - d <= most) add(halfway - d)
+	}
+	return heights
+}
+
+// Work out how the track tiles of the station come to one height, the first one of
+// station_heights that works. The track ends that do not fit it come to it too, if the
+// game can reshape them. It has to fit the others.
 // Returns { changes, count } for change_station_land, a message, or null if a way is on a
 // tile that has to change.
 function shape_station(land, layout)
 {
-	local ends = {}
-	foreach (end in track_ends(layout)) {
-		ends[end.key] <- end
-	}
-	local lowest = null
-	local highest = null
+	local ends = track_ends(layout)
+	local inner = []
 	foreach (key, d in layout.dirs) {
-		if (key in ends) continue
-		local z = land.zs[key]
-		local top = z + top_corner(land.slopes[key])
-		if (lowest == null || z < lowest) lowest = z
-		if (highest == null || top > highest) highest = top
+		inner.append(key)
 	}
-	local height = (lowest + highest + 1) / 2
-	local shapes = []
-	local fixed_fit = true
-	foreach (key, d in layout.dirs) {
-		if (key in ends) {
-			if (end_fits(land, ends[key], height)) continue
-			if (is_fixed_end(land.tiles[key])) {
-				fixed_fit = false
-				continue
+	local fixed = []
+	local free = []
+	foreach (end in ends) {
+		inner.remove(inner.find(end.key))
+		if (is_fixed_end(land.tiles[end.key])) fixed.append(end)
+		else free.append(end)
+	}
+	local heights = station_heights(land, layout, inner)
+	if (heights == null) return null
+	local message = "The land at the ends of the tracks does not fit the train station"
+	foreach (height in heights) {
+		local fits = true
+		foreach (end in fixed) {
+			if (!end_fits(land, end, height)) fits = false
+		}
+		if (!fits) continue
+		message = "The land is too steep for a train station"
+		local shapes = []
+		foreach (key in inner) {
+			if (land.zs[key] != height || land.slopes[key] != slope.flat) {
+				shapes.append({ key = key, z = height, slope = slope.flat })
 			}
 		}
-		else {
-			if (land.zs[key] == height && land.slopes[key] == slope.flat) continue
-			if (land.tiles[key].has_ways()) return null
+		foreach (end in free) {
+			if (!end_fits(land, end, height)) {
+				shapes.append({ key = end.key, z = height, slope = slope.flat })
+			}
 		}
-		shapes.append({ key = key, z = height, slope = slope.flat })
+		local changes = []
+		local count = order_changes(clone land.zs, clone land.slopes, shapes, changes)
+		if (count != null) {
+			return { changes = changes, count = count }
+		}
 	}
-	local changes = []
-	local count = order_changes(clone land.zs, clone land.slopes, shapes, changes)
-	if (count == null) {
-		return "The land is too steep for a train station"
-	}
-	if (!fixed_fit) {
-		return "The land at the ends of the tracks does not fit the train station"
-	}
-	return { changes = changes, count = count }
+	return message
 }
 
 // Make the changes that order_changes listed for the block at (ox,oy).

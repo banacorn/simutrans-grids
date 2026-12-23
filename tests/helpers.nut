@@ -123,6 +123,8 @@ function buildings()
 function station_tiles(x, y)
 {
 	local tiles = halt_x.get_halt(ground(x, y), pl).get_tile_list()
+	// The game cannot pause a sort, so start it with the full number of operations.
+	sleep()
 	tiles.sort(@(a, b) a.y != b.y ? a.y <=> b.y : a.x <=> b.x)
 	return tiles.reduce(@(list, tile) list + "(" + tile.x + "," + tile.y + ")", "")
 }

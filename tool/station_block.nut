@@ -317,7 +317,8 @@ function station_heights(land, layout, inner)
 		}
 	}
 	if (way_height != null) return [way_height]
-	local halfway = (lowest + highest + 1) / 2
+	// Squirrel divides towards zero, so divide the difference, which is not negative.
+	local halfway = lowest + (highest - lowest + 1) / 2
 	local heights = []
 	local add = function(z) {
 		// a flat tile at the height of the water becomes water

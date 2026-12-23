@@ -193,19 +193,19 @@ function assert_news(text, what)
 }
 
 // Remove the platforms and the tracks of the station. left_out says that it has no track on
-// (7,12).
-function remove_station(turned, left_out = false)
+// (7,12). player is the one whose station it is.
+function remove_station(turned, left_out = false, player = pl)
 {
 	local remover = command_x(tool_remover)
 	foreach (p in platform_places(turned)) {
-		assert_equal(remover.work(pl, at(p[0], p[1])), null, "remove the platform at " + p[0] + "," + p[1])
+		assert_equal(remover.work(player, at(p[0], p[1])), null, "remove the platform at " + p[0] + "," + p[1])
 	}
 	local way_remover = command_x(tool_remove_way)
 	foreach (line in track_lines(turned)) {
 		local a = line[0]
 		local b = line[1]
 		if (left_out && b[0] == 7 && b[1] == 12) b = [7, 11]
-		assert_equal(way_remover.work(pl, at(a[0], a[1]), at(b[0], b[1]), "" + wt_rail), null, "remove a track")
+		assert_equal(way_remover.work(player, at(a[0], a[1]), at(b[0], b[1]), "" + wt_rail), null, "remove a track")
 	}
 	local empty = ""
 	for (local x = 0; x < world.get_size().x; x++) {
@@ -592,6 +592,21 @@ function test_water()
 	level_block()
 }
 
+// The game does not limit the money of the public player, so the tool does not either.
+function test_public_player()
+{
+	local public_player = player_x(1)
+	local wealth = public_player.get_current_net_wealth()
+	public_player.book_cash(-1000000 - wealth)
+	news.clear()
+	assert_equal(work(public_player, at(1, 1)), null, "public player, result")
+	assert_news(null, "public player")
+	assert_rails(station_rails, "public player")
+	assert_equal(buildings(), platform_buildings(false), "public player, platforms")
+	remove_station(false, false, public_player)
+	public_player.book_cash(wealth - public_player.get_current_net_wealth())
+}
+
 // What keeps the tool from building anywhere, and a refusal of the game, go to the news line.
 function test_messages()
 {
@@ -664,5 +679,6 @@ function start()
 	// in 1/100 credits: enough for the stations of all tests
 	pl.book_cash(100000000000)
 	load_tool("grid_station")
-	run_tests([test_station, test_turned, test_slopes, test_ends, test_other_heights, test_left_out, test_steep, test_track, test_pauses, test_money, test_messages, test_in_the_way, test_below_zero, test_water])
+	run_tests([test_station, test_turned, test_slopes, test_ends, test_other_heights, test_left_out, test_steep, test_track, test_pauses, test_money, test_messages, test_in_the_way, test_below_zero, test_water,
+		test_public_player])
 }

@@ -202,6 +202,27 @@ function test_marker_price()
 	assert_equal(shown_news(), "[Border posts: about 3,001 credits (18,18)]", "marker price, news")
 }
 
+// The game does not reshape a tile with a marker of another player, so the tile stays open. The
+// high tile is still open from the test before, and the rest of the ring has posts.
+function test_foreign_marker()
+{
+	assert_equal(command_x(tool_remover).work(pl, ground(18, 11)), null, "take the marker away")
+	assert_equal(label_x.create(ground(18, 11), player_x(1), "public"), null, "marker of the public player")
+	local before = map_state()
+	local money = pl.get_current_net_wealth()
+	news.clear()
+	assert_equal(work(pl, ground(13, 13), ctrl_pressed), null, "foreign marker, preview, result")
+	assert_equal(shown_news(), "[Border posts: about 0 credits. Tiles where the city can still get out: 1 (18,18)]", "foreign marker, preview, news")
+	assert_equal(marked_tiles(), "", "foreign marker, preview, marked tiles")
+	assert_map_unchanged(before, money, "foreign marker, preview")
+
+	news.clear()
+	assert_equal(work(pl, ground(13, 13)), null, "foreign marker, result")
+	assert_equal(shown_news(), "[Tiles where the city can still get out: 1 (18,18)]", "foreign marker, news")
+	assert_equal(ground(18, 11).z + " " + ground(18, 11).has_way(wt_rail), "1 false", "foreign marker, the high tile")
+	assert_equal(labels(), "(14,11)@" + pl.nr + "(18,11)@1", "foreign marker, all markers")
+}
+
 function start()
 {
 	load_tool("grid_roads")
@@ -209,5 +230,5 @@ function start()
 	pl.book_cash(100000000000)
 	make_land()
 	run_tests([test_preview, test_steep, test_open_tiles, test_marker, test_run_of_slopes,
-		test_marker_without_money, test_marker_price])
+		test_marker_without_money, test_marker_price, test_foreign_marker])
 }

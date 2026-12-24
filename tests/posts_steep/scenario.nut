@@ -187,11 +187,11 @@ function test_double_ramps()
 }
 
 // Open the closed ring at (18,11), and raise that tile under its marker.
-function raise_marked_tile()
+function raise_marked_tile(levels = 1)
 {
 	assert_equal(command_x(tool_remove_way).work(pl, ground(17, 11), ground(19, 11), "" + wt_rail), null, "open the ring")
 	assert_equal(command_x(tool_remover).work(pl, ground(18, 11)), null, "take the marker away")
-	raise(18, 11, 1)
+	raise(18, 11, levels)
 	assert_equal(label_x.create(ground(18, 11), pl, "north"), null, "marker")
 }
 
@@ -215,6 +215,28 @@ function test_marker_without_money()
 	assert_equal(shown_news(), "", "marker with money, news")
 	assert_equal(ground(18, 11).z + " " + ground(18, 11).has_way(wt_rail), "0 true", "marker with money, the high tile")
 	assert_equal(ground(18, 11).find_object(mo_label).get_text(), "north", "marker with money, text")
+}
+
+// Three changes of the land cost 200000 each, in 1/100 credits. With the money for only one of
+// them, the tile and its marker stay as they are.
+function test_marker_with_part_of_money()
+{
+	raise_marked_tile(3)
+	local wealth = pl.get_current_net_wealth()
+	pl.book_cash(300000 - wealth)
+	news.clear()
+	assert_equal(work(pl, ground(13, 13)), null, "part of the money, result")
+	local left = pl.get_current_net_wealth()
+	pl.book_cash(wealth - 300000)
+	assert_equal(left, 300000, "part of the money, net wealth")
+	assert_equal(shown_news(), "[Tiles where the city can still get out: 1 (18,18)]", "part of the money, news")
+	assert_equal(ground(18, 11).z + " " + ground(18, 11).has_way(wt_rail), "3 false", "part of the money, the high tile")
+	assert_equal(ground(18, 11).find_object(mo_label).get_text(), "north", "part of the money, text")
+
+	news.clear()
+	assert_equal(work(pl, ground(13, 13)), null, "all of the money, result")
+	assert_equal(shown_news(), "", "all of the money, news")
+	assert_equal(ground(18, 11).z + " " + ground(18, 11).has_way(wt_rail), "0 true", "all of the money, the high tile")
 }
 
 // The preview counts the marker that is placed again: 1 credit for the posts, 2000 for the
@@ -255,5 +277,6 @@ function start()
 	pl.book_cash(100000000000)
 	make_land()
 	run_tests([test_preview, test_steep, test_open_tiles, test_marker, test_run_of_slopes,
-		test_double_ramps, test_marker_without_money, test_marker_price, test_foreign_marker])
+		test_double_ramps, test_marker_without_money, test_marker_with_part_of_money,
+		test_marker_price, test_foreign_marker])
 }

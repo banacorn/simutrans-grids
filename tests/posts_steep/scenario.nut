@@ -40,6 +40,49 @@ function make_land()
 	load_tool("grid_posts")
 }
 
+// The tiles that the tool marked, row by row.
+function marked_tiles()
+{
+	local tiles = clone markers
+	// The game cannot pause a sort, so start it with the full number of operations.
+	sleep()
+	tiles.sort(@(a, b) a.y != b.y ? a.y <=> b.y : a.x <=> b.x)
+	return tiles.reduce(@(list, tile) list + "(" + tile.x + "," + tile.y + ")", "")
+}
+
+// A click with Ctrl marks the ring and shows the price, and builds nothing.
+function test_preview()
+{
+	local before = map_state()
+	local money = pl.get_current_net_wealth()
+	news.clear()
+	assert_equal(work(pl, ground(13, 13), ctrl_pressed), null, "preview, result")
+	assert_map_unchanged(before, money, "preview")
+	// 55 tiles with posts for 1 credit each, and a marker for 1000
+	assert_equal(shown_news(), "[Border posts: about 1,055 credits (18,18)]", "preview, news")
+	local ring = ""
+	for (local y = 11; y <= 25; y++) {
+		for (local x = 11; x <= 25; x++) {
+			if (x == 11 || x == 25 || y == 11 || y == 25) ring += "(" + x + "," + y + ")"
+		}
+	}
+	assert_equal(marked_tiles(), ring, "preview, marked tiles")
+
+	// The game removes the markers after a pause, and then calls init.
+	markers.clear()
+	init(pl)
+	assert_equal(marked_tiles(), "", "after init, marked tiles")
+	step()
+	assert_equal(marked_tiles(), ring, "after init and step, marked tiles")
+
+	news.clear()
+	assert_equal(work(pl, ground(1, 1), ctrl_pressed), null, "preview without roads, result")
+	assert_equal(shown_news(), "[Click a block of a city's grid (6,6)]", "preview without roads, news")
+	step()
+	assert_equal(marked_tiles(), "", "preview without roads, marked tiles")
+	assert_map_unchanged(before, money, "preview without roads")
+}
+
 function test_steep()
 {
 	news.clear()
@@ -63,5 +106,5 @@ function start()
 	// in 1/100 credits: enough for the test
 	pl.book_cash(100000000000)
 	make_land()
-	run_tests([test_steep])
+	run_tests([test_preview, test_steep])
 }

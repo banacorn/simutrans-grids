@@ -395,6 +395,8 @@ function find_pairs(player, plan)
 
 // Reshape the land and build the posts that plan_posts worked out. If the game refuses a part,
 // the others are still built, and another click tries it again.
+// Returns the number of tiles that have no posts at the end, without those at the edge of the
+// map.
 function build_posts(player, plan)
 {
 	// A tile object keeps its height when the land changes, so look the tiles up each time.
@@ -407,6 +409,11 @@ function build_posts(player, plan)
 	foreach (pair in plan.pairs) {
 		command_x.build_way(player, tile_at(pair.a), tile_at(pair.b), plan.posts, true)
 	}
+	local open = 0
+	foreach (spot in plan.free) {
+		if (!is_map_edge(spot.x, spot.y) && !has_own_posts(player, tile_at(spot), plan.posts)) open++
+	}
+	return open
 }
 
 // About what building the plan costs, in 1/100 credits.
@@ -450,17 +457,19 @@ function do_work(player, pos, end, keys)
 	local oy = pos.y / GRID_STEP * GRID_STEP
 	outline = null
 	local plan = plan_posts(player, ox, oy)
+	local text = null
 	if (typeof plan == "string") {
-		show_refusal(player, plan, ox, oy)
+		text = plan
 	}
 	else if (keys & ctrl_pressed) {
 		outline = plan.free
 		mark_outline()
-		show_news(player, "Border posts: about " + credits_text(posts_cost(plan)),
-			square_x(ox + GRID_STEP / 2, oy + GRID_STEP / 2).get_ground_tile())
+		text = "Border posts: about " + credits_text(posts_cost(plan))
 	}
 	else {
-		build_posts(player, plan)
+		local open = build_posts(player, plan)
+		if (open > 0) text = "Tiles where the city can still get out: " + open
 	}
+	show_refusal(player, text, ox, oy)
 	return null
 }

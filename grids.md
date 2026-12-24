@@ -153,7 +153,7 @@ The stops of a block become one station, the same way as by hand: a new stop tha
 
 - **The grid:** a click on a block takes all blocks that are joined to it side by side. A block counts if it has roads on at least 3 of the 4 places for stops. At least one town hall has to be in the grid.
 - **The ring:** the posts go on all tiles around the grid, just outside its outer roads. Blocks that are added later need the posts beside them removed first, by hand. Then another click closes the ring around the larger grid.
-- **Slopes:** posts can stand on flat land and on ramps along the line of posts. The tool reshapes any other tile, such as one that is higher than its neighbours, until posts fit. It takes the shape that needs the fewest changes. It changes only tiles that get posts, and it does not lower a tile to the height of water beside it.
+- **Slopes:** posts can stand on flat land and on ramps along the line of posts. The tool reshapes any other tile, such as one that is higher than its neighbours, until posts fit. It takes the shape that needs the fewest changes. It changes only tiles that get posts, and it does not lower a tile to the height of water beside it. If a tile cannot be reshaped, for example because the money is missing or a cliff would be too high, the tool builds the other posts and says in the news line how many tiles are open. Another click tries again.
 - **Roads outside:** a road through the ring would let the city out: it can build an attraction or a monument beside the road far outside, and then houses follow. So every road outside the grid gets posts on both sides, also one that does not lead into the city. They go as far as the city looks for such a place: half the width and height of the grid and 13 tiles more, in each direction from the town hall, and 4 tiles for the size of the attraction. For a grid of 3x3 blocks these are 53 tiles.
 - **Other cities:** the streets inside the limits of another city, and the roads of another grid, get no posts, so that city can still grow. A place beside them is open to an attraction of this city.
 - **What it does not stop:** factories, power stations and prisons. The game places them by other rules.
@@ -161,7 +161,7 @@ The stops of a block become one station, the same way as by hand: a new stop tha
 - **What stays:** a tile with anything but trees, stones, people, cars and markers stays as it is. So the ring is open where a road goes through it.
 - **Preview:** a click with Ctrl, or with Command on a Mac, builds nothing. It puts red and white posts on all tiles that would get border posts, and shows about what they cost in the news line. A tile with posts costs 1 credit. A change of the land costs much more: 25,000 credits in a new pak192.comic game. Trees and stones in the way are counted too. The red and white posts go away at the next click.
 - **Again:** a second click adds only what is missing, and changes nothing if the ring is finished.
-- **No windows:** the tool never opens a window with a message. It writes to the news line if the block has no roads, if there is no town hall in the grid, or if the pakset has no border posts. If the block does not fit on the map, it stays silent.
+- **No windows:** the tool never opens a window with a message. It writes to the news line if tiles are still open, if the block has no roads, if there is no town hall in the grid, or if the pakset has no border posts. If the block does not fit on the map, it stays silent.
 
 ## Preview
 

@@ -88,9 +88,34 @@ function test_workflow()
 	}
 }
 
+// Bus stops on streets with tram tracks, on all platform places of a station that is not
+// turned, are no train station.
+function test_tram_street()
+{
+	load_tool("grid_roads")
+	local road = way_desc_x.get_default_way_desc(wt_road)
+	local tram = way_desc_x.get_available_ways(wt_rail, st_tram)[0]
+	foreach (x in [16, 20]) {
+		assert_equal(command_x.build_road(pl, ground(x, 13), ground(x, 23), road, true, true), null, "street")
+		assert_equal(command_x.build_way(pl, ground(x, 13), ground(x, 23), tram, true), null, "tram tracks")
+		for (local y = 14; y <= 22; y++) {
+			assert_equal(command_x.build_station(pl, ground(x, y), building_desc_x("road_busstop1845medium_post")), null, "stop")
+		}
+	}
+	assert_equal(build_at(13, 13, "tram street"), null, "tram street, result")
+	local rows = array(13, "5...5.5.5...5")
+	rows[0] = "6AAAAAEAAAAAC"
+	rows[1] = "5...4.5.4...5"
+	rows[11] = "5...1.5.1...5"
+	rows[12] = "3AAAAABAAAAA9"
+	foreach (y, row in rows) {
+		assert_equal(block_road_row(12, 12, y), row, "tram street, roads in row " + y)
+	}
+}
+
 function start()
 {
 	// in 1/100 credits: enough for everything
 	pl.book_cash(100000000000)
-	run_tests([test_workflow])
+	run_tests([test_workflow, test_tram_street])
 }

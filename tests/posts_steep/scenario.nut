@@ -22,21 +22,28 @@ function labels()
 	return list
 }
 
-// A town in the block at (12,12). On its ring, (18,11) is one level higher than the tiles
-// around it, and the ramps on (25,15) and (25,18) lead to two higher tiles between them.
+// The land on (25,14) to (25,19) is a hill with a ramp on both sides.
+function assert_ramps(what)
+{
+	local heights = ""
+	for (local y = 14; y <= 19; y++) {
+		heights += ground(25, y).z + "/" + ground(25, y).get_slope() + " "
+	}
+	assert_equal(heights, "0/0 0/" + dir.to_slope(dir.south) + " 1/0 1/0 0/" + dir.to_slope(dir.north) + " 0/0 ", what + ", ramps")
+}
+
+// A town in the block at (12,12). On its ring, the player has a marker on (14,11), (18,11) is
+// one level higher than the tiles around it, and the ramps on (25,15) and (25,18) lead to two higher tiles between them.
 function make_land()
 {
 	found_town(12, 12)
+	assert_equal(label_x.create(ground(14, 11), pl, "mine"), null, "marker")
 	raise(18, 11, 1)
 	raise(25, 16, 1)
 	raise(25, 17, 1)
 	assert_equal(command_x.set_slope(player_x(1), ground(25, 15), dir.to_slope(dir.south)), null, "first ramp")
 	assert_equal(command_x.set_slope(player_x(1), ground(25, 18), dir.to_slope(dir.north)), null, "second ramp")
-	local heights = ""
-	for (local y = 14; y <= 19; y++) {
-		heights += ground(25, y).z + "/" + ground(25, y).get_slope() + " "
-	}
-	assert_equal(heights, "0/0 0/" + dir.to_slope(dir.south) + " 1/0 1/0 0/" + dir.to_slope(dir.north) + " 0/0 ", "ramps")
+	assert_ramps("before")
 	load_tool("grid_posts")
 }
 
@@ -58,8 +65,8 @@ function test_preview()
 	news.clear()
 	assert_equal(work(pl, ground(13, 13), ctrl_pressed), null, "preview, result")
 	assert_map_unchanged(before, money, "preview")
-	// 55 tiles with posts for 1 credit each, and a marker for 1000
-	assert_equal(shown_news(), "[Border posts: about 1,055 credits (18,18)]", "preview, news")
+	// 56 tiles with posts for 1 credit each, and one change of the land for 2000
+	assert_equal(shown_news(), "[Border posts: about 2,056 credits (18,18)]", "preview, news")
 	local ring = ""
 	for (local y = 11; y <= 25; y++) {
 		for (local x = 11; x <= 25; x++) {
@@ -89,14 +96,16 @@ function test_steep()
 	assert_equal(work(pl, ground(13, 13)), null, "result")
 	assert_equal(shown_news(), "", "news")
 	local rows = empty_rows()
-	put(rows, 11, 11, "6AAAAA8.2AAAAAC")
+	put(rows, 11, 11, "6AAAAAAAAAAAAAC")
 	for (local y = 12; y <= 24; y++) {
 		put(rows, 11, y, "5")
 		put(rows, 25, y, "5")
 	}
 	put(rows, 11, 25, "3AAAAAAAAAAAAA9")
 	assert_posts(rows, "steep land")
-	assert_equal(labels(), "(18,11)@" + pl.nr, "markers")
+	assert_equal(ground(18, 11).z + "/" + ground(18, 11).get_slope(), "0/0", "the high tile")
+	assert_ramps("after")
+	assert_equal(labels(), "(14,11)@" + pl.nr, "markers")
 	assert_second_click(13, 13, 0, "steep land")
 }
 

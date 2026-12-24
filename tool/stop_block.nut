@@ -973,7 +973,8 @@ function join_stops(block, goals)
 // the stops on the goals. If a piece cannot be built or does not join the station, take its
 // tile out of the kinds, and leave out the pieces after it. Returns how many stops are
 // there, or null if a piece could not be removed: it stays on the map.
-// do_work makes sure that the game does not pause the script while the pieces are there.
+// If click_stop_block has too few operations even after waiting, the game pauses the script
+// while the pieces are there.
 function build_stops(player, block, goals, pieces, update_coverage = true)
 {
 	local temporary = []
@@ -1139,11 +1140,9 @@ function click_stop_block(player, ox, oy)
 		plan = plan_click(player, ox, oy, plan)
 		// Look for a pause last, as build_grid_block does.
 		local ready = typeof plan != "table" || get_ops_remaining() >= PIECE_OPS * (plan.pieces.len() + 1)
-		if (ready && received_operations() == received) {
+		// After waiting once, build in any case: the game then pauses the script while it builds.
+		if ((ready && received_operations() == received) || waited) {
 			break
-		}
-		if (waited) {
-			return typeof plan != "table" ? plan : "The stops are too much to build in one go"
 		}
 		// Read the block again with as many operations as possible, and plan again if it changed.
 		wait_for_operations()

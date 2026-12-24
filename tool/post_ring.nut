@@ -1,10 +1,217 @@
 // Puts border posts around the grid of a city, so that the city cannot grow out of it.
 // grids.md describes it. tool/grid_posts/tool.nut includes this file after grid_block.nut.
 
+// The places for the stops of a block, in block coordinates. They are roads in a block of
+// either direction and beside a train station, and no other block has them.
+block_marks <- [[3, 3], [9, 3], [3, 9], [9, 9]]
+
+// The key of a tile of the map, or of a block by its place in the grid.
+const KEY_STEP = 100000
+function map_key(x, y)
+{
+	return y * KEY_STEP + x
+}
+
+// Whether the block at (ox,oy) has its roads. One other road through it passes at most 2 of
+// its 4 marks, and something in the way of the grid can take one.
+function is_grid_block(ox, oy)
+{
+	if (ox < 0 || oy < 0 || !square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
+		return false
+	}
+	local count = 0
+	foreach (mark in block_marks) {
+		if (square_x(ox + mark[0], oy + mark[1]).get_ground_tile().has_way(wt_road)) count++
+	}
+	return count >= 3
+}
+
+// The grid of the block at (ox,oy): all blocks that are joined to it side by side.
+// Returns a table, or null if that block has no roads:
+//   blocks                    { x, y } of the tile (0,0) of each block, by the map_key of its place in the grid
+//   left, top, right, bottom  the outer roads farthest out
+function find_grid(ox, oy)
+{
+	if (!is_grid_block(ox, oy)) {
+		return null
+	}
+	local grid = { blocks = {}, left = ox, top = oy, right = ox + GRID_STEP, bottom = oy + GRID_STEP }
+	local add = function(x, y) {
+		grid.blocks[map_key(x / GRID_STEP, y / GRID_STEP)] <- { x = x, y = y }
+	}
+	add(ox, oy)
+	local list = [{ x = ox, y = oy }]
+	for (local i = 0; i < list.len(); i++) {
+		local block = list[i]
+		grid.left = min(grid.left, block.x)
+		grid.top = min(grid.top, block.y)
+		grid.right = max(grid.right, block.x + GRID_STEP)
+		grid.bottom = max(grid.bottom, block.y + GRID_STEP)
+		foreach (side in [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+			local x = block.x + side[0] * GRID_STEP
+			local y = block.y + side[1] * GRID_STEP
+			if (x < 0 || y < 0 || map_key(x / GRID_STEP, y / GRID_STEP) in grid.blocks) {
+				continue
+			}
+			if (is_grid_block(x, y)) {
+				add(x, y)
+				list.append({ x = x, y = y })
+			}
+		}
+	}
+	return grid
+}
+
+// Whether the tile (x,y) is in a block of the grid. Blocks share their outer roads, so a
+// tile can be in up to 4 blocks.
+function grid_has(grid, x, y)
+{
+	local bx = x / GRID_STEP
+	local by = y / GRID_STEP
+	local blocks = grid.blocks
+	if (map_key(bx, by) in blocks) return true
+	local on_x = x % GRID_STEP == 0 && bx > 0
+	local on_y = y % GRID_STEP == 0 && by > 0
+	return (on_x && map_key(bx - 1, by) in blocks) || (on_y && map_key(bx, by - 1) in blocks)
+		|| (on_x && on_y && map_key(bx - 1, by - 1) in blocks)
+}
+
+// The cities whose town hall is in the grid.
+function grid_cities(grid)
+{
+	local cities = []
+	foreach (city in city_list_x()) {
+		if (grid_has(grid, city.x, city.y)) cities.append(city)
+	}
+	return cities
+}
+
+// The border posts of pak192.comic, which the game treats as a kind of track that nothing
+// drives on. Returns a message if there are none.
+function choose_posts()
+{
+	foreach (way in way_desc_x.get_available_ways(wt_rail, 255)) {
+		if (way.get_name() == "posts") return way
+	}
+	return "No border posts can be built now"
+}
+
+// Whether the tile can get posts. Whatever else is on a tile stays, and keeps the city from
+// building there too, or is the city's already.
+function is_free(tile)
+{
+	if (tile.is_water()) {
+		return false
+	}
+	foreach (object in tile.get_objects()) {
+		local type = object.get_type()
+		if (!(type in harmless_objects) || !harmless_objects[type]) return false
+	}
+	return true
+}
+
+// Whether the tile has posts of the player.
+function has_own_posts(player, tile, posts)
+{
+	local way = tile.get_way(wt_rail)
+	if (way == null || way.get_desc().get_name() != posts.get_name()) {
+		return false
+	}
+	local owner = way.get_owner()
+	return owner != null && owner.is_valid() && owner.nr == player.nr
+}
+
+// Work out where the grid of the block at (ox,oy) needs posts, without changing the map.
+// Returns a message, or a table:
+//   posts  the kind of posts
+//   free   the tiles that need posts and have none, as { x, y, tile } by map_key
+function plan_posts(player, ox, oy)
+{
+	local grid = find_grid(ox, oy)
+	if (grid == null) {
+		return "Click a block of a city's grid"
+	}
+	if (grid_cities(grid).len() == 0) {
+		return "There is no town hall in this grid"
+	}
+	local posts = choose_posts()
+	if (typeof posts == "string") {
+		return posts
+	}
+	local free = {}
+	local add = function(x, y) {
+		local key = map_key(x, y)
+		if (key in free || x < 0 || y < 0 || grid_has(grid, x, y)) {
+			return
+		}
+		local square = square_x(x, y)
+		if (!square.is_valid()) {
+			return
+		}
+		local tile = square.get_ground_tile()
+		if (is_free(tile)) free[key] <- { x = x, y = y, tile = tile }
+	}
+	// the ring around each block, without the tiles in other blocks
+	foreach (block in grid.blocks) {
+		for (local i = -1; i <= GRID_STEP + 1; i++) {
+			add(block.x + i, block.y - 1)
+			add(block.x + i, block.y + GRID_STEP + 1)
+			add(block.x - 1, block.y + i)
+			add(block.x + GRID_STEP + 1, block.y + i)
+		}
+	}
+	return { posts = posts, free = free }
+}
+
+// The pairs of tiles side by side to join with posts, as { a, b }: at least one of them is
+// free, and the other one is free too or has posts of the player. The game lays no posts on a
+// single tile.
+function find_pairs(player, plan)
+{
+	local pairs = []
+	foreach (key, spot in plan.free) {
+		foreach (side in [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+			local x = spot.x + side[0]
+			local y = spot.y + side[1]
+			if (map_key(x, y) in plan.free) {
+				// once for two free tiles
+				if (side[0] + side[1] > 0) pairs.append({ a = spot.tile, b = plan.free[map_key(x, y)].tile })
+				continue
+			}
+			local square = square_x(x, y)
+			if (x < 0 || y < 0 || !square.is_valid()) {
+				continue
+			}
+			local tile = square.get_ground_tile()
+			if (has_own_posts(player, tile, plan.posts)) pairs.append({ a = spot.tile, b = tile })
+		}
+	}
+	return pairs
+}
+
+// Build the posts that plan_posts worked out. If the game refuses a pair, the others are
+// still built, and another click tries it again.
+function build_posts(player, plan)
+{
+	foreach (pair in find_pairs(player, plan)) {
+		command_x.build_way(player, pair.a, pair.b, plan.posts, true)
+	}
+}
+
 // The game calls this for a click on the tile at pos. There is no second click, see
 // is_valid_pos.
-// This always returns null, because the game shows any other result in a window.
+// This always returns null, because the game shows any other result in a window. Messages
+// go to the news line.
 function do_work(player, pos, end, keys)
 {
+	local ox = pos.x / GRID_STEP * GRID_STEP
+	local oy = pos.y / GRID_STEP * GRID_STEP
+	local plan = plan_posts(player, ox, oy)
+	if (typeof plan == "string") {
+		show_refusal(player, plan, ox, oy)
+	}
+	else {
+		build_posts(player, plan)
+	}
 	return null
 }

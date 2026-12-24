@@ -22,7 +22,7 @@ function test_empty_block()
 	assert_equal(stop_at(1, 1, "empty"), null, "empty, result")
 	assert_equal(block_stations(0, 0), " (3,3)(9,3)(3,9)(9,9)", "empty, stations")
 	assert_block(0, 0, array(13, flat), "empty", false, " (3,3)(9,3)(3,9)(9,9)")
-	assert_equal(assert_second_stop_click(1, 1, "full"), "Stops cover all land of this block already", "full, result")
+	assert_equal(assert_second_stop_click(1, 1, "full"), null, "full, result")
 	assert_equal(block_stations(0, 0), " (3,3)(9,3)(3,9)(9,9)", "full, stations")
 }
 
@@ -101,8 +101,9 @@ function test_no_extension()
 	::pick_extension <- pick
 }
 
-// The tool refuses a block with two stations, or with one of another company, and
-// changes nothing.
+// The tool refuses a block with two stations, or with one of another company. It changes
+// nothing, and says why in the news line. For a block that goes over the edge of the map,
+// it stays silent.
 function test_two_stations()
 {
 	build_block_with(12, 24)
@@ -111,7 +112,7 @@ function test_two_stations()
 	assert_equal(command_x(tool_remover).work(pl, ground(15, 27)), null, "remove a stop")
 	assert_equal(block_stations(12, 24), " (21,27)(15,33)(21,33)", "before the second station")
 	assert_equal(command_x.build_station(pl, ground(15, 27), stop), null, "build the second station")
-	assert_equal(stop_at(13, 25, "two stations"), "There are two different stations in this block", "two stations, result")
+	assert_equal(stop_at(13, 25, "two stations"), "[There are two different stations in this block (18,30)]", "two stations, result")
 	assert_equal(block_stations(12, 24), " (15,27) (21,27)(15,33)(21,33)", "two stations, stations")
 
 	world.create_player(2, 1)
@@ -119,7 +120,10 @@ function test_two_stations()
 	local road = way_desc_x.get_default_way_desc(wt_road)
 	assert_equal(command_x.build_road(player_x(2), ground(3, 27), ground(5, 27), road, true, true), null, "other road")
 	assert_equal(command_x.build_station(player_x(2), ground(4, 27), stop), null, "other station")
-	assert_equal(stop_at(1, 25, "other station"), "The station in this block belongs to another company", "other station, result")
+	assert_equal(stop_at(1, 25, "other station"), "[The station in this block belongs to another company (6,30)]", "other station, result")
+
+	// the map tile (37,37), whose block goes over the edge of the map
+	assert_refused(36, 36, null, "off the map")
 }
 
 // While a tool is selected, the game saves up operations for it. They are enough for a
@@ -195,9 +199,9 @@ function test_changed_map()
 		}
 		return pieces
 	}
-	local result = work(pl, ground(1, 1))
+	local result = stop_click(1, 1, "changed map")
 	join_stops = join
-	assert_equal(result, "There are two different stations in this block", "changed map, result")
+	assert_equal(result, "[There are two different stations in this block (6,6)]", "changed map, result")
 	assert_equal(other.x + "," + other.y, "8,3", "changed map, place of the other stop")
 	assert_nothing_changed(state, 0, 0, "changed map")
 	assert_second_stop_click(1, 1, "changed map")
@@ -241,11 +245,45 @@ function test_too_much()
 		pause()
 		return join(block, goals)
 	}
-	local result = work(pl, ground(1, 1))
+	local result = stop_click(1, 1, "too much")
 	join_stops = join
-	assert_equal(result, "The stops are too much to build in one go", "too much, result")
+	assert_equal(result, "[The stops are too much to build in one go (6,6)]", "too much, result")
 	assert_equal(joins, 2, "too much, plans")
 	assert_nothing_changed(state, 0, 0, "too much")
+}
+
+// The game refuses to remove the temporary pieces, or a stop that is not needed. The click
+// says nothing about it, and the pieces stay.
+function test_refused_removal()
+{
+	build_block_with(0, 0, MEDIUM)
+	local command = command_x
+	::command_x <- class {
+		static build_station = command.build_station
+		constructor(tool) {}
+		function work(player, tile) { return "refused" }
+	}
+	local result = stop_click(1, 1, "refused removal")
+	::command_x <- command
+	assert_equal(result, null, "refused removal, result")
+	assert_equal(block_stations(0, 0), " (6,2)(3,3)(4,3)(5,3)(7,3)(8,3)(9,3)(6,4)(6,5)(5,6)(6,7)(6,8)(3,9)(4,9)(5,9)(7,9)(8,9)(9,9)", "refused removal, stations")
+	for (local y = 1; y < 12; y++) {
+		for (local x = 1; x < 12; x++) {
+			if (ground(x, y).find_object(mo_building) != null) {
+				assert_equal(command_x(tool_remover).work(pl, ground(x, y)), null, "refused removal, remove a piece")
+			}
+		}
+	}
+
+	build_block_with(24, 24)
+	local build = build_stops
+	local keep = keep_whole_quarters
+	::build_stops <- @(player, block, goals, pieces, update_coverage) 0
+	::keep_whole_quarters <- @(player, block, open, chosen, added) "refused"
+	result = stop_click(25, 25, "refused stop")
+	::build_stops <- build
+	::keep_whole_quarters <- keep
+	assert_equal(result, null, "refused stop, result")
 }
 
 function start()
@@ -254,5 +292,5 @@ function start()
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
 	run_tests([test_empty_block, test_missing_stops, test_refused_piece, test_no_extension, test_two_stations, test_no_pause,
-		test_city_car, test_cost, test_changed_map, test_pause, test_too_much])
+		test_city_car, test_cost, test_changed_map, test_pause, test_too_much, test_refused_removal])
 }

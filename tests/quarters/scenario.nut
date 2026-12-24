@@ -24,14 +24,14 @@ function remove_road(x1, y1, x2, y2)
 }
 
 // Click the block at (left,top) with the stop tool twice. The second click changes nothing.
-function add_stops(left, top, stations, second, what)
+function add_stops(left, top, stations, what)
 {
 	load_tool("grid_stops")
 	// as in pak192.comic. The map has another value
 	::stop_reach <- @() 2
 	assert_equal(stop_at(left + 1, top + 1, what), null, what + ", result")
 	assert_equal(block_stations(left, top), stations, what + ", stations")
-	assert_equal(assert_second_stop_click(left + 1, top + 1, what), second, what + ", second result")
+	assert_equal(assert_second_stop_click(left + 1, top + 1, what), null, what + ", second result")
 	assert_equal(block_stations(left, top), stations, what + ", stations after the second click")
 }
 
@@ -40,7 +40,7 @@ function test_no_middle()
 {
 	build_roads(0, 0)
 	remove_road(0, 3, 6, 3)
-	add_stops(0, 0, " (9,3)(3,9)(9,9)", null, "no middle")
+	add_stops(0, 0, " (9,3)(3,9)(9,9)", "no middle")
 }
 
 // A stub from the top and the road below cover the north-west quarter with 2 stops.
@@ -50,7 +50,7 @@ function test_stub()
 	remove_road(12, 3, 18, 3)
 	local road = way_desc_x.get_default_way_desc(wt_road)
 	assert_equal(command_x.build_road(pl, ground(15, 0), ground(15, 2), road, true, true), null, "stub")
-	add_stops(12, 0, " (15,2)(21,3)(15,6)(15,9)(21,9)", "Stops cover all land of this block already", "stub")
+	add_stops(12, 0, " (15,2)(21,3)(15,6)(15,9)(21,9)", "stub")
 }
 
 // Where a road between two quarters is missing, its tiles belong to no quarter.
@@ -58,7 +58,7 @@ function test_missing_strip()
 {
 	build_roads(24, 0)
 	remove_road(30, 0, 30, 6)
-	add_stops(24, 0, " (27,3)(33,3)(27,9)(33,9)", "Stops cover all land of this block already", "missing strip")
+	add_stops(24, 0, " (27,3)(33,3)(27,9)(33,9)", "missing strip")
 }
 
 // A stop on the road that two blocks share is not the station of a block that it is not
@@ -69,10 +69,9 @@ function test_shared_road()
 	local stop = building_desc_x("road_busstop1845medium_post")
 	assert_equal(command_x.build_station(pl, ground(12, 28), stop), null, "stop on the shared road")
 	local stations = " (3,27)(9,27)(3,33)(9,33) (12,28)"
-	local second = "Stops cover all land of this block already"
-	add_stops(0, 24, stations, second, "shared road")
+	add_stops(0, 24, stations, "shared road")
 	assert_equal(command_x(tool_remover).work(pl, ground(9, 27)), null, "remove a stop")
-	add_stops(0, 24, stations, second, "shared road, own station")
+	add_stops(0, 24, stations, "shared road, own station")
 }
 
 // A stub of one tile and the outer road cover the north-west quarter together.
@@ -82,7 +81,7 @@ function test_outer_road()
 	remove_road(12, 15, 18, 15)
 	local road = way_desc_x.get_default_way_desc(wt_road)
 	assert_equal(command_x.build_road(pl, ground(18, 15), ground(17, 15), road, true, true), null, "stub")
-	add_stops(12, 12, " (12,15)(17,15)(21,15)(15,21)(21,21)", "Stops cover all land of this block already", "outer road")
+	add_stops(12, 12, " (12,15)(17,15)(21,15)(15,21)(21,21)", "outer road")
 }
 
 function start()

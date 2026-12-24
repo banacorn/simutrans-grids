@@ -324,11 +324,15 @@ function find_start(plan, spot)
 // plan.changes, and gives these tiles their planned land. A tile without a usable neighbour
 // can get one when that tile changes. If no tile has one, such as in a run of tiles that all
 // slope across the line of posts, one of them becomes flat for the others.
+// The game does not reshape a tile with a marker of another player, so such a tile keeps its
+// land. Its neighbours can still change to fit it.
 function plan_changes(player, plan)
 {
 	local open = []
 	foreach (spot in plan.free) {
-		if (!is_map_edge(spot.x, spot.y) && !is_joined(player, plan, spot)) open.append(spot)
+		if (!is_map_edge(spot.x, spot.y) && !has_foreign_marker(player, spot.tile) && !is_joined(player, plan, spot)) {
+			open.append(spot)
+		}
 	}
 	local apply = function(change) {
 		local spot = change.spot
@@ -488,6 +492,12 @@ function own_marker(player, tile)
 {
 	local label = tile.find_object(mo_label)
 	return label != null && label.get_owner().nr == player.nr ? label : null
+}
+
+// Whether the tile has a marker of another player.
+function has_foreign_marker(player, tile)
+{
+	return tile.find_object(mo_label) != null && own_marker(player, tile) == null
 }
 
 // Reshape the land and build the posts that plan_posts worked out. If the game refuses a part,

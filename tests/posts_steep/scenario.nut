@@ -186,6 +186,28 @@ function test_double_ramps()
 	assert_second_click(13, 13, 0, "double ramps")
 }
 
+// One ramp of two levels joins a tile to a neighbour two levels higher. That takes one change of
+// the land, and raising the tile takes two.
+function test_low_tile()
+{
+	assert_equal(command_x(tool_remove_way).work(pl, ground(14, 25), ground(20, 25), "" + wt_rail), null, "open the ring")
+	foreach (x in [15, 16, 18, 19]) raise(x, 25, 2)
+	local wealth = pl.get_current_net_wealth()
+	news.clear()
+	assert_equal(work(pl, ground(13, 13)), null, "low tile, result")
+	// in 1/100 credits: one change for 200000 and 5 tiles with posts for 100 each
+	assert_equal(wealth - pl.get_current_net_wealth(), 200500, "low tile, cost")
+	assert_equal(shown_news(), "", "low tile, news")
+	local tiles = ""
+	for (local x = 14; x <= 20; x++) {
+		local tile = ground(x, 25)
+		tiles += tile.z + "/" + tile.get_slope() + " " + tile.has_way(wt_rail) + ", "
+	}
+	local ramp = 2 * dir.to_slope(dir.east)
+	assert_equal(tiles, "0/0 true, 2/0 true, 2/0 true, 0/" + ramp + " true, 2/0 true, 2/0 true, 0/0 true, ", "low tile, tiles")
+	assert_second_click(13, 13, 0, "low tile")
+}
+
 // Open the closed ring at (18,11), and raise that tile under its marker.
 function raise_marked_tile(levels = 1)
 {
@@ -277,6 +299,6 @@ function start()
 	pl.book_cash(100000000000)
 	make_land()
 	run_tests([test_preview, test_steep, test_open_tiles, test_marker, test_run_of_slopes,
-		test_double_ramps, test_marker_without_money, test_marker_with_part_of_money,
+		test_double_ramps, test_low_tile, test_marker_without_money, test_marker_with_part_of_money,
 		test_marker_price, test_foreign_marker])
 }

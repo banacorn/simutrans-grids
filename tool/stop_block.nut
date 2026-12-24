@@ -69,6 +69,18 @@ function pick_same_stop(name)
 	return pick_stop(names)
 }
 
+// The cheapest stop for passengers that can be built now on a road that goes on, or null.
+function pick_any_stop()
+{
+	local best = null
+	foreach (desc in building_desc_x.get_available_stations(building_desc_x.station, wt_road, good_desc_x.passenger)) {
+		if (!desc.is_terminus() && desc.can_be_built_aboveground() && (best == null || desc.get_cost() < best.get_cost())) {
+			best = desc
+		}
+	}
+	return best
+}
+
 // Available buildings depend on the timeline month, or stay fixed
 // without a timeline. Cache descriptors only, never tiles or stations.
 road_month <- null
@@ -167,8 +179,8 @@ for (local x = 0; x <= GRID_STEP; x++) stop_columns.append(1 << x)
 // if the block has two stations or one of another company, or a table:
 //   station   the id of the player's station in the block, or null
 //   starts    the keys of its tiles in the block
-//   stop      the kind of stop to build: the same as the station has, or DEFAULT_STOP.
-//             null if there is none that can be built now
+//   stop      the kind of stop to build: the same as the station has, or DEFAULT_STOP, or
+//             else the cheapest. null if there is none that can be built now
 //   extension the building for the temporary pieces on land, or null
 //   road_piece the stop for the temporary pieces on roads
 //   tiles     ground positions for building, by key
@@ -334,6 +346,9 @@ function read_tiles(player, ox, oy)
 	}
 	if (block.stop == null) {
 		block.stop = pick_same_stop(DEFAULT_STOP)
+	}
+	if (block.stop == null) {
+		block.stop = pick_any_stop()
 	}
 	if (block.stop == null) {
 		return block
@@ -1079,7 +1094,7 @@ function plan_click(player, ox, oy, last = null)
 		return block
 	}
 	if (block.stop == null) {
-		return "No such bus stop is available yet"
+		return "No bus stop can be built now"
 	}
 	if (!has_open_quarter(block.open)) {
 		return null

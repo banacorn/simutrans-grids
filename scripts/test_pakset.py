@@ -13,8 +13,11 @@ FROM_REPO = {
     "doc/grids.txt": "workshop/grids.txt",
     **{path: path for path in (
         "tool/grid_block.nut",
+        "tool/post_ring.nut",
         "tool/station_block.nut",
         "tool/stop_block.nut",
+        "tool/grid_posts/description.tab",
+        "tool/grid_posts/tool.nut",
         "tool/grid_roads/description.tab",
         "tool/grid_roads/tool.nut",
         "tool/grid_station/description.tab",

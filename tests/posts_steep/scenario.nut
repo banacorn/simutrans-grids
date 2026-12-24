@@ -47,16 +47,6 @@ function make_land()
 	load_tool("grid_posts")
 }
 
-// The tiles that the tool marked, row by row.
-function marked_tiles()
-{
-	local tiles = clone markers
-	// The game cannot pause a sort, so start it with the full number of operations.
-	sleep()
-	tiles.sort(@(a, b) a.y != b.y ? a.y <=> b.y : a.x <=> b.x)
-	return tiles.reduce(@(list, tile) list + "(" + tile.x + "," + tile.y + ")", "")
-}
-
 // A click with Ctrl marks the ring and shows the price, and builds nothing.
 function test_preview()
 {

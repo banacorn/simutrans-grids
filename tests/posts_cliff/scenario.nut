@@ -56,10 +56,24 @@ function test_cliffs()
 	assert_map_unchanged(before, money, "second click")
 }
 
+// The preview marks only the tiles that get posts, and says how many others stay open. After
+// test_cliffs, (11,11) is the only open tile.
+function test_preview_of_open_tiles()
+{
+	assert_equal(command_x(tool_remove_way).work(pl, ground(25, 19), ground(25, 21), "" + wt_rail), null, "open the ring")
+	local before = map_state()
+	local money = pl.get_current_net_wealth()
+	news.clear()
+	assert_equal(work(pl, ground(13, 13), ctrl_pressed), null, "preview, result")
+	assert_equal(marked_tiles(), "(25,20)", "preview, marked tiles")
+	assert_equal(shown_news(), "[Border posts: about 1 credits. Tiles where the city can still get out: 1 (18,18)]", "preview, news")
+	assert_map_unchanged(before, money, "preview")
+}
+
 function start()
 {
 	load_tool("grid_roads")
 	// in 1/100 credits: enough for the test
 	pl.book_cash(100000000000)
-	run_tests([test_cliffs])
+	run_tests([test_cliffs, test_preview_of_open_tiles])
 }

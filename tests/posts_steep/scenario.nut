@@ -171,11 +171,37 @@ function test_run_of_slopes()
 	assert_second_click(13, 13, 0, "run of slopes")
 }
 
+// Without the money to reshape a tile, its marker stays, and the click does not buy a new one.
+function test_marker_without_money()
+{
+	assert_equal(command_x(tool_remove_way).work(pl, ground(17, 11), ground(19, 11), "" + wt_rail), null, "open the ring")
+	assert_equal(command_x(tool_remover).work(pl, ground(18, 11)), null, "take the marker away")
+	raise(18, 11, 1)
+	assert_equal(label_x.create(ground(18, 11), pl, "north"), null, "marker")
+	local wealth = pl.get_current_net_wealth()
+	pl.book_cash(10000 - wealth)
+	news.clear()
+	assert_equal(work(pl, ground(13, 13)), null, "marker without money, result")
+	local left = pl.get_current_net_wealth()
+	pl.book_cash(wealth - 10000)
+	assert_equal(left, 10000, "marker without money, net wealth")
+	assert_equal(shown_news(), "[Tiles where the city can still get out: 1 (18,18)]", "marker without money, news")
+	assert_equal(ground(18, 11).z + " " + ground(18, 11).has_way(wt_rail), "1 false", "marker without money, the high tile")
+	assert_equal(ground(18, 11).find_object(mo_label).get_text(), "north", "marker without money, text")
+
+	news.clear()
+	assert_equal(work(pl, ground(13, 13)), null, "marker with money, result")
+	assert_equal(shown_news(), "", "marker with money, news")
+	assert_equal(ground(18, 11).z + " " + ground(18, 11).has_way(wt_rail), "0 true", "marker with money, the high tile")
+	assert_equal(ground(18, 11).find_object(mo_label).get_text(), "north", "marker with money, text")
+}
+
 function start()
 {
 	load_tool("grid_roads")
 	// in 1/100 credits: enough for the test
 	pl.book_cash(100000000000)
 	make_land()
-	run_tests([test_preview, test_steep, test_open_tiles, test_marker, test_run_of_slopes])
+	run_tests([test_preview, test_steep, test_open_tiles, test_marker, test_run_of_slopes,
+		test_marker_without_money])
 }

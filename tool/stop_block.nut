@@ -957,7 +957,7 @@ function join_stops(block, goals)
 // Build the pieces that join_stops returned for the goals, and then remove all of them but
 // the stops on the goals. If a piece cannot be built or does not join the station, take its
 // tile out of the kinds, and leave out the pieces after it. Returns how many stops are
-// there, or an error message if a piece could not be removed.
+// there, or null if a piece could not be removed: it stays on the map.
 // do_work makes sure that the game does not pause the script while the pieces are there.
 function build_stops(player, block, goals, pieces, update_coverage = true)
 {
@@ -995,19 +995,18 @@ function build_stops(player, block, goals, pieces, update_coverage = true)
 		}
 	}
 	local remover = command_x(tool_remover)
-	local err = null
+	local all_removed = true
 	foreach (tile in temporary) {
 		// the tool removes one thing at a time, and a city car before the stop
 		while (tile.find_object(building) != null) {
-			local remove_err = remover.work(player, tile)
-			if (remove_err != null) {
-				err = remove_err
+			if (remover.work(player, tile) != null) {
+				all_removed = false
 				break
 			}
 		}
 	}
-	if (err != null) {
-		return err
+	if (!all_removed) {
+		return null
 	}
 	// not earlier, because it takes operations
 	foreach (key in built) {
@@ -1020,7 +1019,7 @@ function build_stops(player, block, goals, pieces, update_coverage = true)
 // Remove the new stops of each quarter that the stops that stay do not cover all of, until
 // every quarter with new stops is covered. open is the land that no stop covered before the
 // click, chosen is what plan_stops returned, and added the keys of the stops that were built.
-// Returns how many stay, or an error message.
+// If the game refuses to remove a stop, that stop and all others stay.
 function keep_whole_quarters(player, block, open, chosen, added)
 {
 	local kept = clone added
@@ -1044,15 +1043,13 @@ function keep_whole_quarters(player, block, open, chosen, added)
 				kept.remove(at)
 				changed = true
 				while (tile_of(block, key).find_object(mo_building) != null) {
-					local err = remover.work(player, tile_of(block, key))
-					if (err != null) {
-						return err
+					if (remover.work(player, tile_of(block, key)) != null) {
+						return
 					}
 				}
 			}
 		}
 	}
-	return kept.len()
 }
 
 // Whether two results of read_tiles for the same block lead to the same plan.
@@ -1071,7 +1068,7 @@ function is_same_block(a, b)
 
 // Work out what a click on the block at (ox,oy) builds, without changing anything.
 // last is the plan from before a pause, or null. It is used again if the block is the same.
-// Returns an error message, null if there is no place for another stop, or a table:
+// Returns an error message, null if there is no land or no place for another stop, or a table:
 //   block   what read_tiles returned
 //   chosen  the stops, as plan_stops returned them
 //   pieces  the pieces that join them, as join_stops returned them
@@ -1085,7 +1082,7 @@ function plan_click(player, ox, oy, last = null)
 		return "No such bus stop is available yet"
 	}
 	if (!has_open_quarter(block.open)) {
-		return "Stops cover all land of this block already"
+		return null
 	}
 	if (typeof last == "table" && is_same_block(block, last.block)) {
 		return { block = block, chosen = last.chosen, pieces = last.pieces }
@@ -1104,8 +1101,16 @@ function do_work(player, pos, end, keys)
 {
 	local ox = pos.x / GRID_STEP * GRID_STEP
 	local oy = pos.y / GRID_STEP * GRID_STEP
+	show_refusal(player, click_stop_block(player, ox, oy), ox, oy)
+	return null
+}
+
+// Add the missing stops to the block at (ox,oy). Returns null, or an error message for
+// show_refusal if the tool changes nothing.
+function click_stop_block(player, ox, oy)
+{
 	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
-		return "The grid block does not fit on the map"
+		return SILENT
 	}
 	if (get_ops_remaining() < SAVED_OPS) {
 		wait_for_operations()
@@ -1137,11 +1142,9 @@ function do_work(player, pos, end, keys)
 	// Keep the original coverage for cleanup if only some stops get built.
 	local before = block.starts.len()
 	local built = build_stops(player, block, chosen.stops, plan.pieces, false)
-	if (typeof built == "string") {
-		return built
-	}
 	// Only a partial build can invalidate the planned coverage.
-	if (built == chosen.stops.len()) return null
-	local count = keep_whole_quarters(player, block, block.open, chosen, block.starts.slice(before))
-	return typeof count == "string" ? count : null
+	if (built != null && built != chosen.stops.len()) {
+		keep_whole_quarters(player, block, block.open, chosen, block.starts.slice(before))
+	}
+	return null
 }

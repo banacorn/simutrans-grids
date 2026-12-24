@@ -296,8 +296,9 @@ function find_change(player, plan, spot)
 			continue
 		}
 		local shapes = [{ z = height, slope = slope.flat }]
-		// a ramp that climbs to the neighbour, or away from it
+		// a ramp that climbs one or two levels to the neighbour, or one level away from it
 		if (height == spot.z + 1) shapes.insert(0, { z = spot.z, slope = dir.to_slope(side[2]) })
+		if (height == spot.z + 2) shapes.append({ z = spot.z, slope = 2 * dir.to_slope(side[2]) })
 		if (height == spot.z) shapes.append({ z = spot.z, slope = dir.to_slope(dir.backward(side[2])) })
 		foreach (shape in shapes) {
 			local change = make_change(spot, shape.z, shape.slope, limits)

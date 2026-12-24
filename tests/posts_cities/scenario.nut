@@ -54,10 +54,34 @@ function test_other_cities()
 	assert_second_click(1, 1, 0, "other cities")
 }
 
+// After the player rotates the map, the first corner of a town's limits can be the larger one
+// on either axis. Scripts cannot rotate the map, so stand-ins with swapped corners take the
+// place of the towns. Another click still puts no posts around the second town.
+function test_rotated_limits()
+{
+	local real = city_list_x
+	local towns = []
+	foreach (town in real()) {
+		towns.append({ x = town.x, y = town.y, nw = town.get_pos_nw(), se = town.get_pos_se() })
+	}
+	assert_equal(towns.len(), 2, "towns")
+	foreach (swap in [{ x = false, y = true }, { x = true, y = false }, { x = true, y = true }]) {
+		local list = []
+		foreach (town in towns) {
+			local first = { x = swap.x ? town.se.x : town.nw.x, y = swap.y ? town.se.y : town.nw.y }
+			local second = { x = swap.x ? town.nw.x : town.se.x, y = swap.y ? town.nw.y : town.se.y }
+			list.append({ x = town.x, y = town.y, get_pos_nw = @() first, get_pos_se = @() second })
+		}
+		::city_list_x <- @() list
+		assert_second_click(1, 1, 0, "corners swapped on" + (swap.x ? " x" : "") + (swap.y ? " y" : ""))
+	}
+	::city_list_x <- real
+}
+
 function start()
 {
 	load_tool("grid_roads")
 	// in 1/100 credits: enough for the test
 	pl.book_cash(100000000000)
-	run_tests([test_other_cities])
+	run_tests([test_other_cities, test_rotated_limits])
 }

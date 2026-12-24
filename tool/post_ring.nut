@@ -5,6 +5,14 @@
 // either direction and beside a train station, and no other block has them.
 block_marks <- [[3, 3], [9, 3], [3, 9], [9, 9]]
 
+// A city looks for a place for an attraction or a monument up to half the width and height
+// of its limits, and 10 tiles more, from its town hall (check_bau_spezial, simcity.cc). Its
+// limits are 2 tiles wider on each side than its houses, which stay inside the outer roads.
+const CITY_SEARCH = 10
+// The largest attraction is 4x4 tiles. It starts inside that distance, and touches a road
+// up to 4 tiles farther out.
+const LARGEST_ATTRACTION = 4
+
 // The key of a tile of the map, or of a block by its place in the grid.
 const KEY_STEP = 100000
 function map_key(x, y)
@@ -131,7 +139,8 @@ function plan_posts(player, ox, oy)
 	if (grid == null) {
 		return "Click a block of a city's grid"
 	}
-	if (grid_cities(grid).len() == 0) {
+	local cities = grid_cities(grid)
+	if (cities.len() == 0) {
 		return "There is no town hall in this grid"
 	}
 	local posts = choose_posts()
@@ -158,6 +167,31 @@ function plan_posts(player, ox, oy)
 			add(block.x + i, block.y + GRID_STEP + 1)
 			add(block.x - 1, block.y + i)
 			add(block.x + GRID_STEP + 1, block.y + i)
+		}
+	}
+	// Both sides of every road that a city of the grid can reach. A road at a corner of an
+	// attraction is enough for it, so the tiles at the corners get posts too.
+	local reach = (grid.right - grid.left + grid.bottom - grid.top + 6) / 2 + CITY_SEARCH + LARGEST_ATTRACTION
+	local size = world.get_size()
+	// Moving this costs fewer operations than making a new one for every tile.
+	local square = square_x(0, 0)
+	foreach (city in cities) {
+		local first = max(city.x - reach, 0)
+		local last = min(city.x + reach, size.x - 1)
+		local bottom = min(city.y + reach, size.y - 1)
+		for (local y = max(city.y - reach, 0); y <= bottom; y++) {
+			square.y = y
+			for (local x = first; x <= last; x++) {
+				square.x = x
+				if (!square.get_ground_tile().has_way(wt_road) || grid_has(grid, x, y)) {
+					continue
+				}
+				for (local dy = -1; dy <= 1; dy++) {
+					for (local dx = -1; dx <= 1; dx++) {
+						add(x + dx, y + dy)
+					}
+				}
+			}
 		}
 	}
 	return { posts = posts, free = free }

@@ -134,8 +134,9 @@ function choose_posts()
 	return "No border posts can be built now"
 }
 
-// Whether the tile can get posts. Whatever else is on a tile stays, and keeps the city from
-// building there too, or is the city's already.
+// Whether the tile can get posts. A marker is not in their way, and a city would remove it.
+// Whatever else is on a tile stays, and keeps the city from building there too, or is the
+// city's already.
 function is_free(tile)
 {
 	if (tile.is_water()) {
@@ -143,7 +144,7 @@ function is_free(tile)
 	}
 	foreach (object in tile.get_objects()) {
 		local type = object.get_type()
-		if (!(type in harmless_objects) || !harmless_objects[type]) return false
+		if (type != mo_label && (!(type in harmless_objects) || !harmless_objects[type])) return false
 	}
 	return true
 }
@@ -159,16 +160,19 @@ function has_own_posts(player, tile, posts)
 	return owner != null && owner.is_valid() && owner.nr == player.nr
 }
 
-// The height of the edge of a tile on its side d, one of the four directions. Returns null if
-// posts cannot leave the tile there: it has to be flat, or slope straight towards d or away
-// from it.
-function edge_height(tile, d)
+// The four neighbours of a tile, as [x, y, direction].
+post_sides <- [[0, -1, dir.north], [1, 0, dir.east], [0, 1, dir.south], [-1, 0, dir.west]]
+
+// The height of the edge of a tile on its side d, one of the four directions. land has the
+// height z and the slope of the tile. Returns null if posts cannot leave the tile there: it
+// has to be flat, or slope straight towards d or away from it.
+function edge_height(land, d)
 {
-	local s = tile.get_slope()
+	local s = land.slope
 	if (s == slope.flat || s == dir.to_slope(dir.backward(d))) {
-		return tile.z
+		return land.z
 	}
-	return s == dir.to_slope(d) ? tile.z + 1 : null
+	return s == dir.to_slope(d) ? land.z + 1 : null
 }
 
 // Whether the game can lay posts from the tile a to the tile b beside it, on its side d.
@@ -178,12 +182,127 @@ function can_join(a, b, d)
 	return height != null && height == edge_height(b, dir.backward(d))
 }
 
+// The neighbour of a tile on one of the post_sides, as { x, y, z, slope }, if posts can join it:
+// a free tile of the plan, with its planned land, or a tile with posts of the player. Otherwise
+// null.
+function post_neighbour(player, plan, spot, side)
+{
+	local x = spot.x + side[0]
+	local y = spot.y + side[1]
+	local key = map_key(x, y)
+	if (key in plan.free) {
+		return plan.free[key]
+	}
+	local square = square_x(x, y)
+	if (x < 0 || y < 0 || !square.is_valid()) {
+		return null
+	}
+	local tile = square.get_ground_tile()
+	return has_own_posts(player, tile, plan.posts) ? { x = x, y = y, z = tile.z, slope = tile.get_slope() } : null
+}
+
+// Whether the tile can be joined to one of its neighbours as planned.
+function is_joined(player, plan, spot)
+{
+	foreach (side in post_sides) {
+		local other = post_neighbour(player, plan, spot, side)
+		if (other != null && can_join(spot, other, side[2])) return true
+	}
+	return false
+}
+
+// Whether the tile (x,y) is at the edge of the map. The game does not reshape it, and no city
+// builds there.
+function is_map_edge(x, y)
+{
+	local size = world.get_size()
+	return x == 0 || y == 0 || x == size.x - 1 || y == size.y - 1
+}
+
+// Whether a flat tile at (x,y), which is not at the edge of the map, would become water at the
+// height z.
+function would_flood(x, y, z)
+{
+	for (local dy = -1; dy <= 1; dy++) {
+		for (local dx = -1; dx <= 1; dx++) {
+			local tile = square_x(x + dx, y + dy).get_ground_tile()
+			if (tile.is_water() && tile.z >= z) return true
+		}
+	}
+	return false
+}
+
+// The change that makes the tile fit one of its neighbours with the fewest calls of set_slope,
+// or null if there is none: { spot, slope, count, land }. slope and count are for the calls, and
+// land is what the tile is like afterwards.
+function find_change(player, plan, spot)
+{
+	local best = null
+	foreach (side in post_sides) {
+		local other = post_neighbour(player, plan, spot, side)
+		local height = other != null ? edge_height(other, dir.backward(side[2])) : null
+		if (height == null) {
+			continue
+		}
+		local change = { spot = spot, slope = slope.all_up_slope, count = height - spot.z,
+			land = { z = height, slope = slope.flat } }
+		if (height == spot.z + 1) {
+			// a ramp that climbs to the neighbour
+			change.slope = dir.to_slope(side[2])
+			change.land = { z = spot.z, slope = change.slope }
+		}
+		else if (height <= spot.z) {
+			if (would_flood(spot.x, spot.y, height)) {
+				continue
+			}
+			// the first call makes a sloped tile flat at its own height
+			change.slope = slope.all_down_slope
+			change.count = spot.z - height + (spot.slope != slope.flat ? 1 : 0)
+		}
+		if (best == null || change.count < best.count) best = change
+	}
+	return best
+}
+
+// Plan new land for the free tiles that cannot be joined to any neighbour. This fills
+// plan.changes, and gives these tiles their planned land. A tile without a usable neighbour
+// can get one when that tile changes.
+function plan_changes(player, plan)
+{
+	local open = []
+	foreach (spot in plan.free) {
+		if (!is_map_edge(spot.x, spot.y) && !is_joined(player, plan, spot)) open.append(spot)
+	}
+	local progress = true
+	while (progress) {
+		progress = false
+		local rest = []
+		foreach (spot in open) {
+			// the change of another tile can have joined it
+			if (is_joined(player, plan, spot)) {
+				continue
+			}
+			local change = find_change(player, plan, spot)
+			if (change == null) {
+				rest.append(spot)
+				continue
+			}
+			spot.z = change.land.z
+			spot.slope = change.land.slope
+			plan.changes.append(change)
+			progress = true
+		}
+		open = rest
+	}
+}
+
 // Work out where the grid of the block at (ox,oy) needs posts, without changing the map.
 // Returns a message, or a table:
 //   posts    the kind of posts
-//   free     the tiles that need posts and have none, as { x, y, tile } by map_key
+//   free     the tiles that need posts and have none, as { x, y, tile, z, slope } by map_key.
+//            z and slope are the land as planned
+//   changes  the changes of the land, see find_change
 //   pairs    the pairs of tiles to join, see find_pairs
-//   markers  the tiles of free that are in no pair, by map_key
 function plan_posts(player, ox, oy)
 {
 	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
@@ -212,7 +331,7 @@ function plan_posts(player, ox, oy)
 			return
 		}
 		local tile = square.get_ground_tile()
-		if (is_free(tile)) free[key] <- { x = x, y = y, tile = tile }
+		if (is_free(tile)) free[key] <- { x = x, y = y, tile = tile, z = tile.z, slope = tile.get_slope() }
 	}
 	// the ring around each block, without the tiles in other blocks
 	foreach (block in grid.blocks) {
@@ -251,72 +370,54 @@ function plan_posts(player, ox, oy)
 			}
 		}
 	}
-	local plan = { posts = posts, free = free, pairs = [], markers = clone free }
+	local plan = { posts = posts, free = free, changes = [], pairs = [] }
+	plan_changes(player, plan)
 	find_pairs(player, plan)
 	return plan
 }
 
 // Fill plan.pairs with the tiles side by side to join with posts, as { a, b }: at least one of
 // them is free, and the other one is free too or has posts of the player. The game lays no posts
-// on a single tile. The tiles of the pairs need no marker.
+// on a single tile.
 function find_pairs(player, plan)
 {
-	local sides = [[0, -1, dir.north], [1, 0, dir.east], [0, 1, dir.south], [-1, 0, dir.west]]
-	foreach (key, spot in plan.free) {
-		foreach (side in sides) {
-			local x = spot.x + side[0]
-			local y = spot.y + side[1]
-			local other = map_key(x, y)
-			if (other in plan.free) {
-				// once for two free tiles
-				local tile = plan.free[other].tile
-				if (side[0] + side[1] > 0 && can_join(spot.tile, tile, side[2])) {
-					plan.pairs.append({ a = spot.tile, b = tile })
-					if (key in plan.markers) delete plan.markers[key]
-					if (other in plan.markers) delete plan.markers[other]
-				}
+	foreach (spot in plan.free) {
+		foreach (side in post_sides) {
+			// once for two free tiles
+			if (side[0] + side[1] < 0 && map_key(spot.x + side[0], spot.y + side[1]) in plan.free) {
 				continue
 			}
-			local square = square_x(x, y)
-			if (x < 0 || y < 0 || !square.is_valid()) {
-				continue
-			}
-			local tile = square.get_ground_tile()
-			if (has_own_posts(player, tile, plan.posts) && can_join(spot.tile, tile, side[2])) {
-				plan.pairs.append({ a = spot.tile, b = tile })
-				if (key in plan.markers) delete plan.markers[key]
-			}
+			local other = post_neighbour(player, plan, spot, side)
+			if (other != null && can_join(spot, other, side[2])) plan.pairs.append({ a = spot, b = other })
 		}
 	}
 }
 
-// Build the posts that plan_posts worked out, and then put a marker on every free tile that
-// has none. That includes a tile whose pairs the game refuses for a reason that can_join does
-// not check. A marker keeps the city off its tile too, and stands on any slope.
+// Reshape the land and build the posts that plan_posts worked out. If the game refuses a part,
+// the others are still built, and another click tries it again.
 function build_posts(player, plan)
 {
-	foreach (pair in plan.pairs) {
-		command_x.build_way(player, pair.a, pair.b, plan.posts, true)
+	// A tile object keeps its height when the land changes, so look the tiles up each time.
+	local tile_at = @(spot) square_x(spot.x, spot.y).get_ground_tile()
+	foreach (change in plan.changes) {
+		for (local i = 0; i < change.count; i++) {
+			if (command_x.set_slope(player, tile_at(change.spot), change.slope) != null) break
+		}
 	}
-	foreach (spot in plan.free) {
-		if (is_free(spot.tile)) label_x.create(spot.tile, player, "")
+	foreach (pair in plan.pairs) {
+		command_x.build_way(player, tile_at(pair.a), tile_at(pair.b), plan.posts, true)
 	}
 }
-
-// The price of a marker, in 1/100 credits, which scripts cannot read. It is cost_buy_land in
-// the pakset's simuconf.tab.
-const MARKER_COST = 100000
 
 // About what building the plan costs, in 1/100 credits.
 function posts_cost(plan)
 {
 	local tree_cost = tree_desc_x.get_price()
-	local cost = plan.markers.len() * MARKER_COST + (plan.free.len() - plan.markers.len()) * plan.posts.get_cost()
-	foreach (key, spot in plan.free) {
-		// a marker leaves trees and stones where they are
-		if (key in plan.markers) {
-			continue
-		}
+	local cost = plan.free.len() * plan.posts.get_cost()
+	foreach (change in plan.changes) {
+		cost += change.count * command_x.slope_get_price(slope.flat)
+	}
+	foreach (spot in plan.free) {
 		foreach (object in spot.tile.get_objects()) {
 			local type = object.get_type()
 			if (type == mo_tree) {

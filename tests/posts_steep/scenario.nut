@@ -149,11 +149,33 @@ function test_marker()
 	assert_second_click(13, 13, 0, "marker")
 }
 
+// Five tiles between two railways slope across the ring, so posts can leave none of them
+// towards another one.
+function test_run_of_slopes()
+{
+	assert_equal(command_x(tool_remove_way).work(pl, ground(11, 14), ground(11, 22), "" + wt_rail), null, "open the ring")
+	local rail = way_desc_x.get_available_ways(wt_rail, st_flat)[0]
+	foreach (y in [15, 21]) {
+		assert_equal(command_x.build_way(pl, ground(10, y), ground(11, y), rail, true), null, "railway")
+	}
+	for (local y = 16; y <= 20; y++) {
+		assert_equal(command_x.set_slope(player_x(1), ground(11, y), dir.to_slope(dir.west)), null, "slope")
+	}
+	news.clear()
+	assert_equal(work(pl, ground(13, 13)), null, "run of slopes, result")
+	for (local y = 16; y <= 20; y++) {
+		local tile = ground(11, y)
+		assert_equal(tile.z + "/" + tile.get_slope() + " " + tile.has_way(wt_rail), "0/0 true", "run of slopes, (11," + y + ")")
+	}
+	assert_equal(shown_news(), "", "run of slopes, news")
+	assert_second_click(13, 13, 0, "run of slopes")
+}
+
 function start()
 {
 	load_tool("grid_roads")
 	// in 1/100 credits: enough for the test
 	pl.book_cash(100000000000)
 	make_land()
-	run_tests([test_preview, test_steep, test_open_tiles, test_marker])
+	run_tests([test_preview, test_steep, test_open_tiles, test_marker, test_run_of_slopes])
 }

@@ -397,6 +397,7 @@ function plan_changes(player, plan)
 //   pairs    the pairs of tiles to join, see find_pairs
 //   joined   the tiles of free that are in a pair, by map_key
 //   open     the number of the other tiles of free, without those at the edge of the map
+//   block    { x, y } of the tile (0,0) of the block
 function plan_posts(player, ox, oy)
 {
 	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
@@ -464,7 +465,7 @@ function plan_posts(player, ox, oy)
 			}
 		}
 	}
-	local plan = { posts = posts, free = free, changes = [], pairs = [], joined = {}, open = 0 }
+	local plan = { posts = posts, free = free, changes = [], pairs = [], joined = {}, open = 0, block = { x = ox, y = oy } }
 	plan_changes(player, plan)
 	find_pairs(player, plan)
 	foreach (key, spot in free) {
@@ -506,26 +507,20 @@ function has_foreign_marker(player, tile)
 	return tile.find_object(mo_label) != null && own_marker(player, tile) == null
 }
 
-// How far from a marked tile can_pay_change looks for a tile that the game would reshape. The
-// tiles beside it can have posts, roads or houses.
-const PROBE_DISTANCE = 10
-
-// Whether the game lets the player pay for one call of set_slope on the tile spot, which has a
-// marker. Player 1 is public, and the game does not limit its money. In the free play mode it
-// limits nobody's. Scripts cannot read the mode, but can_set_slope checks the money too. It
-// refuses a tile with a marker, so ask it about the tiles around.
-function can_pay_change(player, spot)
+// Whether the game lets the player pay the price. Player 1 is public, and the game does not
+// limit its money. In the free play mode it limits nobody's, but scripts cannot read the mode.
+// So ask for a new city on a road of the block. The game checks the money for that first, which
+// is far more than any price here, and then refuses a tile with a road. Never ask on a tile
+// without one: on free ground, the game would found the city.
+function can_pay(player, price, block)
 {
-	if (player.nr == 1 || player.get_current_net_wealth() >= command_x.slope_get_price(slope.flat)) {
+	if (player.nr == 1 || player.get_current_net_wealth() >= price) {
 		return true
 	}
-	for (local y = max(spot.y - PROBE_DISTANCE, 0); y <= spot.y + PROBE_DISTANCE; y++) {
-		for (local x = max(spot.x - PROBE_DISTANCE, 0); x <= spot.x + PROBE_DISTANCE; x++) {
-			local square = square_x(x, y)
-			if (square.is_valid()
-				&& command_x.can_set_slope(player, square.get_ground_tile(), slope.all_up_slope) == null) {
-				return true
-			}
+	foreach (mark in block_marks) {
+		local tile = square_x(block.x + mark[0], block.y + mark[1]).get_ground_tile()
+		if (tile.has_way(wt_road)) {
+			return command_x(tool_add_city).work(player, tile) != "Insufficient funds!"
 		}
 	}
 	return false
@@ -545,9 +540,9 @@ function build_posts(player, plan)
 		local label = own_marker(player, tile_at(change.spot))
 		local text = null
 		if (label != null) {
-			// Without the money for one call, nothing would change, and the new marker would cost
-			// its price on every click.
-			if (!can_pay_change(player, change.spot)) {
+			// Without the money for the whole change, the tile would stay open, and the new
+			// marker would cost its price on every click.
+			if (!can_pay(player, change.count * command_x.slope_get_price(slope.flat), plan.block)) {
 				continue
 			}
 			text = label.get_text()

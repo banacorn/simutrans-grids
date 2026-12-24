@@ -113,9 +113,43 @@ function test_tram_street()
 	}
 }
 
+// The last platform of a station comes while the tool waits for operations, as if another
+// player built it then. The roads fit the station all the same.
+function test_station_during_pause()
+{
+	load_tool("grid_roads")
+	local rail = way_desc_x.get_available_ways(wt_rail, st_flat)[0]
+	local platform = building_desc_x.get_available_stations(building_desc_x.station, wt_rail, good_desc_x.passenger)[0]
+	foreach (x in [16, 20]) {
+		assert_equal(command_x.build_way(pl, ground(x, 2), ground(x, 10), rail, true), null, "track")
+		for (local y = 2; y <= 10; y++) {
+			if (x == 20 && y == 10) break
+			assert_equal(command_x.build_station(pl, ground(x, y), platform), null, "platform")
+		}
+	}
+	local has = has_operations
+	local wait = wait_for_operations
+	has_operations = @(plan) false
+	wait_for_operations = function() {
+		has_operations = has
+		wait_for_operations = wait
+		assert_equal(command_x.build_station(pl, ground(20, 10), platform), null, "last platform")
+		wait()
+	}
+	assert_equal(build_at(13, 1, "pause", 0, false), null, "pause, result")
+	assert_equal(ground(20, 10).get_halt() != null, true, "pause, last platform")
+	local rows = array(13, "5..5..5..5..5")
+	rows[0] = "6AAEAAEAAEAAC"
+	rows[6] = "7AAD..5..7AAD"
+	rows[12] = "3AABAABAABAA9"
+	foreach (y, row in rows) {
+		assert_equal(block_road_row(12, 0, y), row, "pause, roads in row " + y)
+	}
+}
+
 function start()
 {
 	// in 1/100 credits: enough for everything
 	pl.book_cash(100000000000)
-	run_tests([test_workflow, test_tram_street])
+	run_tests([test_workflow, test_tram_street, test_station_during_pause])
 }

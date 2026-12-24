@@ -13,6 +13,10 @@ scenario.version = "1"
 // The cheapest passenger platform for a through station in 1930.
 const PLATFORM = "Narrowgauge_Station_Passenger_1"
 
+// The cheapest signal in 1930, and what it costs, in 1/100 credits.
+const SIGNAL = "ng_signal"
+const SIGNAL_COST = 75000
+
 // The slowest track on the ground in 1930.
 const SLOWEST_TRACK = "narrowgauge_track"
 
@@ -162,6 +166,63 @@ function platform_tiles(turned)
 	return platform_places(turned).reduce(@(list, p) list + "(" + (LEFT + p[0]) + "," + (TOP + p[1]) + ")", "")
 }
 
+// All signals on the map, row by row, each with the directions in which trains may leave its
+// tile.
+function signals()
+{
+	local list = ""
+	for (local y = 0; y < world.get_size().y; y++) {
+		for (local x = 0; x < world.get_size().x; x++) {
+			local signal = ground(x, y).find_object(mo_signal)
+			if (signal != null) {
+				list += signal_text(x - LEFT, y - TOP, signal.get_desc().get_name(), ground(x, y).get_way_dirs_masked(wt_rail))
+			}
+		}
+	}
+	return list
+}
+
+// A signal on the tile (x,y) of the block, as signals() writes it.
+function signal_text(x, y, name, dirs)
+{
+	return "(" + x + "," + y + ") " + name + " " + dirs + " "
+}
+
+// The signals at both ends of the four tracks, as signals() writes them. Trains drive on the
+// right: south on x = 4 and 5 and north on x = 7 and 8, or if turned, west on y = 4 and 5 and
+// east on y = 7 and 8.
+function track_signals(turned)
+{
+	local list = ""
+	if (turned) {
+		foreach (y in [4, 5, 7, 8]) {
+			foreach (x in [2, 10]) {
+				list += signal_text(x, y, SIGNAL, y < 6 ? dir.west : dir.east)
+			}
+		}
+		return list
+	}
+	foreach (y in [2, 10]) {
+		foreach (x in [4, 5, 7, 8]) {
+			list += signal_text(x, y, SIGNAL, x < 6 ? dir.south : dir.north)
+		}
+	}
+	return list
+}
+
+// Remove every signal on the map. player is the one whose signals they are.
+function remove_signals(player = pl)
+{
+	for (local y = 0; y < world.get_size().y; y++) {
+		for (local x = 0; x < world.get_size().x; x++) {
+			if (ground(x, y).find_object(mo_signal) != null) {
+				assert_equal(command_x(tool_remover).work(player, ground(x, y)), null, "remove the signal at " + x + "," + y)
+			}
+		}
+	}
+	assert_equal(signals(), "", "signals after removing them")
+}
+
 // Click on the tile (x,y) of the block with the station tool, and check that nothing
 // outside the block changes. Returns the result of the click.
 function station_at(x, y, keys, what)
@@ -192,10 +253,12 @@ function assert_news(text, what)
 	assert_equal(shown, text == null ? "" : "[" + text + " (" + (LEFT + 6) + "," + (TOP + 6) + ")]", what + ", news")
 }
 
-// Remove the platforms and the tracks of the station. left_out says that it has no track on
+// Remove the signals, the platforms and the tracks of the station. left_out says that it has no track on
 // (7,12). player is the one whose station it is.
 function remove_station(turned, left_out = false, player = pl)
 {
+	// the game removes the signal of a tile before its platform
+	remove_signals(player)
 	local remover = command_x(tool_remover)
 	foreach (p in platform_places(turned)) {
 		assert_equal(remover.work(player, at(p[0], p[1])), null, "remove the platform at " + p[0] + "," + p[1])
@@ -657,6 +720,13 @@ function test_in_the_way()
 	assert_equal(command_x(tool_remover).work(pl, at(4, 2)), null, "remove the platform")
 	remove_way(4, 1, 4, 3, wt_rail)
 
+	// a temporary platform goes on (5,2), and removing it would remove the signal instead
+	assert_equal(command_x.build_way(pl, at(5, 1), at(5, 3), rail, true), null, "rail for a signal")
+	assert_equal(command_x.build_sign_at(pl, at(5, 2), sign_desc_x(SIGNAL)), null, "one signal")
+	assert_no_station(1, 1, null, "one signal")
+	remove_signals()
+	remove_way(5, 1, 5, 3, wt_rail)
+
 	assert_equal(command_x.build_road(pl, at(3, 1), at(3, 3), road, true, true), null, "road for a stop")
 	assert_equal(command_x.build_station(pl, at(3, 2), building_desc_x("road_busstop1845medium_post")), null, "stop")
 	assert_no_station(1, 1, null, "stop next to a platform")
@@ -674,11 +744,65 @@ function test_in_the_way()
 	remove_station(false)
 }
 
+// The station has exactly these signals, as signals() writes them, and all its platforms as
+// one station.
+function assert_signals(expected, turned, what)
+{
+	assert_equal(signals(), expected, what + ", signals")
+	assert_equal(buildings(), platform_buildings(turned), what + ", platforms")
+	local first = platform_places(turned)[0]
+	assert_equal(station_tiles(LEFT + first[0], TOP + first[1]), platform_tiles(turned), what + ", one station")
+}
+
+// Every track has a signal at both of its ends.
+function test_signals()
+{
+	foreach (turned in [false, true]) {
+		local what = turned ? "turned signals" : "signals"
+		local keys = turned ? shift_pressed : 0
+		news.clear()
+		assert_equal(station_at(1, 1, keys, what), null, what + ", result")
+		assert_news(null, what)
+		assert_signals(track_signals(turned), turned, what)
+		assert_second_click(LEFT + 1, TOP + 1, keys, what)
+		assert_signals(track_signals(turned), turned, what + ", second click")
+		remove_station(turned)
+	}
+
+	// The player turned a signal. The tool keeps it.
+	assert_equal(station_at(1, 1, 0, "turned by hand"), null, "turned by hand, result")
+	assert_equal(command_x.build_sign_at(pl, at(4, 2), sign_desc_x(SIGNAL)), null, "turn a signal")
+	local by_hand = signals()
+	assert_equal(by_hand != track_signals(false), true, "the signal is turned")
+	assert_second_click(LEFT + 1, TOP + 1, 0, "turned by hand")
+	assert_signals(by_hand, false, "turned by hand")
+
+	// A station without signals gets them, and nothing else.
+	remove_signals()
+	local before = pl.get_current_net_wealth()
+	news.clear()
+	assert_equal(station_at(1, 1, 0, "signals added"), null, "signals added, result")
+	assert_news(null, "signals added")
+	assert_equal(before - pl.get_current_net_wealth(), 8 * SIGNAL_COST, "signals added, money")
+	assert_signals(track_signals(false), false, "signals added")
+	remove_station(false)
+
+	// no signal can be built now
+	local pick = pick_signal
+	::pick_signal <- @(pre) null
+	news.clear()
+	assert_equal(station_at(1, 1, 0, "no signal"), null, "no signal, result")
+	::pick_signal <- pick
+	assert_news(null, "no signal")
+	assert_signals("", false, "no signal")
+	remove_station(false)
+}
+
 function start()
 {
 	// in 1/100 credits: enough for the stations of all tests
 	pl.book_cash(100000000000)
 	load_tool("grid_station")
 	run_tests([test_station, test_turned, test_slopes, test_ends, test_other_heights, test_left_out, test_steep, test_track, test_pauses, test_money, test_messages, test_in_the_way, test_below_zero, test_water,
-		test_public_player])
+		test_public_player, test_signals])
 }

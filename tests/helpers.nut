@@ -584,27 +584,36 @@ function assert_only_stops(before, left, top, what)
 	assert_equal(added <= 2 * covered, true, what + ", " + added + " new stops for " + covered + " quarters")
 }
 
-// One more click with the stop tool on the tile at (x,y) changes nothing. Returns its
-// message, or null if it has none.
+// Click on the tile at (x,y) with the stop tool. The click opens no window. Returns what
+// the news line shows, or null if it stays silent.
+function stop_click(x, y, what)
+{
+	news.clear()
+	assert_equal(work(pl, ground(x, y)), null, what + ", window")
+	return news.len() > 0 ? shown_news() : null
+}
+
+// One more click with the stop tool on the tile at (x,y) changes nothing. Returns what
+// stop_click returns.
 function assert_second_stop_click(x, y, what)
 {
 	local left = x / 12 * 12
 	local top = y / 12 * 12
 	local before = stop_state(left, top)
-	local result = work(pl, ground(x, y))
+	local result = stop_click(x, y, what + ", second click")
 	assert_nothing_changed(before, left, top, what + ", second click")
 	return result
 }
 
 // Click on the tile at (x,y) with the stop tool, and check that the click only adds stops
-// to its block, or changes nothing if it is refused. A second click changes nothing.
-// Returns the result of the first click.
+// to its block, or changes nothing if the news line says why. A second click changes
+// nothing. Returns what stop_click returns for the first click.
 function stop_at(x, y, what)
 {
 	local left = x / 12 * 12
 	local top = y / 12 * 12
 	local before = stop_state(left, top)
-	local result = work(pl, ground(x, y))
+	local result = stop_click(x, y, what)
 	if (result == null) {
 		assert_only_stops(before, left, top, what)
 	}

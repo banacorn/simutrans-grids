@@ -171,13 +171,19 @@ function test_run_of_slopes()
 	assert_second_click(13, 13, 0, "run of slopes")
 }
 
-// Without the money to reshape a tile, its marker stays, and the click does not buy a new one.
-function test_marker_without_money()
+// Open the closed ring at (18,11), and raise that tile under its marker.
+function raise_marked_tile()
 {
 	assert_equal(command_x(tool_remove_way).work(pl, ground(17, 11), ground(19, 11), "" + wt_rail), null, "open the ring")
 	assert_equal(command_x(tool_remover).work(pl, ground(18, 11)), null, "take the marker away")
 	raise(18, 11, 1)
 	assert_equal(label_x.create(ground(18, 11), pl, "north"), null, "marker")
+}
+
+// Without the money to reshape a tile, its marker stays, and the click does not buy a new one.
+function test_marker_without_money()
+{
+	raise_marked_tile()
 	local wealth = pl.get_current_net_wealth()
 	pl.book_cash(10000 - wealth)
 	news.clear()
@@ -196,6 +202,16 @@ function test_marker_without_money()
 	assert_equal(ground(18, 11).find_object(mo_label).get_text(), "north", "marker with money, text")
 }
 
+// The preview counts the marker that is placed again: 1 credit for the posts, 2000 for the
+// change and 1000 for the marker.
+function test_marker_price()
+{
+	raise_marked_tile()
+	news.clear()
+	assert_equal(work(pl, ground(13, 13), ctrl_pressed), null, "marker price, result")
+	assert_equal(shown_news(), "[Border posts: about 3,001 credits (18,18)]", "marker price, news")
+}
+
 function start()
 {
 	load_tool("grid_roads")
@@ -203,5 +219,5 @@ function start()
 	pl.book_cash(100000000000)
 	make_land()
 	run_tests([test_preview, test_steep, test_open_tiles, test_marker, test_run_of_slopes,
-		test_marker_without_money])
+		test_marker_without_money, test_marker_price])
 }

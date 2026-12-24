@@ -1630,6 +1630,14 @@ function roads_beside_station(ox, oy)
 	return null
 }
 
+// Prepare the grid in the direction for the block at (ox,oy): the one that fits its train
+// station, or without a station, turned by 90 degrees if keys has Shift.
+function prepare_direction(ox, oy, keys)
+{
+	local turned = roads_beside_station(ox, oy)
+	prepare_grid(turned != null ? turned : (keys & shift_pressed) != 0)
+}
+
 // What a click on the tile at pos does: build its block, or only show a preview if
 // Ctrl is pressed. With Shift, the block is turned by 90 degrees, unless a train station in it
 // settles the direction. On a Mac, the Command key counts as Ctrl.
@@ -1639,33 +1647,28 @@ function click_grid_block(player, pos, keys)
 	outline = null
 	local ox = pos.x / GRID_STEP * GRID_STEP
 	local oy = pos.y / GRID_STEP * GRID_STEP
-	local turned = roads_beside_station(ox, oy)
-	if (turned == null) {
-		turned = (keys & shift_pressed) != 0
-	}
 	local text = null
 	if (keys & ctrl_pressed) {
-		prepare_grid(turned)
+		prepare_direction(ox, oy, keys)
 		text = preview_block(player, ox, oy)
 	}
 	else {
-		text = build_grid_block(player, ox, oy, turned)
+		text = build_grid_block(player, ox, oy, keys)
 	}
 	show_refusal(player, text, ox, oy)
 }
 
-// Build the block at (ox,oy). turned says whether the block is
-// turned by 90 degrees.
+// Build the block at (ox,oy). keys are those of the click, for prepare_direction.
 // Returns null, or an error message.
-function build_grid_block(player, ox, oy, turned)
+function build_grid_block(player, ox, oy, keys)
 {
-	prepare_grid(turned)
 	save_operations()
 	local waited = false
 	while (true) {
 		// Nothing can change on the map while the script is not paused. So the plan
 		// is good if there was no pause since here.
 		local received = received_operations()
+		prepare_direction(ox, oy, keys)
 		local road = choose_road(ox, oy)
 		if (typeof road == "string") {
 			return road

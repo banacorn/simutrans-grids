@@ -85,7 +85,8 @@ function grid_has(grid, x, y)
 }
 
 // The cities whose town hall is in the grid, as own, and the limits of all others, as
-// { nw, se } in others.
+// { left, top, right, bottom } in others. The game gives two opposite corners of the limits.
+// After a rotation of the map, the first one can be the larger one on either axis.
 function find_cities(grid)
 {
 	local cities = { own = [], others = [] }
@@ -94,7 +95,9 @@ function find_cities(grid)
 			cities.own.append(city)
 		}
 		else {
-			cities.others.append({ nw = city.get_pos_nw(), se = city.get_pos_se() })
+			local a = city.get_pos_nw()
+			local b = city.get_pos_se()
+			cities.others.append({ left = min(a.x, b.x), top = min(a.y, b.y), right = max(a.x, b.x), bottom = max(a.y, b.y) })
 		}
 	}
 	return cities
@@ -106,7 +109,7 @@ function find_cities(grid)
 function is_foreign(others, known, x, y)
 {
 	foreach (limits in others) {
-		if (x >= limits.nw.x && x <= limits.se.x && y >= limits.nw.y && y <= limits.se.y) return true
+		if (x >= limits.left && x <= limits.right && y >= limits.top && y <= limits.bottom) return true
 	}
 	local bx = x / GRID_STEP
 	local by = y / GRID_STEP

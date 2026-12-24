@@ -385,6 +385,8 @@ function plan_changes(player, plan)
 //            z and slope are the land as planned
 //   changes  the changes of the land, see find_change
 //   pairs    the pairs of tiles to join, see find_pairs
+//   joined   the tiles of free that are in a pair, by map_key
+//   open     the number of the other tiles of free, without those at the edge of the map
 function plan_posts(player, ox, oy)
 {
 	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
@@ -452,25 +454,31 @@ function plan_posts(player, ox, oy)
 			}
 		}
 	}
-	local plan = { posts = posts, free = free, changes = [], pairs = [] }
+	local plan = { posts = posts, free = free, changes = [], pairs = [], joined = {}, open = 0 }
 	plan_changes(player, plan)
 	find_pairs(player, plan)
+	foreach (key, spot in free) {
+		if (!(key in plan.joined) && !is_map_edge(spot.x, spot.y)) plan.open++
+	}
 	return plan
 }
 
 // Fill plan.pairs with the tiles side by side to join with posts, as { a, b }: at least one of
 // them is free, and the other one is free too or has posts of the player. The game lays no posts
-// on a single tile.
+// on a single tile. The free tiles of the pairs go into plan.joined.
 function find_pairs(player, plan)
 {
-	foreach (spot in plan.free) {
+	foreach (key, spot in plan.free) {
 		foreach (side in post_sides) {
-			// once for two free tiles
-			if (side[0] + side[1] < 0 && map_key(spot.x + side[0], spot.y + side[1]) in plan.free) {
+			local other = post_neighbour(player, plan, spot, side)
+			if (other == null || !can_join(spot, other, side[2])) {
 				continue
 			}
-			local other = post_neighbour(player, plan, spot, side)
-			if (other != null && can_join(spot, other, side[2])) plan.pairs.append({ a = spot, b = other })
+			plan.joined[key] <- spot
+			// once for two free tiles
+			if (side[0] + side[1] > 0 || !(map_key(other.x, other.y) in plan.free)) {
+				plan.pairs.append({ a = spot, b = other })
+			}
 		}
 	}
 }
@@ -527,13 +535,13 @@ const MARKER_COST = 100000
 function posts_cost(player, plan)
 {
 	local tree_cost = tree_desc_x.get_price()
-	local cost = plan.free.len() * plan.posts.get_cost()
+	local cost = plan.joined.len() * plan.posts.get_cost()
 	foreach (change in plan.changes) {
 		cost += change.count * command_x.slope_get_price(slope.flat)
 		// build_posts puts the marker back
 		if (own_marker(player, change.spot.tile) != null) cost += MARKER_COST
 	}
-	foreach (spot in plan.free) {
+	foreach (spot in plan.joined) {
 		foreach (object in spot.tile.get_objects()) {
 			local type = object.get_type()
 			if (type == mo_tree) {
@@ -545,6 +553,12 @@ function posts_cost(player, plan)
 		}
 	}
 	return cost
+}
+
+// The text for the news line if count tiles have no posts.
+function open_text(count)
+{
+	return "Tiles where the city can still get out: " + count
 }
 
 // Put a marker on the tiles of the last preview, which this tool keeps in outline. This
@@ -571,13 +585,14 @@ function do_work(player, pos, end, keys)
 		text = plan
 	}
 	else if (keys & ctrl_pressed) {
-		outline = plan.free
+		outline = plan.joined
 		mark_outline()
 		text = "Border posts: about " + credits_text(posts_cost(player, plan))
+		if (plan.open > 0) text += ". " + open_text(plan.open)
 	}
 	else {
 		local open = build_posts(player, plan)
-		if (open > 0) text = "Tiles where the city can still get out: " + open
+		if (open > 0) text = open_text(open)
 	}
 	show_refusal(player, text, ox, oy)
 	return null

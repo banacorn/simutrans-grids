@@ -86,6 +86,47 @@ function assert_rails(expected, what)
 	}
 }
 
+// Found a town in the block at (left,top), and build its roads. The town hall is on the tiles
+// (3,4) to (4,5) of the block, and the first street is on its row 6. Returns the town, which
+// does not grow.
+function found_town(left, top)
+{
+	load_tool("grid_roads")
+	local hall = ground(left + 3, top + 4)
+	assert_equal(command_x(tool_add_city).work(player_x(1), hall), null, "town")
+	local town = hall.find_object(mo_building).get_city()
+	town.set_citygrowth_enabled(false)
+	assert_equal(work(pl, ground(left + 1, top + 1)), null, "grid block of the town")
+	return town
+}
+
+// The map has exactly these border posts, which are the player's. expected holds the rows of
+// the whole map, as rail_row writes them.
+function assert_posts(expected, what)
+{
+	assert_rails(expected, what)
+	foreach (y, row in expected) {
+		for (local x = 0; x < world.get_size().x; x++) {
+			local way = ground(x, y).get_way(wt_rail)
+			if (way != null) {
+				assert_equal(way.get_desc().get_name() + "@" + way.get_owner().nr, "posts@" + pl.nr, what + ", way on (" + x + "," + y + ")")
+			}
+		}
+	}
+}
+
+// The rows of a 40x40 map with nothing on it, for assert_posts.
+function empty_rows()
+{
+	return array(40, "........................................")
+}
+
+// Replace the part of a row that starts at x with the text.
+function put(rows, x, y, text)
+{
+	rows[y] = rows[y].slice(0, x) + text + rows[y].slice(x + text.len())
+}
+
 // expected holds the rows of the whole map.
 function assert_roads(expected, what)
 {

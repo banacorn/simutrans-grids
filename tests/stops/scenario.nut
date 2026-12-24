@@ -230,7 +230,8 @@ function test_pause()
 	assert_second_stop_click(1, 1, "pause")
 }
 
-// The block changes in a pause of every plan, so the tool gives up and changes nothing.
+// The block changes in a pause of every plan, and too few operations are left for the second
+// one. So the game pauses the tool while it builds, and the stops are there all the same.
 function test_too_much()
 {
 	build_block_with(0, 0)
@@ -238,18 +239,27 @@ function test_too_much()
 	local state = null
 	local join = join_stops
 	local joins = 0
+	local before = null
 	join_stops = function(block, goals) {
 		joins++
 		assert_equal(command_x.build_road(pl, ground(1, joins), ground(2, joins), road, true, true), null, "too much, road")
 		state = stop_state(0, 0)
 		pause()
-		return join(block, goals)
+		local pieces = join(block, goals)
+		while (get_ops_remaining() >= 100) {
+		}
+		before = received_operations()
+		return pieces
 	}
 	local result = stop_click(1, 1, "too much")
+	local pauses = (received_operations() - before) / 10000
 	join_stops = join
-	assert_equal(result, "[The stops are too much to build in one go (6,6)]", "too much, result")
+	assert_equal(result, null, "too much, result")
 	assert_equal(joins, 2, "too much, plans")
-	assert_nothing_changed(state, 0, 0, "too much")
+	// the game adds 10000 operations after each pause
+	assert_equal(pauses, 1, "too much, pauses")
+	assert_equal(block_stations(0, 0), " (3,3)(9,3)(3,9)(9,9)", "too much, stations")
+	assert_only_stops(state, 0, 0, "too much")
 }
 
 // The game refuses to remove the temporary pieces, or a stop that is not needed. The click

@@ -17,6 +17,9 @@ const PLATFORM = "Narrowgauge_Station_Passenger_1"
 const SIGNAL = "ng_signal"
 const SIGNAL_COST = 75000
 
+// The cheapest pre-signal in 1930.
+const PRE_SIGNAL = "ng_presignal"
+
 // The slowest track on the ground in 1930.
 const SLOWEST_TRACK = "narrowgauge_track"
 
@@ -798,11 +801,77 @@ function test_signals()
 	remove_station(false)
 }
 
+// Build the player's track, or remove it, on these lines of the block, as [x, y, x, y].
+function build_tracks(lines)
+{
+	local rail = way_desc_x.get_default_way_desc(wt_rail)
+	foreach (line in lines) {
+		assert_equal(command_x.build_way(pl, at(line[0], line[1]), at(line[2], line[3]), rail, true), null, "track of a next block")
+	}
+}
+
+function remove_tracks(lines)
+{
+	foreach (line in lines) {
+		remove_way(line[0], line[1], line[2], line[3], wt_rail)
+	}
+}
+
+// A pre-signal stands where trains enter the station, if the track goes on there.
+function test_pre_signals()
+{
+	local south = signal_text(5, 0, PRE_SIGNAL, dir.south)
+	local north = signal_text(7, 12, PRE_SIGNAL, dir.north)
+	local entries = [[5, -3, 5, 0], [7, 12, 7, 15]]
+	build_tracks(entries)
+	news.clear()
+	assert_equal(station_at(1, 1, 0, "pre-signals"), null, "pre-signals, result")
+	assert_news(null, "pre-signals")
+	assert_signals(south + track_signals(false) + north, false, "pre-signals")
+	assert_second_click(LEFT + 1, TOP + 1, 0, "pre-signals")
+	assert_signals(south + track_signals(false) + north, false, "pre-signals, second click")
+	remove_signals()
+	remove_tracks(entries)
+	remove_station(false)
+
+	// The next blocks get their tracks after the station, and one of them has its pre-signal
+	// on the exit (7,0).
+	assert_equal(station_at(1, 1, 0, "alone"), null, "alone, result")
+	assert_signals(track_signals(false), false, "alone")
+	local ends = [[5, -3, 5, 0], [7, -3, 7, 0], [5, 12, 5, 15], [7, 12, 7, 15]]
+	build_tracks(ends)
+	assert_equal(command_x.build_sign_at(pl, at(7, 0), sign_desc_x(PRE_SIGNAL)), null, "pre-signal on an exit")
+	news.clear()
+	assert_equal(station_at(1, 1, 0, "added"), null, "added, result")
+	assert_news(null, "added")
+	local exit = signal_text(7, 0, PRE_SIGNAL, dir.northsouth)
+	assert_signals(south + exit + track_signals(false) + north, false, "added")
+	remove_signals()
+	remove_tracks(ends)
+	remove_station(false)
+
+	entries = [[12, 5, 15, 5], [-3, 7, 0, 7]]
+	build_tracks(entries)
+	news.clear()
+	assert_equal(station_at(1, 1, shift_pressed, "turned pre-signals"), null, "turned pre-signals, result")
+	assert_news(null, "turned pre-signals")
+	// row by row, they come between the signals of y = 5 and y = 7
+	local expected = track_signals(true)
+	local middle = expected.find("(2,7)")
+	expected = expected.slice(0, middle) + signal_text(12, 5, PRE_SIGNAL, dir.west) + signal_text(0, 7, PRE_SIGNAL, dir.east)
+		+ expected.slice(middle)
+	assert_signals(expected, true, "turned pre-signals")
+	assert_second_click(LEFT + 1, TOP + 1, shift_pressed, "turned pre-signals")
+	remove_signals()
+	remove_tracks(entries)
+	remove_station(true)
+}
+
 function start()
 {
 	// in 1/100 credits: enough for the stations of all tests
 	pl.book_cash(100000000000)
 	load_tool("grid_station")
 	run_tests([test_station, test_turned, test_slopes, test_ends, test_other_heights, test_left_out, test_steep, test_track, test_pauses, test_money, test_messages, test_in_the_way, test_below_zero, test_water,
-		test_public_player, test_signals])
+		test_public_player, test_signals, test_pre_signals])
 }

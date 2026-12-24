@@ -500,6 +500,31 @@ function has_foreign_marker(player, tile)
 	return tile.find_object(mo_label) != null && own_marker(player, tile) == null
 }
 
+// How far from a marked tile can_pay_change looks for a tile that the game would reshape. The
+// tiles beside it can have posts, roads or houses.
+const PROBE_DISTANCE = 10
+
+// Whether the game lets the player pay for one call of set_slope on the tile spot, which has a
+// marker. Player 1 is public, and the game does not limit its money. In the free play mode it
+// limits nobody's. Scripts cannot read the mode, but can_set_slope checks the money too. It
+// refuses a tile with a marker, so ask it about the tiles around.
+function can_pay_change(player, spot)
+{
+	if (player.nr == 1 || player.get_current_net_wealth() >= command_x.slope_get_price(slope.flat)) {
+		return true
+	}
+	for (local y = max(spot.y - PROBE_DISTANCE, 0); y <= spot.y + PROBE_DISTANCE; y++) {
+		for (local x = max(spot.x - PROBE_DISTANCE, 0); x <= spot.x + PROBE_DISTANCE; x++) {
+			local square = square_x(x, y)
+			if (square.is_valid()
+				&& command_x.can_set_slope(player, square.get_ground_tile(), slope.all_up_slope) == null) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // Reshape the land and build the posts that plan_posts worked out. If the game refuses a part,
 // the others are still built, and another click tries it again.
 // Returns the number of tiles that have no posts at the end, without those at the edge of the
@@ -514,9 +539,9 @@ function build_posts(player, plan)
 		local label = own_marker(player, tile_at(change.spot))
 		local text = null
 		if (label != null) {
-			// Without the money, the change would fail, and the new marker would cost its price
-			// on every click. Player 1 is public, and the game does not limit its money.
-			if (player.nr != 1 && player.get_current_net_wealth() < change.count * command_x.slope_get_price(slope.flat)) {
+			// Without the money for one call, nothing would change, and the new marker would cost
+			// its price on every click.
+			if (!can_pay_change(player, change.spot)) {
 				continue
 			}
 			text = label.get_text()

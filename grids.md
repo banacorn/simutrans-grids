@@ -37,7 +37,7 @@ A block is 13×13 tiles, counted from (0, 0) at its top left corner. `#` is road
 - **Building land:** 8 slots of 5×2 tiles, 80 tiles in total.
 - **Stops:** (3, 3), (9, 3), (3, 9) and (9, 9). Each stop covers 5×5 tiles, so together they cover every slot, with no overlap.
 - **Spacing:** neighbouring blocks share their outer road, so the grid repeats every 12 tiles.
-- **Snap point:** the grid starts at map coordinate (0, 0). The Grids toolbar has three buttons. With "Grid block: train station", a click lays a train station in a block, before its roads. With "Grid block: roads", clicking a tile inside a block builds the roads of that whole block. With "Grid block: stops", a second click adds the stops.
+- **Snap point:** the grid starts at map coordinate (0, 0). The Grids toolbar has four buttons. With "Grid block: train station", a click lays a train station in a block, before its roads. With "Grid block: roads", clicking a tile inside a block builds the roads of that whole block. With "Grid block: stops", a second click adds the stops. With "City grid: border posts", a click keeps the city inside its grid.
 - **Turned blocks:** a click with Shift builds the block turned by 90 degrees, with x and y swapped. Its roads are x = 0, 3, 6, 9, 12 and y = 0, 6, 12, and its slots are 2×5 tiles. The places for the stops are the same. In a block with a train station, the station sets the direction instead, see The train station.
 
 ## Slopes
@@ -146,6 +146,16 @@ The stops of a block become one station, the same way as by hand: a new stop tha
 - A second click on a finished station changes nothing.
 - **No windows:** the tool never opens a window with a message. It writes to the news line at the bottom of the screen, or stays silent. If the game refuses a part of the station, the tool stops and writes the game's reason there. If there is no track or no platform to build with, it changes nothing and says so there. If the block does not fit on the map, it changes nothing and stays silent.
 - **In the way:** the tool changes nothing and stays silent if a track tile is water or has anything but trees, stones, people, cars, your own track in the directions of the station, your own signals on the places above or on a track end, or your own platforms of the station. Your platforms count only if all 18 are there as one station. A station next to a platform or a temporary platform is in the way too, because a new piece could join it and split the station. Your signal on (5, 2) or (7, 2) is in the way if the platforms are missing, because the game would remove it with the temporary platform. The track of the next block at a track end is not in the way.
+
+## The border posts
+
+"City grid: border posts" keeps a city from growing out of its grid. It is meant to be used after the other tools. A city builds no houses and no roads on a tile with border posts, which pak192.comic has among the special tools.
+
+- **The grid:** a click on a block takes all blocks that are joined to it side by side. A block counts if it has roads on at least 3 of the 4 places for stops. At least one town hall has to be in the grid.
+- **The ring:** the posts go on all tiles around the grid, just outside its outer roads. Blocks that are added later need the posts beside them removed first, by hand. Then another click closes the ring around the larger grid.
+- **What stays:** a tile with anything but trees, stones, people and cars stays as it is. So the ring is open where a road goes through it.
+- **Again:** a second click adds only what is missing, and changes nothing if the ring is finished.
+- **No windows:** the tool never opens a window with a message. It writes to the news line if the block has no roads, if there is no town hall in the grid, or if the pakset has no border posts.
 
 ## Preview
 

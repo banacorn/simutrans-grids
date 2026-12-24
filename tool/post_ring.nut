@@ -156,10 +156,31 @@ function has_own_posts(player, tile, posts)
 	return owner != null && owner.is_valid() && owner.nr == player.nr
 }
 
+// The height of the edge of a tile on its side d, one of the four directions. Returns null if
+// posts cannot leave the tile there: it has to be flat, or slope straight towards d or away
+// from it.
+function edge_height(tile, d)
+{
+	local s = tile.get_slope()
+	if (s == slope.flat || s == dir.to_slope(dir.backward(d))) {
+		return tile.z
+	}
+	return s == dir.to_slope(d) ? tile.z + 1 : null
+}
+
+// Whether the game can lay posts from the tile a to the tile b beside it, on its side d.
+function can_join(a, b, d)
+{
+	local height = edge_height(a, d)
+	return height != null && height == edge_height(b, dir.backward(d))
+}
+
 // Work out where the grid of the block at (ox,oy) needs posts, without changing the map.
 // Returns a message, or a table:
-//   posts  the kind of posts
-//   free   the tiles that need posts and have none, as { x, y, tile } by map_key
+//   posts    the kind of posts
+//   free     the tiles that need posts and have none, as { x, y, tile } by map_key
+//   pairs    the pairs of tiles to join, see find_pairs
+//   markers  the tiles of free that are in no pair, by map_key
 function plan_posts(player, ox, oy)
 {
 	local grid = find_grid(ox, oy)
@@ -224,22 +245,30 @@ function plan_posts(player, ox, oy)
 			}
 		}
 	}
-	return { posts = posts, free = free }
+	local plan = { posts = posts, free = free, pairs = [], markers = clone free }
+	find_pairs(player, plan)
+	return plan
 }
 
-// The pairs of tiles side by side to join with posts, as { a, b }: at least one of them is
-// free, and the other one is free too or has posts of the player. The game lays no posts on a
-// single tile.
+// Fill plan.pairs with the tiles side by side to join with posts, as { a, b }: at least one of
+// them is free, and the other one is free too or has posts of the player. The game lays no posts
+// on a single tile. The tiles of the pairs need no marker.
 function find_pairs(player, plan)
 {
-	local pairs = []
+	local sides = [[0, -1, dir.north], [1, 0, dir.east], [0, 1, dir.south], [-1, 0, dir.west]]
 	foreach (key, spot in plan.free) {
-		foreach (side in [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+		foreach (side in sides) {
 			local x = spot.x + side[0]
 			local y = spot.y + side[1]
-			if (map_key(x, y) in plan.free) {
+			local other = map_key(x, y)
+			if (other in plan.free) {
 				// once for two free tiles
-				if (side[0] + side[1] > 0) pairs.append({ a = spot.tile, b = plan.free[map_key(x, y)].tile })
+				local tile = plan.free[other].tile
+				if (side[0] + side[1] > 0 && can_join(spot.tile, tile, side[2])) {
+					plan.pairs.append({ a = spot.tile, b = tile })
+					if (key in plan.markers) delete plan.markers[key]
+					if (other in plan.markers) delete plan.markers[other]
+				}
 				continue
 			}
 			local square = square_x(x, y)
@@ -247,18 +276,24 @@ function find_pairs(player, plan)
 				continue
 			}
 			local tile = square.get_ground_tile()
-			if (has_own_posts(player, tile, plan.posts)) pairs.append({ a = spot.tile, b = tile })
+			if (has_own_posts(player, tile, plan.posts) && can_join(spot.tile, tile, side[2])) {
+				plan.pairs.append({ a = spot.tile, b = tile })
+				if (key in plan.markers) delete plan.markers[key]
+			}
 		}
 	}
-	return pairs
 }
 
-// Build the posts that plan_posts worked out. If the game refuses a pair, the others are
-// still built, and another click tries it again.
+// Build the posts that plan_posts worked out, and then put a marker on every free tile that
+// has none. That includes a tile whose pairs the game refuses for a reason that can_join does
+// not check. A marker keeps the city off its tile too, and stands on any slope.
 function build_posts(player, plan)
 {
-	foreach (pair in find_pairs(player, plan)) {
+	foreach (pair in plan.pairs) {
 		command_x.build_way(player, pair.a, pair.b, plan.posts, true)
+	}
+	foreach (spot in plan.free) {
+		if (is_free(spot.tile)) label_x.create(spot.tile, player, "")
 	}
 }
 

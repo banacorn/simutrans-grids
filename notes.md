@@ -50,6 +50,9 @@ File names and line numbers are from the source of Simutrans 125.0.1, in `build/
 - The rules for houses look for a road next to the tile. They do not compare heights, so houses also grow next to a cliff (`bewerte_loc`, `simutrans/world/simcity.cc:185`).
 - Houses can stand on slopes. A building of several tiles needs them all to reach the same height, so uneven land gets fewer large buildings.
 - A town does not build at the edge of the map.
+- A town builds houses and streets only inside its limits, which are 2 tiles wider on each side than its buildings, or 1 tile if it has few buildings for its size (`recalc_city_size`, `simcity.cc:689`).
+- Attractions and monuments can be farther out. The town looks for the nearest free place that touches a road, up to half the width and height of its limits and 10 tiles more from its town hall (`check_bau_spezial`, `simcity.cc:2366`). Its limits then grow to include the new building, and houses follow. Tried: with only a ring of border posts, a town that grew by 6,000 people built a church beside the road outside, and then houses. With posts on both sides of the road too, it stayed inside.
+- Border posts are a way of the type of tracks, with the system type 255. `build_way` lays them between two tiles or more, not on a single one, and not across a road. Tried.
 - A station building that extends a station can stand on a slope and joins a station that it touches, also diagonally. When it is removed, the game works out the land from the corners of the grid, so a tile next to a reshaped road can come back lower or sloped. Tried. In pak192.comic the first ones are from 1887.
 
 ## How the game runs scripts

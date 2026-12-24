@@ -301,14 +301,41 @@ function find_change(player, plan, spot)
 	return best
 }
 
+// The change that makes a sloped tile flat, at its own height or one level higher, so that a
+// free neighbour can join it. Returns null if there is none.
+function find_start(plan, spot)
+{
+	if (spot.slope == slope.flat) {
+		return null
+	}
+	foreach (side in post_sides) {
+		local x = spot.x + side[0]
+		local y = spot.y + side[1]
+		if (map_key(x, y) in plan.free && !is_map_edge(x, y)) {
+			local limits = height_limits(plan, spot.x, spot.y)
+			local change = make_change(spot, spot.z, slope.flat, limits)
+			return change != null ? change : make_change(spot, spot.z + 1, slope.flat, limits)
+		}
+	}
+	return null
+}
+
 // Plan new land for the free tiles that cannot be joined to any neighbour. This fills
 // plan.changes, and gives these tiles their planned land. A tile without a usable neighbour
-// can get one when that tile changes.
+// can get one when that tile changes. If no tile has one, such as in a run of tiles that all
+// slope across the line of posts, one of them becomes flat for the others.
 function plan_changes(player, plan)
 {
 	local open = []
 	foreach (spot in plan.free) {
 		if (!is_map_edge(spot.x, spot.y) && !is_joined(player, plan, spot)) open.append(spot)
+	}
+	local apply = function(change) {
+		local spot = change.spot
+		change.before <- { z = spot.z, slope = spot.slope }
+		spot.z = change.land.z
+		spot.slope = change.land.slope
+		plan.changes.append(change)
 	}
 	local progress = true
 	while (progress) {
@@ -324,12 +351,30 @@ function plan_changes(player, plan)
 				rest.append(spot)
 				continue
 			}
-			spot.z = change.land.z
-			spot.slope = change.land.slope
-			plan.changes.append(change)
+			apply(change)
 			progress = true
 		}
 		open = rest
+		if (progress) {
+			continue
+		}
+		foreach (spot in open) {
+			local change = find_start(plan, spot)
+			if (change != null) {
+				apply(change)
+				progress = true
+				break
+			}
+		}
+	}
+	// Take back the changes of tiles that still get no posts.
+	for (local i = plan.changes.len() - 1; i >= 0; i--) {
+		local change = plan.changes[i]
+		if (!is_joined(player, plan, change.spot)) {
+			change.spot.z = change.before.z
+			change.spot.slope = change.before.slope
+			plan.changes.remove(i)
+		}
 	}
 }
 

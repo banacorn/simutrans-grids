@@ -132,11 +132,28 @@ function test_open_tiles()
 	assert_equal(ground(18, 11).z + " " + ground(18, 11).has_way(wt_rail), "0 true", "with money, the high tile")
 }
 
+// The game does not reshape a tile with a marker. The tool does it anyway, and the marker
+// keeps its text.
+function test_marker()
+{
+	assert_equal(command_x(tool_remove_way).work(pl, ground(17, 11), ground(19, 11), "" + wt_rail), null, "open the ring")
+	raise(18, 11, 1)
+	assert_equal(label_x.create(ground(18, 11), pl, "north"), null, "marker")
+	news.clear()
+	assert_equal(work(pl, ground(13, 13)), null, "marker, result")
+	assert_equal(shown_news(), "", "marker, news")
+	local tile = ground(18, 11)
+	assert_equal(tile.z + "/" + tile.get_slope() + " " + tile.has_way(wt_rail), "0/0 true", "marker, the high tile")
+	assert_equal(labels(), "(14,11)@" + pl.nr + "(18,11)@" + pl.nr, "marker, all markers")
+	assert_equal(tile.find_object(mo_label).get_text(), "north", "marker, text")
+	assert_second_click(13, 13, 0, "marker")
+}
+
 function start()
 {
 	load_tool("grid_roads")
 	// in 1/100 credits: enough for the test
 	pl.book_cash(100000000000)
 	make_land()
-	run_tests([test_preview, test_steep, test_open_tiles])
+	run_tests([test_preview, test_steep, test_open_tiles, test_marker])
 }

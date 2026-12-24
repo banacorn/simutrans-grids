@@ -116,6 +116,16 @@ function town_buildings_outside(left, top)
 	return list
 }
 
+// The tiles that the tool marked, row by row.
+function marked_tiles()
+{
+	local tiles = clone markers
+	// The game cannot pause a sort, so start it with the full number of operations.
+	sleep()
+	tiles.sort(@(a, b) a.y != b.y ? a.y <=> b.y : a.x <=> b.x)
+	return tiles.reduce(@(list, tile) list + "(" + tile.x + "," + tile.y + ")", "")
+}
+
 // The map has exactly these border posts, which are the player's. expected holds the rows of
 // the whole map, as rail_row writes them.
 function assert_posts(expected, what)

@@ -5,9 +5,6 @@
 // block coordinates.
 station_lines <- [[5, 0, 5, 12], [7, 0, 7, 12], [4, 1, 8, 1], [4, 1, 4, 11], [8, 1, 8, 11], [4, 11, 8, 11]]
 
-// The two rows of platforms run from 2 to 10, on these columns.
-station_platform_columns <- [4, 8]
-
 // The temporary platforms that join the two rows into one station: (5,2) touches the first
 // row, (6,1) is the straight track between the junctions (5,1) and (7,1) and touches (5,2)
 // and (7,2) diagonally, and (7,2) touches the second row.

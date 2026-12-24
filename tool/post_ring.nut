@@ -232,11 +232,56 @@ function would_flood(x, y, z)
 	return false
 }
 
+// The least and the most height that the top of the tile (x,y) can have, as [least, most]: the
+// game allows at most MAX_CLIFF levels to each of the four neighbours. These count with their
+// planned land. The tile is not at the edge of the map.
+function height_limits(plan, x, y)
+{
+	local lowest = NO_LIMIT
+	local highest = -NO_LIMIT
+	foreach (side in post_sides) {
+		local key = map_key(x + side[0], y + side[1])
+		local z = key in plan.free ? plan.free[key].z : square_x(x + side[0], y + side[1]).get_ground_tile().z
+		lowest = min(lowest, z)
+		highest = max(highest, z)
+	}
+	return [highest - MAX_CLIFF, lowest + MAX_CLIFF]
+}
+
+// The change that gives the tile the height z and the slope s: { spot, slope, count, land }.
+// slope and count are for the calls of set_slope, and land is what the tile is like afterwards.
+// A ramp has to be at the height that the tile has. limits are those of height_limits.
+// Returns null if one of the calls breaks the limits, or if the tile would become water.
+function make_change(spot, z, s, limits)
+{
+	local fits = @(top) top >= limits[0] && top <= limits[1]
+	local change = { spot = spot, slope = s, count = 1, land = { z = z, slope = s } }
+	if (s != slope.flat) {
+		return fits(z + 1) ? change : null
+	}
+	if (z > spot.z) {
+		change.slope = slope.all_up_slope
+		change.count = z - spot.z
+		for (local top = spot.z + 1; top <= z; top++) {
+			if (!fits(top)) return null
+		}
+		return change
+	}
+	// the first call makes a sloped tile flat at its own height
+	local first = spot.slope != slope.flat ? spot.z : spot.z - 1
+	change.slope = slope.all_down_slope
+	change.count = first - z + 1
+	for (local top = first; top >= z; top--) {
+		if (!fits(top)) return null
+	}
+	return would_flood(spot.x, spot.y, z) ? null : change
+}
+
 // The change that makes the tile fit one of its neighbours with the fewest calls of set_slope,
-// or null if there is none: { spot, slope, count, land }. slope and count are for the calls, and
-// land is what the tile is like afterwards.
+// or null if there is none.
 function find_change(player, plan, spot)
 {
+	local limits = height_limits(plan, spot.x, spot.y)
 	local best = null
 	foreach (side in post_sides) {
 		local other = post_neighbour(player, plan, spot, side)
@@ -244,22 +289,14 @@ function find_change(player, plan, spot)
 		if (height == null) {
 			continue
 		}
-		local change = { spot = spot, slope = slope.all_up_slope, count = height - spot.z,
-			land = { z = height, slope = slope.flat } }
-		if (height == spot.z + 1) {
-			// a ramp that climbs to the neighbour
-			change.slope = dir.to_slope(side[2])
-			change.land = { z = spot.z, slope = change.slope }
+		local shapes = [{ z = height, slope = slope.flat }]
+		// a ramp that climbs to the neighbour, or away from it
+		if (height == spot.z + 1) shapes.insert(0, { z = spot.z, slope = dir.to_slope(side[2]) })
+		if (height == spot.z) shapes.append({ z = spot.z, slope = dir.to_slope(dir.backward(side[2])) })
+		foreach (shape in shapes) {
+			local change = make_change(spot, shape.z, shape.slope, limits)
+			if (change != null && (best == null || change.count < best.count)) best = change
 		}
-		else if (height <= spot.z) {
-			if (would_flood(spot.x, spot.y, height)) {
-				continue
-			}
-			// the first call makes a sloped tile flat at its own height
-			change.slope = slope.all_down_slope
-			change.count = spot.z - height + (spot.slope != slope.flat ? 1 : 0)
-		}
-		if (best == null || change.count < best.count) best = change
 	}
 	return best
 }

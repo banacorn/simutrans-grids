@@ -1,0 +1,96 @@
+// Tests the three tools one after another: a train station, then the roads of its block,
+// which fit the direction of the station with and without Shift, and then the stops. The map
+// is the flat one of neighbours_1930.
+
+include("../helpers")
+
+map.file = "flat-40x40.sve"
+
+scenario.short_description = "Grid tool tests: roads of a block with a train station"
+scenario.author = "grids"
+scenario.version = "1"
+
+// Four blocks that share no road: { left, top, turned, keys }. turned is for the station, and
+// keys are for the click with the roads tool.
+blocks <- [
+	{ left = 0, top = 0, turned = false, keys = 0 },
+	{ left = 24, top = 0, turned = false, keys = shift_pressed },
+	{ left = 0, top = 24, turned = true, keys = 0 },
+	{ left = 24, top = 24, turned = true, keys = shift_pressed }
+]
+
+// The roads of the block, as block_road_row writes them.
+function expected_roads(turned)
+{
+	if (turned) {
+		local first = "6AAAAAEAAAAAC"
+		local last = "3AAAAABAAAAA9"
+		local plain = "5.....5.....5"
+		local none = "............."
+		return [first, plain, plain, last, none, none, none, none, none, first, plain, plain, last]
+	}
+	local rows = array(13, "5..5.....5..5")
+	rows[0] = "6AAC.....6AAC"
+	rows[6] = "7AAD.....7AAD"
+	rows[12] = "3AA9.....3AA9"
+	return rows
+}
+
+// The one station of the block, as block_stations writes it: its platforms and four stops.
+function expected_station(left, top, turned)
+{
+	local text = " "
+	for (local y = 2; y <= 10; y++) {
+		for (local x = 2; x <= 10; x++) {
+			local platform = turned ? y == 4 || y == 8 : x == 4 || x == 8
+			local stop = (x == 3 || x == 9) && (y == 3 || y == 9)
+			if (platform || stop) text += "(" + (left + x) + "," + (top + y) + ")"
+		}
+	}
+	return text
+}
+
+function test_workflow()
+{
+	load_tool("grid_station")
+	foreach (b in blocks) {
+		assert_equal(work(pl, ground(b.left + 1, b.top + 1), b.turned ? shift_pressed : 0), null, "station, result")
+	}
+
+	load_tool("grid_roads")
+	foreach (b in blocks) {
+		local what = (b.turned ? "turned station" : "station") + (b.keys ? ", Shift" : "")
+		work(pl, ground(b.left + 1, b.top + 1), ctrl_pressed | b.keys)
+		local marked = {}
+		foreach (marker in markers) {
+			marked[marker.x + "," + marker.y] <- true
+		}
+		assert_equal(build_at(b.left + 1, b.top + 1, what, b.keys), null, what + ", result")
+		foreach (y, row in expected_roads(b.turned)) {
+			assert_equal(block_road_row(b.left, b.top, y), row, what + ", roads in row " + y)
+			local preview_row = ""
+			local road_tiles = ""
+			for (local x = 0; x <= 12; x++) {
+				preview_row += (b.left + x) + "," + (b.top + y) in marked ? "#" : "."
+				road_tiles += row.slice(x, x + 1) == "." ? "." : "#"
+			}
+			assert_equal(preview_row, road_tiles, what + ", preview in row " + y)
+		}
+	}
+
+	load_tool("grid_stops")
+	// as in pak192.comic. The map has another value
+	::stop_reach <- @() 2
+	foreach (b in blocks) {
+		local what = b.turned ? "stops, turned station" : "stops, station"
+		assert_equal(work(pl, ground(b.left + 1, b.top + 1)), null, what + ", result")
+		assert_equal(block_stations(b.left, b.top), expected_station(b.left, b.top, b.turned), what)
+	}
+}
+
+function start()
+{
+	// in 1/100 credits: enough for everything
+	pl.book_cash(100000000000)
+	run_tests([test_workflow])
+}

@@ -38,7 +38,7 @@ A block is 13×13 tiles, counted from (0, 0) at its top left corner. `#` is road
 - **Stops:** (3, 3), (9, 3), (3, 9) and (9, 9). Each stop covers 5×5 tiles, so together they cover every slot, with no overlap.
 - **Spacing:** neighbouring blocks share their outer road, so the grid repeats every 12 tiles.
 - **Snap point:** the grid starts at map coordinate (0, 0). The Grids toolbar has three buttons. With "Grid block: train station", a click lays a train station in a block, before its roads. With "Grid block: roads", clicking a tile inside a block builds the roads of that whole block. With "Grid block: stops", a second click adds the stops.
-- **Turned blocks:** a click with Shift builds the block turned by 90 degrees, with x and y swapped. Its roads are x = 0, 3, 6, 9, 12 and y = 0, 6, 12, and its slots are 2×5 tiles. The places for the stops are the same.
+- **Turned blocks:** a click with Shift builds the block turned by 90 degrees, with x and y swapped. Its roads are x = 0, 3, 6, 9, 12 and y = 0, 6, 12, and its slots are 2×5 tiles. The places for the stops are the same. In a block with a train station, the station sets the direction instead, see The train station.
 
 ## Slopes
 
@@ -118,6 +118,25 @@ The stops of a block become one station, the same way as by hand: a new stop tha
 - **Signals:** one-way signals at both ends of the four tracks, at y = 2 and y = 10, for trains that drive on the right: south on x = 4 and 5, and north on x = 7 and 8. The signal is the cheapest one, and the first by name if several cost the same. If no signal can be built now, the station has none. Your own signals on these tiles stay as they are, and a click adds the ones that are missing.
 - **Pre-signals:** one on each track end where trains enter the station: (5, 0) for trains going south and (7, 12) for trains going north. A train passes it only if it can also pass the next signal. So a train that has to wait for its track waits there, and the junctions behind it stay free. The game refuses a signal where the track ends. So if the next block has no track there yet, the pre-signal is left out, and a click after that adds it. The other two ends are the entries of the next blocks, so the tool leaves them to those. The kind is chosen as for the signals.
 - **Turned:** with Shift, the whole station is turned by 90 degrees, with x and y swapped. Trains still drive on the right: west on y = 4 and 5, and east on y = 7 and 8. So the pre-signals are on (12, 5) and (0, 7).
+- **Roads:** a click with the roads tool afterwards builds the roads in the direction that fits the station, with or without Shift: turned if the tracks run from north to south, and not turned if the station is turned. The other direction would build no roads in a block by itself, because the station cuts them all. The tool looks for all 18 platforms, so an unfinished station does not count. The kind of the platforms and their owner do not matter. The roads are a closed loop on each side of the station, and the stops tool then adds the four stops (`S`), which join the station:
+
+```
+   0123456789012
+ 0 ####.T.T.####
+ 1 #..#TTTTT#..#
+ 2 #..#PT.TP#..#
+ 3 #..SPT.TPS..#
+ 4 #..#PT.TP#..#
+ 5 #..#PT.TP#..#
+ 6 ####PT.TP####
+ 7 #..#PT.TP#..#
+ 8 #..#PT.TP#..#
+ 9 #..SPT.TPS..#
+10 #..#PT.TP#..#
+11 #..#TTTTT#..#
+12 ####.T.T.####
+```
+
 - **Track and platform:** the track is the one last built with the rail tool, or the slowest one on the ground if that was an elevated one. The platform is the cheapest one for passengers that trains can go through.
 - **One station:** the two rows are 4 tiles apart, so the tool joins them with temporary platforms on (5, 2), (6, 1) and (7, 2), and removes these again. If all platforms are there already, it needs none.
 - **Slopes:** every track tile from x = 4 to 8 and from y = 1 to 11 goes to one height: halfway between the lowest and the highest of them, rounded up, as for the roads. The land between the tracks and around them stays as it is. If that would leave a cliff of more than 4 levels, bring a track tile down to water that touches it, or does not fit a track end that cannot change, the tool tries the other heights, the nearest first. If none works, it changes nothing and says in the news line that the land is too steep. Tracks of yours that are there already keep their height, so the station goes to it.
@@ -130,7 +149,7 @@ The stops of a block become one station, the same way as by hand: a new stop tha
 
 ## Preview
 
-A click with Ctrl, or with Command on a Mac, builds nothing. It shows about what the block costs in the news line at the bottom of the screen, and puts red and white posts on all tiles where its roads go. With Shift as well, it shows the turned block. If the block cannot be built, it says why in the news line or stays silent, as a click without Ctrl does. The player's money does not matter for this.
+A click with Ctrl, or with Command on a Mac, builds nothing. It shows about what the block costs in the news line at the bottom of the screen, and puts red and white posts on all tiles where its roads go. With Shift as well, it shows the turned block. In a block with a train station, it shows the direction that fits the station, as a click does. If the block cannot be built, it says why in the news line or stays silent, as a click without Ctrl does. The player's money does not matter for this.
 
 - The price counts every slope change, road, tree and stone, but no stops. Scripts cannot read the price of removing a stone, so that one is from pak192.comic.
 - The posts go away at the next click with the tool, or when another tool is chosen.

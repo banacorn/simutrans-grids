@@ -7,6 +7,10 @@ const GRID_STEP = 12
 grid_road_xs <- [0, 6, 12]
 grid_road_ys <- [0, 3, 6, 9, 12]
 
+// The two rows of platforms of a train station run from 2 to 10, on these columns. Turned,
+// x and y are swapped.
+station_platform_columns <- [4, 8]
+
 // The game refuses to set a tile's slope if the tile then differs by more levels
 // than this from a tile to the north, east, south or west.
 const MAX_CLIFF = 4
@@ -1600,15 +1604,44 @@ function show_refusal(player, text, ox, oy)
 	}
 }
 
+// The direction of the roads that fits the train station in the block at (ox,oy): true if they
+// have to be turned, because its tracks run from north to south, false if the station is
+// turned, and null if there is none with all its platforms. Only the platforms are read, and
+// the first one that is missing settles it.
+function roads_beside_station(ox, oy)
+{
+	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
+		return null
+	}
+	foreach (turned in [true, false]) {
+		local complete = true
+		foreach (column in station_platform_columns) {
+			for (local i = 2; complete && i <= 10; i++) {
+				local square = turned ? square_x(ox + column, oy + i) : square_x(ox + i, oy + column)
+				local tile = square.get_ground_tile()
+				complete = tile.has_way(wt_rail) && tile.get_halt() != null
+			}
+		}
+		if (complete) {
+			return turned
+		}
+	}
+	return null
+}
+
 // What a click on the tile at pos does: build its block, or only show a preview if
-// Ctrl is pressed. With Shift, the block is turned by 90 degrees. On a Mac, the Command key counts as Ctrl.
+// Ctrl is pressed. With Shift, the block is turned by 90 degrees, unless a train station in it
+// settles the direction. On a Mac, the Command key counts as Ctrl.
 // Messages go to the news line.
 function click_grid_block(player, pos, keys)
 {
 	outline = null
 	local ox = pos.x / GRID_STEP * GRID_STEP
 	local oy = pos.y / GRID_STEP * GRID_STEP
-	local turned = (keys & shift_pressed) != 0
+	local turned = roads_beside_station(ox, oy)
+	if (turned == null) {
+		turned = (keys & shift_pressed) != 0
+	}
 	local text = null
 	if (keys & ctrl_pressed) {
 		prepare_grid(turned)

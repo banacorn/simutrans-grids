@@ -489,6 +489,11 @@ function build_posts(player, plan)
 		local label = tile_at(change.spot).find_object(mo_label)
 		local text = null
 		if (label != null && label.get_owner().nr == player.nr) {
+			// Without the money, the change would fail, and the new marker would cost its price
+			// on every click. Player 1 is public, and the game does not limit its money.
+			if (player.nr != 1 && player.get_current_net_wealth() < change.count * command_x.slope_get_price(slope.flat)) {
+				continue
+			}
 			text = label.get_text()
 			command_x(tool_remover).work(player, tile_at(change.spot))
 		}

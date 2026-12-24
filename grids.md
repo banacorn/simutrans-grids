@@ -94,11 +94,11 @@ The stops of a block become one station, the same way as by hand: a new stop tha
 
 ## The train station
 
-"Grid block: train station" lays a train station in a block. It is meant to be used before the roads tool. `T` is track, `P` is a platform on track, and `v` and `^` are signals for trains going south and north. The signals on x = 4 and x = 8 stand on a platform.
+"Grid block: train station" lays a train station in a block. It is meant to be used before the roads tool. `T` is track, `P` is a platform on track, `v` and `^` are signals for trains going south and north, and `C` is a pre-signal. The signals on x = 4 and x = 8 stand on a platform.
 
 ```
    0123456789012
- 0 .....T.T.....
+ 0 .....C.T.....
  1 ....TTTTT....
  2 ....vv.^^....
  3 ....PT.TP....
@@ -110,13 +110,14 @@ The stops of a block become one station, the same way as by hand: a new stop tha
  9 ....PT.TP....
 10 ....vv.^^....
 11 ....TTTTT....
-12 .....T.T.....
+12 .....T.C.....
 ```
 
 - **Tracks:** two through tracks at x = 5 and x = 7 run across the whole block, so they meet the tracks of the next block. A loop of track goes around them, from x = 4 to 8 and from y = 1 to 11.
 - **Platforms:** two rows of 9, on x = 4 and x = 8 from y = 2 to 10.
 - **Signals:** one-way signals at both ends of the four tracks, at y = 2 and y = 10, for trains that drive on the right: south on x = 4 and 5, and north on x = 7 and 8. The signal is the cheapest one, and the first by name if several cost the same. If no signal can be built now, the station has none. Your own signals on these tiles stay as they are, and a click adds the ones that are missing.
-- **Turned:** with Shift, the whole station is turned by 90 degrees, with x and y swapped. Trains still drive on the right: west on y = 4 and 5, and east on y = 7 and 8.
+- **Pre-signals:** one on each track end where trains enter the station: (5, 0) for trains going south and (7, 12) for trains going north. A train passes it only if it can also pass the next signal. So a train that has to wait for its track waits there, and the junctions behind it stay free. The game refuses a signal where the track ends. So if the next block has no track there yet, the pre-signal is left out, and a click after that adds it. The other two ends are the entries of the next blocks, so the tool leaves them to those. The kind is chosen as for the signals.
+- **Turned:** with Shift, the whole station is turned by 90 degrees, with x and y swapped. Trains still drive on the right: west on y = 4 and 5, and east on y = 7 and 8. So the pre-signals are on (12, 5) and (0, 7).
 - **Track and platform:** the track is the one last built with the rail tool, or the slowest one on the ground if that was an elevated one. The platform is the cheapest one for passengers that trains can go through.
 - **One station:** the two rows are 4 tiles apart, so the tool joins them with temporary platforms on (5, 2), (6, 1) and (7, 2), and removes these again. If all platforms are there already, it needs none.
 - **Slopes:** every track tile from x = 4 to 8 and from y = 1 to 11 goes to one height: halfway between the lowest and the highest of them, rounded up, as for the roads. The land between the tracks and around them stays as it is. If that would leave a cliff of more than 4 levels, bring a track tile down to water that touches it, or does not fit a track end that cannot change, the tool tries the other heights, the nearest first. If none works, it changes nothing and says in the news line that the land is too steep. Tracks of yours that are there already keep their height, so the station goes to it.
@@ -125,7 +126,7 @@ The stops of a block become one station, the same way as by hand: a new stop tha
 - **Pauses:** the tool saves up script operations first and builds in one go, as for the roads. If the operations are not enough even after waiting once, it builds anyway, and the game pauses it in between. If something changes on the map in such a pause, the station can stay unfinished.
 - A second click on a finished station changes nothing.
 - **No windows:** the tool never opens a window with a message. It writes to the news line at the bottom of the screen, or stays silent. If the game refuses a part of the station, the tool stops and writes the game's reason there. If there is no track or no platform to build with, it changes nothing and says so there. If the block does not fit on the map, it changes nothing and stays silent.
-- **In the way:** the tool changes nothing and stays silent if a track tile is water or has anything but trees, stones, people, cars, your own track in the directions of the station, your own signals on the places above, or your own platforms of the station. Your platforms count only if all 18 are there as one station. A station next to a platform or a temporary platform is in the way too, because a new piece could join it and split the station. Your signal on (5, 2) or (7, 2) is in the way if the platforms are missing, because the game would remove it with the temporary platform. The track of the next block at a track end is not in the way.
+- **In the way:** the tool changes nothing and stays silent if a track tile is water or has anything but trees, stones, people, cars, your own track in the directions of the station, your own signals on the places above or on a track end, or your own platforms of the station. Your platforms count only if all 18 are there as one station. A station next to a platform or a temporary platform is in the way too, because a new piece could join it and split the station. Your signal on (5, 2) or (7, 2) is in the way if the platforms are missing, because the game would remove it with the temporary platform. The track of the next block at a track end is not in the way.
 
 ## Preview
 

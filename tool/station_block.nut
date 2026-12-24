@@ -20,11 +20,18 @@ station_temporary <- [[5, 2], [6, 1], [7, 2]]
 // becomes east.
 station_signals <- [[4, 2, 2], [5, 2, 2], [7, 2, 3], [8, 2, 3], [4, 10, 2], [5, 10, 2], [7, 10, 3], [8, 10, 3]]
 
+// The pre-signals on the two track ends where trains enter the station, as in station_signals:
+// south on x = 5 and north on x = 7. Turned, trains go west and east there, so they enter at
+// the other ends.
+station_entries <- [[5, 0, 2], [7, 12, 3]]
+station_turned_entries <- [[5, 12, 2], [7, 0, 3]]
+
 // The layout of the station, with x and y swapped if turned:
 //   lines      the lines of track, as { a, b } with the keys of tile_key and the places
 //   rows       the two rows of platforms, as lists of places
 //   temporary  the places of the temporary platforms
-//   signals    the places of the signals, each with its calls as in station_signals
+//   signals    the places of the signals, each with its calls as in station_signals, and whether it
+//              is a pre-signal
 //   dirs       the planned rail directions of each track tile, by key
 // A place is { x, y, key } in block coordinates.
 function station_layout(turned)
@@ -69,10 +76,17 @@ function station_layout(turned)
 		temporary.append(place(p[0], p[1]))
 	}
 	local signals = []
-	foreach (s in station_signals) {
+	local add_signal = function(s, pre) {
 		local spot = place(s[0], s[1])
 		spot.calls <- s[2]
+		spot.pre <- pre
 		signals.append(spot)
+	}
+	foreach (s in station_signals) {
+		add_signal(s, false)
+	}
+	foreach (s in turned ? station_turned_entries : station_entries) {
+		add_signal(s, true)
 	}
 	return { lines = lines, rows = rows, temporary = temporary, signals = signals, dirs = dirs }
 }
@@ -235,16 +249,19 @@ function is_own(player, object)
 // Look for something in the way of the station. Harmless on a track tile are the objects
 // that harmless_objects lists as true, the player's rail with only directions of the
 // layout, both ways along the track at the ends, the player's signals on the places of the
-// layout, and the player's platforms of this kind if all of them are there as one station.
+// layout and on the ends, where the next block can have one, and the player's platforms of
+// this kind if all of them are there as one station.
 // Without the platforms, a signal on the place of a temporary platform is in the way: the
-// tool that removes the temporary platform would remove the signal first. A station next to a platform or a temporary
-// platform could split the station, so it is in the way too.
+// tool that removes the temporary platform would remove the signal first. A station next to
+// a platform or a temporary platform could split the station, so it is in the way too.
 // Returns whether there is something.
 function find_station_obstacle(player, land, layout, platform)
 {
 	local allowed = clone layout.dirs
+	local signals = {}
 	foreach (end in track_ends(layout)) {
 		allowed[end.key] = end.vertical ? dir.northsouth : dir.eastwest
+		signals[end.key] <- true
 	}
 	local platforms = {}
 	foreach (row in layout.rows) {
@@ -252,7 +269,6 @@ function find_station_obstacle(player, land, layout, platform)
 			platforms[spot.key] <- spot
 		}
 	}
-	local signals = {}
 	foreach (spot in layout.signals) {
 		signals[spot.key] <- true
 	}
@@ -545,12 +561,22 @@ function plan_station(player, ox, oy, turned)
 		}
 	}
 	local signal = pick_signal(false)
+	local pre_signal = pick_signal(true)
 	local signals = []
 	foreach (spot in layout.signals) {
+		local kind = spot.pre ? pre_signal : signal
+		local tile = tile_at(spot)
 		// A signal that is there stays as it is.
-		if (signal != null && tile_at(spot).find_object(mo_signal) == null) {
-			signals.append({ x = spot.x, y = spot.y, kind = signal, calls = spot.calls })
+		if (kind == null || tile.find_object(mo_signal) != null) {
+			continue
 		}
+		if (spot.pre) {
+			// The game refuses a signal where the track ends, so the next block needs its track.
+			if (!(spot.key in layout.dirs)) continue
+			local dirs = tile.get_way_dirs(wt_rail) | layout.dirs[spot.key]
+			if (dirs != dir.northsouth && dirs != dir.eastwest) continue
+		}
+		signals.append({ x = spot.x, y = spot.y, kind = kind, calls = spot.calls })
 	}
 	local plan = {
 		ox = ox, oy = oy, rail = rail, platform = platform, layout = layout, lines = lines,

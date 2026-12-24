@@ -109,11 +109,34 @@ function test_steep()
 	assert_second_click(13, 13, 0, "steep land")
 }
 
+// Without the money to reshape a tile, the tool builds the other posts and says that one tile
+// is open. Another click with the money closes the ring.
+function test_open_tiles()
+{
+	local remover = command_x(tool_remove_way)
+	assert_equal(remover.work(pl, ground(17, 11), ground(19, 11), "" + wt_rail), null, "open the ring in the north")
+	assert_equal(remover.work(pl, ground(11, 17), ground(11, 19), "" + wt_rail), null, "open the ring in the west")
+	raise(18, 11, 1)
+	local wealth = pl.get_current_net_wealth()
+	pl.book_cash(10000 - wealth)
+	news.clear()
+	assert_equal(work(pl, ground(13, 13)), null, "no money, result")
+	pl.book_cash(wealth - 10000)
+	assert_equal(shown_news(), "[Tiles where the city can still get out: 1 (18,18)]", "no money, news")
+	assert_equal(ground(18, 11).z + " " + ground(18, 11).has_way(wt_rail), "1 false", "no money, the high tile")
+	assert_equal(ground(11, 18).has_way(wt_rail), true, "no money, the other posts")
+
+	news.clear()
+	assert_equal(work(pl, ground(13, 13)), null, "with money, result")
+	assert_equal(shown_news(), "", "with money, news")
+	assert_equal(ground(18, 11).z + " " + ground(18, 11).has_way(wt_rail), "0 true", "with money, the high tile")
+}
+
 function start()
 {
 	load_tool("grid_roads")
 	// in 1/100 credits: enough for the test
 	pl.book_cash(100000000000)
 	make_land()
-	run_tests([test_preview, test_steep])
+	run_tests([test_preview, test_steep, test_open_tiles])
 }

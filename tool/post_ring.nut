@@ -297,17 +297,60 @@ function build_posts(player, plan)
 	}
 }
 
+// The price of a marker, in 1/100 credits, which scripts cannot read. It is cost_buy_land in
+// the pakset's simuconf.tab.
+const MARKER_COST = 100000
+
+// About what building the plan costs, in 1/100 credits.
+function posts_cost(plan)
+{
+	local tree_cost = tree_desc_x.get_price()
+	local cost = plan.markers.len() * MARKER_COST + (plan.free.len() - plan.markers.len()) * plan.posts.get_cost()
+	foreach (key, spot in plan.free) {
+		// a marker leaves trees and stones where they are
+		if (key in plan.markers) {
+			continue
+		}
+		foreach (object in spot.tile.get_objects()) {
+			local type = object.get_type()
+			if (type == mo_tree) {
+				cost += tree_cost
+			}
+			else if (type == mo_groundobj || type == mo_moving_object) {
+				cost += STONE_COST
+			}
+		}
+	}
+	return cost
+}
+
+// Put a marker on the tiles of the last preview, which this tool keeps in outline. This
+// replaces the function of grid_block.nut, whose step calls it after a pause.
+function mark_outline()
+{
+	foreach (spot in outline) {
+		mark_tile(spot.tile)
+	}
+}
+
 // The game calls this for a click on the tile at pos. There is no second click, see
-// is_valid_pos.
+// is_valid_pos. With Ctrl, or Command on a Mac, it only shows a preview.
 // This always returns null, because the game shows any other result in a window. Messages
 // go to the news line.
 function do_work(player, pos, end, keys)
 {
 	local ox = pos.x / GRID_STEP * GRID_STEP
 	local oy = pos.y / GRID_STEP * GRID_STEP
+	outline = null
 	local plan = plan_posts(player, ox, oy)
 	if (typeof plan == "string") {
 		show_refusal(player, plan, ox, oy)
+	}
+	else if (keys & ctrl_pressed) {
+		outline = plan.free
+		mark_outline()
+		show_news(player, "Border posts: about " + credits_text(posts_cost(plan)),
+			square_x(ox + GRID_STEP / 2, oy + GRID_STEP / 2).get_ground_tile())
 	}
 	else {
 		build_posts(player, plan)

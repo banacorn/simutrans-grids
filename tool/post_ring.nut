@@ -84,14 +84,41 @@ function grid_has(grid, x, y)
 		|| (on_x && on_y && map_key(bx - 1, by - 1) in blocks)
 }
 
-// The cities whose town hall is in the grid.
-function grid_cities(grid)
+// The cities whose town hall is in the grid, as own, and the limits of all others, as
+// { nw, se } in others.
+function find_cities(grid)
 {
-	local cities = []
+	local cities = { own = [], others = [] }
 	foreach (city in city_list_x()) {
-		if (grid_has(grid, city.x, city.y)) cities.append(city)
+		if (grid_has(grid, city.x, city.y)) {
+			cities.own.append(city)
+		}
+		else {
+			cities.others.append({ nw = city.get_pos_nw(), se = city.get_pos_se() })
+		}
 	}
 	return cities
+}
+
+// Whether the tile (x,y), which is not in the grid of the click, is inside the limits of
+// another city or in another grid. others is that of find_cities, and known keeps for each
+// block whether it is in a grid, by the map_key of its place.
+function is_foreign(others, known, x, y)
+{
+	foreach (limits in others) {
+		if (x >= limits.nw.x && x <= limits.se.x && y >= limits.nw.y && y <= limits.se.y) return true
+	}
+	local bx = x / GRID_STEP
+	local by = y / GRID_STEP
+	// a tile on an outer road is in the blocks on both sides of it
+	for (local j = y % GRID_STEP == 0 ? by - 1 : by; j <= by; j++) {
+		for (local i = x % GRID_STEP == 0 ? bx - 1 : bx; i <= bx; i++) {
+			local key = map_key(i, j)
+			if (!(key in known)) known[key] <- is_grid_block(i * GRID_STEP, j * GRID_STEP)
+			if (known[key]) return true
+		}
+	}
+	return false
 }
 
 // The border posts of pak192.comic, which the game treats as a kind of track that nothing
@@ -139,8 +166,8 @@ function plan_posts(player, ox, oy)
 	if (grid == null) {
 		return "Click a block of a city's grid"
 	}
-	local cities = grid_cities(grid)
-	if (cities.len() == 0) {
+	local cities = find_cities(grid)
+	if (cities.own.len() == 0) {
 		return "There is no town hall in this grid"
 	}
 	local posts = choose_posts()
@@ -170,12 +197,14 @@ function plan_posts(player, ox, oy)
 		}
 	}
 	// Both sides of every road that a city of the grid can reach. A road at a corner of an
-	// attraction is enough for it, so the tiles at the corners get posts too.
+	// attraction is enough for it, so the tiles at the corners get posts too. Posts beside the
+	// streets of another city would keep that one from growing.
 	local reach = (grid.right - grid.left + grid.bottom - grid.top + 6) / 2 + CITY_SEARCH + LARGEST_ATTRACTION
 	local size = world.get_size()
 	// Moving this costs fewer operations than making a new one for every tile.
 	local square = square_x(0, 0)
-	foreach (city in cities) {
+	local known = {}
+	foreach (city in cities.own) {
 		local first = max(city.x - reach, 0)
 		local last = min(city.x + reach, size.x - 1)
 		local bottom = min(city.y + reach, size.y - 1)
@@ -183,12 +212,13 @@ function plan_posts(player, ox, oy)
 			square.y = y
 			for (local x = first; x <= last; x++) {
 				square.x = x
-				if (!square.get_ground_tile().has_way(wt_road) || grid_has(grid, x, y)) {
+				if (!square.get_ground_tile().has_way(wt_road) || grid_has(grid, x, y)
+					|| is_foreign(cities.others, known, x, y)) {
 					continue
 				}
 				for (local dy = -1; dy <= 1; dy++) {
 					for (local dx = -1; dx <= 1; dx++) {
-						add(x + dx, y + dy)
+						if (!is_foreign(cities.others, known, x + dx, y + dy)) add(x + dx, y + dy)
 					}
 				}
 			}

@@ -1606,8 +1606,8 @@ function show_refusal(player, text, ox, oy)
 
 // The direction of the roads that fits the train station in the block at (ox,oy): true if they
 // have to be turned, because its tracks run from north to south, false if the station is
-// turned, and null if there is none with all its platforms. Only the platforms are read, and
-// the first one that is missing settles it.
+// turned, and null if there is none with all its platforms. A road stop on tram tracks is no
+// platform. Only the platforms are read, and the first one that is missing settles it.
 function roads_beside_station(ox, oy)
 {
 	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
@@ -1620,6 +1620,7 @@ function roads_beside_station(ox, oy)
 				local square = turned ? square_x(ox + column, oy + i) : square_x(ox + i, oy + column)
 				local tile = square.get_ground_tile()
 				complete = tile.has_way(wt_rail) && tile.get_halt() != null
+					&& tile.find_object(mo_building).get_desc().get_waytype() == wt_rail
 			}
 		}
 		if (complete) {

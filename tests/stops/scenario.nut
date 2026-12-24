@@ -286,11 +286,42 @@ function test_refused_removal()
 	assert_equal(result, null, "refused stop, result")
 }
 
+// The game does not offer the usual stop of any year, so the block gets the cheapest stop
+// that it offers. Without any stop, the tool changes nothing and says so.
+function test_no_usual_stop()
+{
+	build_block_with(0, 0)
+	local descs = building_desc_x
+	local offer = function(is_offered) {
+		local stub = { station = descs.station, station_extension = descs.station_extension }
+		stub.get_available_stations <- function(type, wt, good) {
+			// the game needs the real building_desc_x to make this list
+			::building_desc_x <- descs
+			local list = descs.get_available_stations(type, wt, good)
+			::building_desc_x <- stub
+			return list.filter(@(i, desc) is_offered(desc))
+		}
+		::building_desc_x <- stub
+	}
+	offer(@(desc) desc.get_name().find("medium_post") == null)
+	local result = stop_click(1, 1, "other stop")
+	::building_desc_x <- descs
+	assert_equal(result, null, "other stop, result")
+	assert_equal(block_stations(0, 0), " (3,3)(9,3)(3,9)(9,9)", "other stop, stations")
+	assert_equal(ground(3, 3).find_object(mo_building).get_desc().get_name(), "road_busstop1845small", "other stop, name")
+
+	build_block_with(0, 0)
+	offer(@(desc) false)
+	assert_refused(0, 0, "No bus stop can be built now", "no stop")
+	::building_desc_x <- descs
+}
+
 function start()
 {
 	load_tool("grid_roads")
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
 	run_tests([test_empty_block, test_missing_stops, test_refused_piece, test_no_extension, test_two_stations, test_no_pause,
-		test_city_car, test_cost, test_changed_map, test_pause, test_too_much, test_refused_removal])
+		test_city_car, test_cost, test_changed_map, test_pause, test_too_much, test_refused_removal,
+		test_no_usual_stop])
 }

@@ -103,7 +103,7 @@ wait_for() {
 
 # run_scenario <name>: returns 0 if all its tests passed
 run_scenario() {
-	local name="$1" log="$REPO/build/test-$1.log"
+	local name="$1" log="$REPO/build/test-$1.log" freeplay=
 	clean_start "$log" || return 1
 	mkdir -p "$SCENARIOS/$name" || return 1
 
@@ -118,9 +118,12 @@ run_scenario() {
 		cp "$tool" "$SCENARIOS/$name/$(basename "$(dirname "$tool")").nut" || return 1
 	done
 
+	# Scripts cannot switch the free play mode on.
+	[[ "$name" == *_freeplay ]] && freeplay=1
+
 	# With -until the game runs in fast forward, here to a month that never comes. At
 	# normal speed the tests mostly wait: a script gets its operations step by step.
-	start_game "$log" -scenario "$name" -debug 2 -until 999999
+	start_game "$log" -scenario "$name" -debug 2 -until 999999 ${freeplay:+-freeplay}
 	wait_for "$name" "$log" 'All grid tests passed.' || return 1
 	echo "ok: $name"
 }

@@ -183,6 +183,9 @@ function can_join(a, b, d)
 //   markers  the tiles of free that are in no pair, by map_key
 function plan_posts(player, ox, oy)
 {
+	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
+		return SILENT
+	}
 	local grid = find_grid(ox, oy)
 	if (grid == null) {
 		return "Click a block of a city's grid"

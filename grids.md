@@ -161,7 +161,7 @@ The stops of a block become one station, the same way as by hand: a new stop tha
 - **What stays:** a tile with anything but trees, stones, people and cars stays as it is. So the ring is open where a road goes through it.
 - **Preview:** a click with Ctrl, or with Command on a Mac, builds nothing. It puts red and white posts on all tiles that would get border posts or a marker, and shows about what they cost in the news line. A tile with posts costs 1 credit, and a marker 1,000 in pak192.comic. Trees and stones in the way of posts are counted too. The red and white posts go away at the next click.
 - **Again:** a second click adds only what is missing, and changes nothing if the ring is finished.
-- **No windows:** the tool never opens a window with a message. It writes to the news line if the block has no roads, if there is no town hall in the grid, or if the pakset has no border posts.
+- **No windows:** the tool never opens a window with a message. It writes to the news line if the block has no roads, if there is no town hall in the grid, or if the pakset has no border posts. If the block does not fit on the map, it stays silent.
 
 ## Preview
 

@@ -475,6 +475,13 @@ function find_pairs(player, plan)
 	}
 }
 
+// The marker of the player on the tile, or null.
+function own_marker(player, tile)
+{
+	local label = tile.find_object(mo_label)
+	return label != null && label.get_owner().nr == player.nr ? label : null
+}
+
 // Reshape the land and build the posts that plan_posts worked out. If the game refuses a part,
 // the others are still built, and another click tries it again.
 // Returns the number of tiles that have no posts at the end, without those at the edge of the
@@ -486,9 +493,9 @@ function build_posts(player, plan)
 	foreach (change in plan.changes) {
 		// The game does not reshape a tile with a marker. Take the player's own one away, and
 		// put it back afterwards. The remover takes a marker before anything else on a tile.
-		local label = tile_at(change.spot).find_object(mo_label)
+		local label = own_marker(player, tile_at(change.spot))
 		local text = null
-		if (label != null && label.get_owner().nr == player.nr) {
+		if (label != null) {
 			// Without the money, the change would fail, and the new marker would cost its price
 			// on every click. Player 1 is public, and the game does not limit its money.
 			if (player.nr != 1 && player.get_current_net_wealth() < change.count * command_x.slope_get_price(slope.flat)) {
@@ -512,13 +519,19 @@ function build_posts(player, plan)
 	return open
 }
 
+// The price of a marker, in 1/100 credits, which scripts cannot read. It is cost_buy_land in
+// the pakset's simuconf.tab.
+const MARKER_COST = 100000
+
 // About what building the plan costs, in 1/100 credits.
-function posts_cost(plan)
+function posts_cost(player, plan)
 {
 	local tree_cost = tree_desc_x.get_price()
 	local cost = plan.free.len() * plan.posts.get_cost()
 	foreach (change in plan.changes) {
 		cost += change.count * command_x.slope_get_price(slope.flat)
+		// build_posts puts the marker back
+		if (own_marker(player, change.spot.tile) != null) cost += MARKER_COST
 	}
 	foreach (spot in plan.free) {
 		foreach (object in spot.tile.get_objects()) {
@@ -560,7 +573,7 @@ function do_work(player, pos, end, keys)
 	else if (keys & ctrl_pressed) {
 		outline = plan.free
 		mark_outline()
-		text = "Border posts: about " + credits_text(posts_cost(plan))
+		text = "Border posts: about " + credits_text(posts_cost(player, plan))
 	}
 	else {
 		local open = build_posts(player, plan)

@@ -161,6 +161,31 @@ function test_run_of_slopes()
 	assert_second_click(13, 13, 0, "run of slopes")
 }
 
+// Posts fit on straight ramps of two levels, so these keep their land and cost only the posts.
+function test_double_ramps()
+{
+	assert_equal(command_x(tool_remove_way).work(pl, ground(25, 14), ground(25, 19), "" + wt_rail), null, "open the ring")
+	local up = 2 * dir.to_slope(dir.south)
+	local down = 2 * dir.to_slope(dir.north)
+	assert_equal(command_x.set_slope(player_x(1), ground(25, 15), up), null, "first double ramp")
+	assert_equal(command_x.set_slope(player_x(1), ground(25, 18), down), null, "second double ramp")
+	raise(25, 16, 1)
+	raise(25, 17, 1)
+	local wealth = pl.get_current_net_wealth()
+	news.clear()
+	assert_equal(work(pl, ground(13, 13)), null, "double ramps, result")
+	// in 1/100 credits: 4 tiles with posts for 100 each
+	assert_equal(wealth - pl.get_current_net_wealth(), 400, "double ramps, cost")
+	assert_equal(shown_news(), "", "double ramps, news")
+	local tiles = ""
+	for (local y = 14; y <= 19; y++) {
+		local tile = ground(25, y)
+		tiles += tile.z + "/" + tile.get_slope() + " " + tile.has_way(wt_rail) + ", "
+	}
+	assert_equal(tiles, "0/0 true, 0/" + up + " true, 2/0 true, 2/0 true, 0/" + down + " true, 0/0 true, ", "double ramps, tiles")
+	assert_second_click(13, 13, 0, "double ramps")
+}
+
 // Open the closed ring at (18,11), and raise that tile under its marker.
 function raise_marked_tile()
 {
@@ -230,5 +255,5 @@ function start()
 	pl.book_cash(100000000000)
 	make_land()
 	run_tests([test_preview, test_steep, test_open_tiles, test_marker, test_run_of_slopes,
-		test_marker_without_money, test_marker_price, test_foreign_marker])
+		test_double_ramps, test_marker_without_money, test_marker_price, test_foreign_marker])
 }

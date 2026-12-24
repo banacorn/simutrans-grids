@@ -402,9 +402,18 @@ function build_posts(player, plan)
 	// A tile object keeps its height when the land changes, so look the tiles up each time.
 	local tile_at = @(spot) square_x(spot.x, spot.y).get_ground_tile()
 	foreach (change in plan.changes) {
+		// The game does not reshape a tile with a marker. Take the player's own one away, and
+		// put it back afterwards. The remover takes a marker before anything else on a tile.
+		local label = tile_at(change.spot).find_object(mo_label)
+		local text = null
+		if (label != null && label.get_owner().nr == player.nr) {
+			text = label.get_text()
+			command_x(tool_remover).work(player, tile_at(change.spot))
+		}
 		for (local i = 0; i < change.count; i++) {
 			if (command_x.set_slope(player, tile_at(change.spot), change.slope) != null) break
 		}
+		if (text != null) label_x.create(tile_at(change.spot), player, text)
 	}
 	foreach (pair in plan.pairs) {
 		command_x.build_way(player, tile_at(pair.a), tile_at(pair.b), plan.posts, true)

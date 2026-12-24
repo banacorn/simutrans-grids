@@ -13,10 +13,18 @@ station_platform_columns <- [4, 8]
 // and (7,2) diagonally, and (7,2) touches the second row.
 station_temporary <- [[5, 2], [6, 1], [7, 2]]
 
+// The signals at both ends of the four tracks, as [x, y, calls]. The first call of
+// command_x.build_sign_at builds a signal for both directions, the second one lets trains go
+// only south or west, and the third one only north or east. Trains drive on the right, also if
+// the station is turned: swapping x and y mirrors it, and then south becomes west and north
+// becomes east.
+station_signals <- [[4, 2, 2], [5, 2, 2], [7, 2, 3], [8, 2, 3], [4, 10, 2], [5, 10, 2], [7, 10, 3], [8, 10, 3]]
+
 // The layout of the station, with x and y swapped if turned:
 //   lines      the lines of track, as { a, b } with the keys of tile_key and the places
 //   rows       the two rows of platforms, as lists of places
 //   temporary  the places of the temporary platforms
+//   signals    the places of the signals, each with its calls as in station_signals
 //   dirs       the planned rail directions of each track tile, by key
 // A place is { x, y, key } in block coordinates.
 function station_layout(turned)
@@ -60,7 +68,13 @@ function station_layout(turned)
 	foreach (p in station_temporary) {
 		temporary.append(place(p[0], p[1]))
 	}
-	return { lines = lines, rows = rows, temporary = temporary, dirs = dirs }
+	local signals = []
+	foreach (s in station_signals) {
+		local spot = place(s[0], s[1])
+		spot.calls <- s[2]
+		signals.append(spot)
+	}
+	return { lines = lines, rows = rows, temporary = temporary, signals = signals, dirs = dirs }
 }
 
 // The rail last built with the normal rail tool. If that is not one on the ground, such as
@@ -94,6 +108,23 @@ function pick_platform()
 		}
 	}
 	return best != null ? best : "No platform for a train station can be built now"
+}
+
+// The cheapest signal, or pre-signal if pre is true, that can be built now, or null if there
+// is none. Of several that cost the same, it is the first one by name.
+function pick_signal(pre)
+{
+	local best = null
+	foreach (desc in sign_desc_x.get_available_signs(wt_rail)) {
+		if (!(pre ? desc.is_pre_signal() : desc.is_signal())) {
+			continue
+		}
+		if (best == null || desc.get_cost() < best.get_cost()
+			|| (desc.get_cost() == best.get_cost() && desc.get_name() < best.get_name())) {
+			best = desc
+		}
+	}
+	return best
 }
 
 // Whether the tile has the player's rail with at least these directions.
@@ -203,8 +234,10 @@ function is_own(player, object)
 
 // Look for something in the way of the station. Harmless on a track tile are the objects
 // that harmless_objects lists as true, the player's rail with only directions of the
-// layout, both ways along the track at the ends, and the player's platforms of this kind
-// if all of them are there as one station. A station next to a platform or a temporary
+// layout, both ways along the track at the ends, the player's signals on the places of the
+// layout, and the player's platforms of this kind if all of them are there as one station.
+// Without the platforms, a signal on the place of a temporary platform is in the way: the
+// tool that removes the temporary platform would remove the signal first. A station next to a platform or a temporary
 // platform could split the station, so it is in the way too.
 // Returns whether there is something.
 function find_station_obstacle(player, land, layout, platform)
@@ -219,6 +252,12 @@ function find_station_obstacle(player, land, layout, platform)
 			platforms[spot.key] <- spot
 		}
 	}
+	local signals = {}
+	foreach (spot in layout.signals) {
+		signals[spot.key] <- true
+	}
+	// The places of the player's signals, by key.
+	local own_signals = {}
 	// The stations of the player's platforms of this kind, by key.
 	local own = {}
 	foreach (key, d in allowed) {
@@ -238,6 +277,10 @@ function find_station_obstacle(player, land, layout, platform)
 				own[key] <- tile.get_halt().id
 				continue
 			}
+			if (type == mo_signal && key in signals && is_own(player, object)) {
+				own_signals[key] <- true
+				continue
+			}
 			return true
 		}
 	}
@@ -248,6 +291,11 @@ function find_station_obstacle(player, land, layout, platform)
 			if (id != first) return true
 		}
 		if (own.len() != platforms.len()) return true
+	}
+	else {
+		foreach (spot in layout.temporary) {
+			if (spot.key in own_signals) return true
+		}
 	}
 	// The tiles that touch a platform or a temporary platform, diagonals included.
 	local touching = []
@@ -447,7 +495,8 @@ function change_station_land(player, ox, oy, changes)
 // news line, or a table for build_station:
 //   lines      the lines of track to lay
 //   platforms  the places of the platforms to build, the first row first
-//   joined     whether the two rows still have to be joined by the temporary platforms
+//   temporary  the places of the temporary platforms, or none if no platform is missing
+//   signals    the places of the signals to build, each with its kind and calls
 function plan_station(player, ox, oy, turned)
 {
 	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
@@ -495,9 +544,18 @@ function plan_station(player, ox, oy, turned)
 			}
 		}
 	}
+	local signal = pick_signal(false)
+	local signals = []
+	foreach (spot in layout.signals) {
+		// A signal that is there stays as it is.
+		if (signal != null && tile_at(spot).find_object(mo_signal) == null) {
+			signals.append({ x = spot.x, y = spot.y, kind = signal, calls = spot.calls })
+		}
+	}
 	local plan = {
 		ox = ox, oy = oy, rail = rail, platform = platform, layout = layout, lines = lines,
-		platforms = platforms, changes = shape.changes, change_count = shape.count
+		platforms = platforms, temporary = platforms.len() > 0 ? layout.temporary : [], signals = signals,
+		changes = shape.changes, change_count = shape.count
 	}
 	// Player 1 is public, and the game does not limit its money.
 	if (player.nr == 1) {
@@ -515,14 +573,17 @@ const COMMAND_OPS = 80
 // Whether the station can be built without a pause.
 function has_station_operations(plan)
 {
-	local commands = plan.lines.len() + plan.platforms.len() + 2 * plan.layout.temporary.len()
+	local commands = plan.lines.len() + plan.platforms.len() + 2 * plan.temporary.len()
+	foreach (signal in plan.signals) {
+		commands += signal.calls
+	}
 	return get_ops_remaining() >= STATION_OPS + COMMAND_OPS * commands + CHANGE_OPS * plan.change_count
 }
 
 // Whether the plan has nothing to build, because the station is there already.
 function is_station_finished(plan)
 {
-	return plan.lines.len() == 0 && plan.platforms.len() == 0 && plan.changes.len() == 0
+	return plan.lines.len() == 0 && plan.platforms.len() == 0 && plan.signals.len() == 0 && plan.changes.len() == 0
 }
 
 // What building the planned station costs, in 1/100 credits.
@@ -532,8 +593,12 @@ function station_cost(plan)
 		return 0
 	}
 	local cost = plan.change_count * command_x.slope_get_price(slope.flat)
-		+ (plan.platforms.len() + plan.layout.temporary.len()) * plan.platform.get_cost()
-		+ plan.layout.temporary.len() * REMOVE_STOP_COST
+		+ (plan.platforms.len() + plan.temporary.len()) * plan.platform.get_cost()
+		+ plan.temporary.len() * REMOVE_STOP_COST
+	foreach (signal in plan.signals) {
+		// only the first call costs money
+		cost += signal.kind.get_cost()
+	}
 	local tree_cost = tree_desc_x.get_price()
 	// the rail on each track tile, see lay_cost
 	local current = {}
@@ -603,7 +668,7 @@ function build_station(player, plan)
 	if (err != null) {
 		return err
 	}
-	foreach (spot in plan.layout.temporary) {
+	foreach (spot in plan.temporary) {
 		err = command_x.build_station(player, tile_at(spot), plan.platform)
 		if (err != null) {
 			return err
@@ -614,10 +679,19 @@ function build_station(player, plan)
 		return err
 	}
 	local remover = command_x(tool_remover)
-	foreach (spot in plan.layout.temporary) {
+	foreach (spot in plan.temporary) {
 		err = remover.work(player, tile_at(spot))
 		if (err != null) {
 			return err
+		}
+	}
+	// The temporary platforms are gone, so removing them cannot remove a signal.
+	foreach (signal in plan.signals) {
+		for (local i = 0; i < signal.calls; i++) {
+			err = command_x.build_sign_at(player, tile_at(signal), signal.kind)
+			if (err != null) {
+				return err
+			}
 		}
 	}
 	return null

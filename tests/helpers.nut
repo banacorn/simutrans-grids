@@ -100,6 +100,22 @@ function found_town(left, top)
 	return town
 }
 
+// The buildings of towns outside the block at (left,top). Factories are not among them.
+function town_buildings_outside(left, top)
+{
+	local list = ""
+	for (local y = 0; y < world.get_size().y; y++) {
+		for (local x = 0; x < world.get_size().x; x++) {
+			local building = ground(x, y).find_object(mo_building)
+			local inside = x >= left && x <= left + 12 && y >= top && y <= top + 12
+			if (building != null && building.get_city() != null && !inside) {
+				list += "(" + x + "," + y + ") " + building.get_desc().get_name() + " "
+			}
+		}
+	}
+	return list
+}
+
 // The map has exactly these border posts, which are the player's. expected holds the rows of
 // the whole map, as rail_row writes them.
 function assert_posts(expected, what)

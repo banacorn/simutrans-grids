@@ -1,0 +1,63 @@
+// Tests that the border post tool leaves the streets of other towns and grids alone. The map
+// is the flat one of neighbours_1930.
+
+include("../helpers")
+
+map.file = "flat-40x40.sve"
+
+scenario.short_description = "Grid tool tests: border posts and other cities"
+scenario.author = "grids"
+scenario.version = "1"
+
+// All ways of the type of tracks inside the limits of the town, as "(x,y)".
+function posts_in_town(town)
+{
+	local list = ""
+	local nw = town.get_pos_nw()
+	local se = town.get_pos_se()
+	for (local y = nw.y; y <= se.y; y++) {
+		for (local x = nw.x; x <= se.x; x++) {
+			if (ground(x, y).has_way(wt_rail)) list += "(" + x + "," + y + ")"
+		}
+	}
+	return list
+}
+
+// A town with a grid, a second town without one, whose street is in reach of the first, and a
+// block without a town, which a road joins to the first grid.
+function test_other_cities()
+{
+	found_town(0, 0)
+	local hall = ground(6, 28)
+	assert_equal(command_x(tool_add_city).work(player_x(1), hall), null, "second town")
+	local other = hall.find_object(mo_building).get_city()
+	other.set_citygrowth_enabled(false)
+	assert_equal(road_row(30), ".....2AA8...............................", "street of the second town")
+	assert_equal(work(pl, ground(25, 1)), null, "second grid")
+	local road = way_desc_x.get_available_ways(wt_road, st_flat)[0]
+	assert_equal(command_x.build_road(pl, ground(12, 6), ground(24, 6), road, true, true), null, "road between the grids")
+
+	load_tool("grid_posts")
+	assert_equal(work(pl, ground(1, 1)), null, "result")
+	assert_equal(posts_in_town(other), "", "posts in the second town")
+
+	// the ring of the first grid, and both sides of the road to the second one
+	local rows = empty_rows()
+	put(rows, 13, 0, "4")
+	foreach (y in [1, 2, 3, 4, 8, 9, 10, 11, 12]) {
+		put(rows, 13, y, "5")
+	}
+	put(rows, 0, 13, "2AAAAAAAAAAAA9")
+	put(rows, 13, 5, "3AAAAAAAAA8")
+	put(rows, 13, 7, "6AAAAAAAAA8")
+	assert_posts(rows, "other cities")
+	assert_second_click(1, 1, 0, "other cities")
+}
+
+function start()
+{
+	load_tool("grid_roads")
+	// in 1/100 credits: enough for the test
+	pl.book_cash(100000000000)
+	run_tests([test_other_cities])
+}

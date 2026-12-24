@@ -169,10 +169,16 @@ post_sides <- [[0, -1, dir.north], [1, 0, dir.east], [0, 1, dir.south], [-1, 0, 
 function edge_height(land, d)
 {
 	local s = land.slope
-	if (s == slope.flat || s == dir.to_slope(dir.backward(d))) {
+	local up = dir.to_slope(d)
+	local down = dir.to_slope(dir.backward(d))
+	// a ramp of two levels has twice the slope of a ramp of one level
+	if (s == slope.flat || s == down || s == 2 * down) {
 		return land.z
 	}
-	return s == dir.to_slope(d) ? land.z + 1 : null
+	if (s == 2 * up) {
+		return land.z + 2
+	}
+	return s == up ? land.z + 1 : null
 }
 
 // Whether the game can lay posts from the tile a to the tile b beside it, on its side d.

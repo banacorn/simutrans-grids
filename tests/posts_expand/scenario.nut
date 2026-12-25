@@ -69,11 +69,46 @@ function test_new_block()
 	assert_second_click(13, 13, 0, "two blocks")
 }
 
+// The way remover of the game also takes what is built on the posts. So a click keeps the posts
+// under a platform, a signal and a wire. They stand between the roads of the new block, where
+// they are in nobody's way.
+function test_built_posts()
+{
+	local platform = building_desc_x.get_available_stations(building_desc_x.station, wt_rail, good_desc_x.passenger)[0]
+	assert_equal(command_x.build_station(pl, ground(15, 25), platform), null, "platform")
+	local signal = sign_desc_x.get_available_signs(wt_rail).filter(@(i, sign) sign.is_signal())[0]
+	assert_equal(command_x.build_sign_at(pl, ground(20, 25), signal), null, "signal")
+	local wire = wayobj_desc_x.get_available_wayobjs(wt_rail)[0]
+	assert_equal(command_x.build_wayobj(pl, ground(21, 25), ground(22, 25), wire), null, "wire")
+
+	load_tool("grid_roads")
+	local price = preview(13, 25)
+	local money = pl.get_current_net_wealth()
+	news.clear()
+	assert_equal(work(pl, ground(13, 25)), null, "built posts, result")
+	local cost = money - pl.get_current_net_wealth()
+	assert_equal(ground(15, 25).get_halt() != null, true, "built posts, platform")
+	assert_equal(ground(15, 25).has_way(wt_rail), true, "built posts, posts under the platform")
+	assert_equal(ground(20, 25).find_object(mo_signal) != null, true, "built posts, signal")
+	foreach (x in [21, 22]) {
+		assert_equal(ground(x, 25).find_object(mo_wayobj) != null, true, "built posts, wire on (" + x + ",25)")
+	}
+	assert_equal(rail_row(25), "...........1........2A8..2AAAAAAAAAAA9..", "built posts, row 25")
+	for (local y = 0; y <= 12; y++) {
+		local roads = y == 0 ? "6AAAAAEAAAAAC" : y == 12 ? "3AAAAABAAAAA9" : y % 3 == 0 ? "7AAAAAFAAAAAD" : "5.....5.....5"
+		assert_equal(block_road_row(12, 24, y), roads, "built posts, roads in row " + y)
+	}
+	assert_equal(shown_news(), "", "built posts, news")
+	assert_equal(price, "null: Grid block: about 85 credits (18,30)", "built posts, preview")
+	// in 1/100 credits: 76 for the roads and 9 for the posts
+	assert_equal(cost, 8500, "built posts, cost")
+}
+
 function start()
 {
 	load_tool("grid_roads")
 	// in 1/100 credits: enough for the test
 	pl.book_cash(100000000000)
 	make_land()
-	run_tests([test_preview, test_new_block])
+	run_tests([test_preview, test_new_block, test_built_posts])
 }

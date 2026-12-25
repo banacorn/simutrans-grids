@@ -1,0 +1,8 @@
+flat block by itself: 55 credits, 36173 operations, posts built: 55
+flat block beside it: 22 credits, 15950 operations, posts built: 22
+flat road, first click: 24 credits, 31220 operations, posts built: 24
+flat road, second click: 24 credits, 33981 operations, posts built: 24
+hills block by itself: 30055 credits, 103327 operations, posts built: 55
+hills block beside it: 4022 credits, 32576 operations, posts built: 22
+hills road, first click: 22023 credits, 87320 operations, posts built: 23
+hills road, second click: 16025 credits, 78840 operations, posts built: 25

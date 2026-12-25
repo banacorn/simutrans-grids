@@ -158,6 +158,7 @@ The stops of a block become one station, the same way as by hand: a new stop tha
 - **Slopes, markers, money and what stays:** as with the old tool, see "The border posts". If posts cannot stand on some tiles of this click, the news line says on how many.
 - **Preview:** a click with Ctrl, or with Command on a Mac, builds nothing. It puts red and white posts on the tiles that this click would give border posts, and shows about what they cost in the news line.
 - **Again:** a second click adds only what is missing.
+- **Time:** the game saves up at least 40,000 script operations between two clicks, and gives about 50,000 per second. On flat land, a block by itself takes about 36,000 and 12 road tiles about 31,000 to 34,000, so the posts are there at once. On hills, these take about 103,000 and 79,000 to 87,000, so the game pauses the tool for a second or two. If you choose another tool before the posts are there, some can be missing, and another click adds them.
 - **No windows:** the tool never opens a window with a message. It writes to the news line, or stays silent if the block does not fit on the map.
 
 ## The border posts

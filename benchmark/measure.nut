@@ -92,6 +92,78 @@ function measure_grid_tool(terrain)
 	}
 }
 
+// The road tiles that one click of the border post tool does, as ROAD_TILES of the tool.
+const ROAD_CLICK = 12
+
+// How many tiles of the map have border posts of the player.
+function count_posts()
+{
+	local count = 0
+	for (local y = 0; y < world.get_size().y; y++) {
+		for (local x = 0; x < world.get_size().x; x++) {
+			if (has_own_posts(pl, ground(x, y))) count++
+		}
+	}
+	return count
+}
+
+// The tiles of the road that ends at (x,y), outside the grid. The one beside the grid comes first.
+function road_out(x, y)
+{
+	local list = []
+	local from = 0
+	while (!is_foreign([], {}, x, y)) {
+		list.insert(0, { x = x, y = y })
+		local dirs = ground(x, y).get_way_dirs(wt_road) & ~from
+		foreach (side in post_sides) {
+			if (dirs & side[2]) {
+				x += side[0]
+				y += side[1]
+				from = dir.backward(side[2])
+				break
+			}
+		}
+	}
+	return list
+}
+
+// Click with the border post tool of a block on a block by itself, on a second one beside it, and
+// twice on a road out of the grid, and print what that costs.
+function measure_post_tool(terrain)
+{
+	if (terrain == "hills") raise_hills()
+	load_tool("grid_roads")
+	local click = function(name, x, y) {
+		local before = count_posts()
+		news.clear()
+		// so that a case does not depend on the operations that the last one left
+		wait_for_operations()
+		local money = pl.get_current_net_wealth()
+		local operations = get_ops_total()
+		local result = work(pl, ground(x, y))
+		operations = get_ops_total() - operations
+		local credits = (money - pl.get_current_net_wealth()) / 100
+		assert_equal(result, null, terrain + " " + name + ", result")
+		assert_equal(shown_news(), "", terrain + " " + name + ", news")
+		print("benchmark: " + terrain + " " + name + ": " + credits + " credits, " + operations + " operations, posts built: "
+			+ (count_posts() - before))
+	}
+	assert_equal(work(pl, ground(13, 13)), null, terrain + ", roads of the first block")
+	local desc = way_desc_x.get_available_ways(wt_road, st_flat)[0]
+	foreach (part in [[24, 18, 36, 18], [36, 18, 36, 38]]) {
+		assert_equal(command_x.build_road(pl, ground(part[0], part[1]), ground(part[2], part[3]), desc, false, true), null, terrain + ", road out")
+	}
+	load_tool("grid_block_posts")
+	click("block by itself", 13, 13)
+	load_tool("grid_roads")
+	assert_equal(work(pl, ground(13, 1)), null, terrain + ", roads of the second block")
+	load_tool("grid_block_posts")
+	click("block beside it", 13, 1)
+	local road = road_out(36, 38)
+	click("road, first click", road[0].x, road[0].y)
+	click("road, second click", road[ROAD_CLICK].x, road[ROAD_CLICK].y)
+}
+
 // Click with the station tool on the 9 blocks of a 40x40 map, and print what that costs. cases
 // holds { name, block, turned, prepare, refused }. block is the place of the block in the map,
 // row by row, or the place in cases if it is left out. prepare(left, top) runs right before the

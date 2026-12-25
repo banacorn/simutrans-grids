@@ -167,11 +167,35 @@ function test_power_line()
 	assert_equal(cost, 7600, "power line, cost")
 }
 
+// The way remover of the game leaves the pillar of a bridge. So a click takes the posts under it
+// too, and the bridge stays. It crosses the posts between the roads of the new block.
+function test_pillar()
+{
+	local posts = way_desc_x.get_available_ways(wt_rail, 255).filter(@(i, way) way.get_name() == "posts")[0]
+	assert_equal(command_x.build_way(pl, ground(3, 4), ground(3, 5), posts, true), null, "posts")
+	local bridge = bridge_desc_x.get_available_bridges(wt_road)[0]
+	assert_equal(command_x.build_bridge(pl, ground(2, 4), ground(4, 4), bridge), null, "bridge")
+	assert_equal(ground(3, 4).find_object(mo_pillar) != null, true, "pillar")
+	load_tool("grid_roads")
+	local price = preview(1, 1)
+	local money = pl.get_current_net_wealth()
+	news.clear()
+	assert_equal(work(pl, ground(1, 1)), null, "pillar, result")
+	local cost = money - pl.get_current_net_wealth()
+	assert_equal(ground(3, 4).has_way(wt_rail), false, "pillar, posts under the bridge")
+	assert_equal(ground(3, 5).has_way(wt_rail), false, "pillar, posts beside the bridge")
+	assert_equal(ground(3, 4).find_object(mo_pillar) != null, true, "pillar, the pillar")
+	assert_equal(shown_news(), "", "pillar, news")
+	assert_equal(price, "null: Grid block: about 80 credits (6,6)", "pillar, preview")
+	// in 1/100 credits: 76 for the roads, and 4 for the posts: two are from the ring of the town
+	assert_equal(cost, 8000, "pillar, cost")
+}
+
 function start()
 {
 	load_tool("grid_roads")
 	// in 1/100 credits: enough for the test
 	pl.book_cash(100000000000)
 	make_land()
-	run_tests([test_preview, test_new_block, test_built_posts, test_slot_posts, test_foreign_marker, test_power_line])
+	run_tests([test_preview, test_new_block, test_built_posts, test_slot_posts, test_foreign_marker, test_power_line, test_pillar])
 }

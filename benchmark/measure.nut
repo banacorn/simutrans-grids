@@ -91,3 +91,82 @@ function measure_grid_tool(terrain)
 		}
 	}
 }
+
+// Click with the station tool on the 9 blocks of a 40x40 map, and print what that costs. cases
+// holds { name, block, turned, prepare, refused }. block is the place of the block in the map,
+// row by row, or the place in cases if it is left out. prepare(left, top) runs right before the
+// click. With refused, the click must change nothing. All but the name can be left out. Later
+// blocks share their track ends with the ones before.
+function measure_station_tool(cases)
+{
+	load_tool("grid_station")
+	// as the game does while the tool is selected
+	step()
+	foreach (i, c in cases) {
+		local block = "block" in c ? c.block : i
+		local left = 12 * (block % 3)
+		local top = 12 * (block / 3)
+		local turned = "turned" in c && c.turned
+		if ("prepare" in c) c.prepare(left, top)
+		news.clear()
+		// so that a case does not depend on the operations that the last one left
+		wait_for_operations()
+		local money = pl.get_current_net_wealth()
+		local operations = get_ops_total()
+		local result = work(pl, ground(left + 1, top + 1), turned ? shift_pressed : 0)
+		operations = get_ops_total() - operations
+		local credits = (money - pl.get_current_net_wealth()) / 100
+		assert_equal(result, null, c.name + ", result")
+		assert_equal(news.len(), 0, c.name + ", news")
+		print("benchmark: " + c.name + ": " + credits + " credits, " + operations + " operations, "
+			+ ("refused" in c ? "refused" : station_summary(left, top, turned, c.name)))
+	}
+}
+
+// The cases for one station in each block. The three blocks in the middle come first, because
+// their track ends are not at the edge of the map: they can choose their height.
+function station_cases(name, turned)
+{
+	local cases = []
+	foreach (block in turned ? [1, 4, 7, 0, 2, 3, 5, 6, 8] : [3, 4, 5, 0, 1, 2, 6, 7, 8]) {
+		cases.append({
+			name = name + " (" + 12 * (block % 3) + "," + 12 * (block / 3) + ")", block = block, turned = turned
+		})
+	}
+	return cases
+}
+
+// Check that the station in the block at (left,top) has its whole loop at one height and its
+// platforms in one station. Returns the parts that can differ between two good stations.
+function station_summary(left, top, turned, what)
+{
+	local at = @(x, y) turned ? ground(left + y, top + x) : ground(left + x, top + y)
+	local height = at(4, 1).z
+	local halt = at(4, 2).get_halt()
+	local tracks = 0
+	local signals = 0
+	for (local y = 0; y <= 12; y++) {
+		for (local x = 4; x <= 8; x++) {
+			local inside = y >= 1 && y <= 11 && (x != 6 || y == 1 || y == 11)
+			local end = (y == 0 || y == 12) && (x == 5 || x == 7)
+			if (!inside && !end) continue
+			local tile = at(x, y)
+			if (tile.find_object(mo_signal) != null) signals++
+			local joined = tile.has_way(wt_rail)
+			if (inside) {
+				assert_equal(joined, true, what + ", track on (" + x + "," + y + ")")
+				assert_equal(tile.z + "/" + tile.get_slope(), height + "/0", what + ", land of (" + x + "," + y + ")")
+			}
+			else if (joined) {
+				// an end that the station leaves out can have the track of the next block
+				local inward = turned ? (y == 0 ? dir.east : dir.west) : (y == 0 ? dir.south : dir.north)
+				joined = (tile.get_way_dirs(wt_rail) & inward) != 0
+			}
+			if (joined) tracks++
+			local platform = (x == 4 || x == 8) && y >= 2 && y <= 10
+			assert_equal(tile.get_halt() != null, platform, what + ", platform on (" + x + "," + y + ")")
+			if (platform) assert_equal(tile.get_halt().id, halt.id, what + ", station of (" + x + "," + y + ")")
+		}
+	}
+	return "height " + height + ", tracks: " + tracks + ", signals: " + signals
+}

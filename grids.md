@@ -181,7 +181,7 @@ The stops of a block become one station, the same way as by hand: a new stop tha
 
 "Grid block: remove border posts" takes your border posts off one piece at a time.
 
-- **A block:** a click on a block takes the posts inside it, and those that a click with "Grid block: border posts" puts around it. The posts around the other blocks stay. But two blocks side by side share one tile on each side, where their shared road meets the ring, so a click on either takes it.
+- **A block:** a click on a block takes the posts inside it, and those that a click with "Grid block: border posts" puts around it. The posts around the other blocks stay. But the rings of two blocks can share up to two tiles, and a click on either block takes them: at the ends of the shared road if the blocks are side by side, or where the rings cross if they touch only at a corner. A click on the other block with "Grid block: border posts" puts them back.
 - **Outside the grid:** a click takes the posts in an area of 7x7 tiles and one tile around it, the same area as for the posts along roads. The ring of a grid beside it stays closed.
 - **What stays:** posts with your station, signal or overhead wire on them, or with a marker of another player, and all posts of other players.
 - **Price:** removing costs as much as building, 1 credit for each tile. The land stays as it is.

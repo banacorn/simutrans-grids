@@ -1756,8 +1756,12 @@ function click_grid_block(player, pos, keys)
 	show_refusal(player, text, ox, oy)
 }
 
+// The text for the news line after a click that took border posts off the block, because the
+// sides of it that face outward have none.
+const OPEN_BORDER = "The border is open at this block. Close it with \"Grid block: border posts\""
+
 // Build the block at (ox,oy). keys are those of the click, for prepare_direction.
-// Returns null, or an error message.
+// Returns null, or a message for the news line: why it failed, or OPEN_BORDER.
 function build_grid_block(player, ox, oy, keys)
 {
 	save_operations()
@@ -1777,7 +1781,14 @@ function build_grid_block(player, ox, oy, keys)
 		// it, because then enough operations are left.
 		// After waiting once, build in any case: the game then pauses the script while it builds.
 		if (((refused || has_operations(plan)) && received_operations() == received) || waited) {
-			return refused ? plan : build_block(player, plan)
+			if (refused) {
+				return plan
+			}
+			local err = build_block(player, plan)
+			if (err != null) {
+				return err
+			}
+			return plan.posts.len() > 0 ? OPEN_BORDER : null
 		}
 		// Plan again with as many operations as possible.
 		wait_for_operations()

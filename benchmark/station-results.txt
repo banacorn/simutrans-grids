@@ -1,36 +1,36 @@
-flat, empty block: 31600 credits, 4412 operations, height 0, tracks: 50, signals: 8
-flat, turned: 31600 credits, 4261 operations, height 0, tracks: 50, signals: 8
-flat, finished station: 0 credits, 6098 operations, height 0, tracks: 50, signals: 8
-flat, below a station: 31950 credits, 4981 operations, height 0, tracks: 50, signals: 9
-flat, signals missing: 6000 credits, 7364 operations, height 0, tracks: 50, signals: 8
-flat, one track there: 29750 credits, 5540 operations, height 0, tracks: 50, signals: 9
+flat, empty block: 31600 credits, 4247 operations, height 0, tracks: 50, signals: 8
+flat, turned: 31600 credits, 4096 operations, height 0, tracks: 50, signals: 8
+flat, finished station: 0 credits, 6089 operations, height 0, tracks: 50, signals: 8
+flat, below a station: 31950 credits, 4805 operations, height 0, tracks: 50, signals: 9
+flat, signals missing: 6000 credits, 7259 operations, height 0, tracks: 50, signals: 8
+flat, one track there: 29750 credits, 5364 operations, height 0, tracks: 50, signals: 9
 flat, road in the way: 0 credits, 1208 operations, refused
-flat, finished turned station: 0 credits, 5947 operations, height 0, tracks: 50, signals: 8
-flat, last block: 31950 credits, 4981 operations, height 0, tracks: 50, signals: 9
-hills (0,12): 135600 credits, 9249 operations, height 1, tracks: 50, signals: 8
-hills (12,12): 73600 credits, 8551 operations, height 2, tracks: 50, signals: 8
-hills (24,12): 125600 credits, 9109 operations, height 4, tracks: 50, signals: 8
-hills (0,0): 169550 credits, 9746 operations, height 1, tracks: 48, signals: 9
-hills (12,0): 235200 credits, 9693 operations, height 0, tracks: 48, signals: 8
-hills (24,0): 99200 credits, 8826 operations, height 0, tracks: 48, signals: 8
-hills (0,24): 91950 credits, 9228 operations, height 1, tracks: 50, signals: 9
-hills (12,24): 87950 credits, 9110 operations, height 2, tracks: 50, signals: 9
-hills (24,24): 155950 credits, 13280 operations, height 4, tracks: 50, signals: 9
-turned (12,0): 125600 credits, 8808 operations, height 2, tracks: 50, signals: 8
-turned (12,12): 123600 credits, 8878 operations, height 2, tracks: 50, signals: 8
-turned (12,24): 121600 credits, 8906 operations, height 2, tracks: 50, signals: 8
-turned (0,0): 151550 credits, 9311 operations, height 2, tracks: 48, signals: 9
-turned (24,0): 71950 credits, 8906 operations, height 1, tracks: 49, signals: 9
-turned (0,12): 135200 credits, 8924 operations, height 0, tracks: 48, signals: 8
-turned (24,12): 179950 credits, 14768 operations, height 2, tracks: 50, signals: 9
-turned (0,24): 117200 credits, 8798 operations, height 0, tracks: 48, signals: 8
-turned (24,24): 203950 credits, 15045 operations, height 2, tracks: 50, signals: 9
-rough (0,12): 131600 credits, 9321 operations, height 1, tracks: 50, signals: 8
-rough (12,12): 125600 credits, 9223 operations, height 0, tracks: 50, signals: 8
-rough (24,12): 129600 credits, 9259 operations, height 0, tracks: 50, signals: 8
-rough (0,0): 113200 credits, 9108 operations, height 0, tracks: 48, signals: 8
-rough (12,0): 109950 credits, 9195 operations, height 0, tracks: 50, signals: 9
-rough (24,0): 129950 credits, 9256 operations, height 0, tracks: 50, signals: 9
-rough (0,24): 127950 credits, 9620 operations, height 1, tracks: 50, signals: 9
-rough (12,24): 155950 credits, 9789 operations, height 0, tracks: 50, signals: 9
-rough (24,24): 129950 credits, 9576 operations, height 0, tracks: 50, signals: 9
+flat, finished turned station: 0 credits, 5938 operations, height 0, tracks: 50, signals: 8
+flat, last block: 31950 credits, 4805 operations, height 0, tracks: 50, signals: 9
+hills (0,12): 135600 credits, 8981 operations, height 1, tracks: 50, signals: 8
+hills (12,12): 73600 credits, 8345 operations, height 2, tracks: 50, signals: 8
+hills (24,12): 125600 credits, 8851 operations, height 4, tracks: 50, signals: 8
+hills (0,0): 169550 credits, 9431 operations, height 1, tracks: 48, signals: 9
+hills (12,0): 235200 credits, 9325 operations, height 0, tracks: 48, signals: 8
+hills (24,0): 99200 credits, 8594 operations, height 0, tracks: 48, signals: 8
+hills (0,24): 91950 credits, 8993 operations, height 1, tracks: 50, signals: 9
+hills (12,24): 87950 credits, 8879 operations, height 2, tracks: 50, signals: 9
+hills (24,24): 155950 credits, 11189 operations, height 4, tracks: 50, signals: 9
+turned (12,0): 125600 credits, 8550 operations, height 2, tracks: 50, signals: 8
+turned (12,12): 123600 credits, 8622 operations, height 2, tracks: 50, signals: 8
+turned (12,24): 121600 credits, 8652 operations, height 2, tracks: 50, signals: 8
+turned (0,0): 151550 credits, 9016 operations, height 2, tracks: 48, signals: 9
+turned (24,0): 71950 credits, 8689 operations, height 1, tracks: 49, signals: 9
+turned (0,12): 135200 credits, 8656 operations, height 0, tracks: 48, signals: 8
+turned (24,12): 179950 credits, 11166 operations, height 2, tracks: 50, signals: 9
+turned (0,24): 117200 credits, 8548 operations, height 0, tracks: 48, signals: 8
+turned (24,24): 203950 credits, 11227 operations, height 2, tracks: 50, signals: 9
+rough (0,12): 131600 credits, 9057 operations, height 1, tracks: 50, signals: 8
+rough (12,12): 125600 credits, 8965 operations, height 0, tracks: 50, signals: 8
+rough (24,12): 129600 credits, 8997 operations, height 0, tracks: 50, signals: 8
+rough (0,0): 113200 credits, 8862 operations, height 0, tracks: 48, signals: 8
+rough (12,0): 109950 credits, 8940 operations, height 0, tracks: 50, signals: 9
+rough (24,0): 129950 credits, 8981 operations, height 0, tracks: 50, signals: 9
+rough (0,24): 127950 credits, 9349 operations, height 1, tracks: 50, signals: 9
+rough (12,24): 155950 credits, 9490 operations, height 0, tracks: 50, signals: 9
+rough (24,24): 129950 credits, 9303 operations, height 0, tracks: 50, signals: 9

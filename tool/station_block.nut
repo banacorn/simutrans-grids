@@ -416,6 +416,26 @@ function is_flooded(land, water, spots, height)
 	return false
 }
 
+// Whether one of these places is more than a cliff away from a tile next to it.
+function has_cliff(zs, spots)
+{
+	local cliff = MAX_CLIFF
+	foreach (spot in spots) {
+		local key = spot.key
+		local least = zs[key] - cliff
+		local most = zs[key] + cliff
+		local z = zs[key - ROW]
+		if (z < least || z > most) return true
+		z = zs[key - 1]
+		if (z < least || z > most) return true
+		z = zs[key + 1]
+		if (z < least || z > most) return true
+		z = zs[key + ROW]
+		if (z < least || z > most) return true
+	}
+	return false
+}
+
 // Work out how the track tiles of the station come to one height. The track ends that do
 // not fit it come to it too, if the game can reshape them. The others are left out. Of the
 // heights that work, this takes one that leaves out the fewest ends, and of those, one that
@@ -560,11 +580,13 @@ function shape_station(land, layout, ox, oy)
 		local changes = null
 		local count = counts[best]
 		if (beside.water.len() > 0 && is_flooded(land, beside.water, spots.filter(@(i, spot) zs[spot.key] != height || slopes[spot.key]), height)) continue
-		// The order matters only if a track tile can come more than a cliff away from another
-		// one, or from a tile beside it.
+		// The order matters only if a track tile can come more than a cliff away from a tile
+		// next to it.
 		local least_z = height < low ? height : low
 		local most_z = height > high ? height : high
-		if (most_z - least_z > MAX_CLIFF || most_z - beside.low > MAX_CLIFF || beside.high - least_z > MAX_CLIFF) {
+		if ((most_z - least_z > MAX_CLIFF || most_z - beside.low > MAX_CLIFF || beside.high - least_z > MAX_CLIFF)
+			&& (high - height > MAX_CLIFF || height - low > MAX_CLIFF || beside.high - height > MAX_CLIFF
+				|| height - beside.low > MAX_CLIFF || has_cliff(zs, spots))) {
 			local shapes = []
 			foreach (spot in spots) {
 				local key = spot.key
@@ -620,7 +642,7 @@ function change_station_land(player, plan)
 			pos.z = change.z
 			for (local i = 0; i < change.count; i++) {
 				local err = set_slope(player, pos, change.slope)
-				if (err != null) return err
+				if (err) return err
 				pos.z += change.dz
 			}
 		}
@@ -642,7 +664,7 @@ function change_station_land(player, plan)
 		if (z < height) {
 			do {
 				local err = set_slope(player, pos, up)
-				if (err != null) return err
+				if (err) return err
 				pos.z = ++z
 			} while (z < height)
 			continue
@@ -650,11 +672,11 @@ function change_station_land(player, plan)
 		if (tile_slope) {
 			// a sloped tile first becomes flat at its own height
 			local err = set_slope(player, pos, down)
-			if (err != null) return err
+			if (err) return err
 		}
 		while (z > height) {
 			local err = set_slope(player, pos, down)
-			if (err != null) return err
+			if (err) return err
 			pos.z = --z
 		}
 	}
@@ -667,7 +689,7 @@ function change_station_land(player, plan)
 //   lines      the lines of track to lay
 //   platforms  how many platforms to build: all of them or none
 //   temporary  the places of the temporary platforms, or none if no platform is missing
-//   signals    the places of the signals to build, each with its kind and calls
+//   signals    the signals to build, as { spot, kind }
 function plan_station(player, ox, oy, turned)
 {
 	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
@@ -711,11 +733,12 @@ function plan_station(player, ox, oy, turned)
 	}
 	// the signal and the pre-signal, once they are needed
 	local kinds = {}
+	local own_signals = land.signals
 	local signals = []
 	foreach (spot in layout.signals) {
 		local key = spot.key
 		// A signal that is there stays as it is.
-		if (key in land.signals) continue
+		if (key in own_signals) continue
 		if (spot.pre) {
 			// The game refuses a signal where the track ends, so the next block needs its track.
 			if (!(key in layout.dirs) || !(key in rails)) continue
@@ -724,7 +747,7 @@ function plan_station(player, ox, oy, turned)
 		}
 		if (!(spot.pre in kinds)) kinds[spot.pre] <- pick_signal(spot.pre)
 		local kind = kinds[spot.pre]
-		if (kind != null) signals.append({ x = spot.x, y = spot.y, key = key, kind = kind, calls = spot.calls })
+		if (kind != null) signals.append({ spot = spot, kind = kind })
 	}
 	local plan = {
 		ox = ox, oy = oy, rail = rail, platform = platform, layout = layout, lines = lines,
@@ -750,7 +773,7 @@ function has_station_operations(plan)
 {
 	local commands = plan.lines.len() + plan.platforms + 2 * plan.temporary.len()
 	foreach (signal in plan.signals) {
-		commands += signal.calls
+		commands += signal.spot.calls
 	}
 	return get_ops_remaining() >= STATION_OPS + COMMAND_OPS * commands + CHANGE_OPS * plan.change_count
 }
@@ -834,7 +857,7 @@ function build_station(player, plan)
 		end.y = oy + b.y
 		end.z = zs[b.key]
 		err = build_way(player, pos, end, rail, true)
-		if (err != null) return err
+		if (err) return err
 	}
 	pos.z = height
 	if (plan.platforms > 0) {
@@ -847,7 +870,7 @@ function build_station(player, plan)
 				pos.x = ox + spot.x
 				pos.y = oy + spot.y
 				err = build(player, pos, platform)
-				if (err != null) return err
+				if (err) return err
 			}
 		}
 		local remover = command_x(tool_remover)
@@ -855,19 +878,20 @@ function build_station(player, plan)
 			pos.x = ox + spot.x
 			pos.y = oy + spot.y
 			err = remover.work(player, pos)
-			if (err != null) return err
+			if (err) return err
 		}
 	}
 	// The temporary platforms are gone, so removing them cannot remove a signal.
 	local build_sign_at = command_x.build_sign_at
 	foreach (signal in plan.signals) {
-		pos.x = ox + signal.x
-		pos.y = oy + signal.y
-		pos.z = zs[signal.key]
+		local spot = signal.spot
+		pos.x = ox + spot.x
+		pos.y = oy + spot.y
+		pos.z = zs[spot.key]
 		local kind = signal.kind
-		for (local i = signal.calls; i > 0; i--) {
+		for (local i = spot.calls; i > 0; i--) {
 			err = build_sign_at(player, pos, kind)
-			if (err != null) return err
+			if (err) return err
 		}
 	}
 	return null

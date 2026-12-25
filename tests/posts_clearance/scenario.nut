@@ -55,6 +55,27 @@ function test_elevated_ways()
 	assert_equal(post_tile(18, 25), "0/" + dir.to_slope(dir.east) + " true", "elevated ways, the tile with room")
 }
 
+// The corner (25,11) of the ring is one level higher than its neighbour (25,12), and two levels
+// above a tunnel. If the map needs two levels between ways, the tile cannot go down. (18,11) is
+// still open from the test before.
+function test_tunnel()
+{
+	assert_equal(command_x(tool_remove_way).work(pl, ground(23, 11), ground(25, 14), "" + wt_rail), null, "open the ring")
+	raise(25, 11, 1)
+	assert_equal(command_x.set_slope(player_x(1), ground(24, 11), dir.to_slope(dir.east)), null, "ramp in the west")
+	assert_equal(command_x.set_slope(player_x(1), ground(26, 11), dir.to_slope(dir.west)), null, "ramp in the east")
+	local tunnel = tunnel_desc_x.get_available_tunnels(wt_rail)[0]
+	assert_equal(command_x(tool_build_tunnel).work(pl, ground(24, 11), tunnel.get_name()), null, "tunnel")
+	assert_equal(square_x(25, 11).get_tile_at_height(0).is_tunnel(), true, "the tunnel is there")
+	raise(25, 11, 1)
+	foreach (y in [12, 13]) raise(25, y, 1)
+	settings.get_way_height_clearance <- @() 2
+	// 2 tiles with posts for 1 credit each: (25,12) and (25,13)
+	assert_open_tiles(2, "2", "tunnel")
+	assert_equal(post_tile(25, 11), "2/0 false", "tunnel, the corner")
+	assert_equal(post_tile(25, 12), "1/0 true", "tunnel, the tile beside the corner")
+}
+
 function start()
 {
 	load_tool("grid_roads")
@@ -62,5 +83,5 @@ function start()
 	pl.book_cash(100000000000)
 	found_town(12, 12)
 	load_tool("grid_posts")
-	run_tests([test_elevated_ways])
+	run_tests([test_elevated_ways, test_tunnel])
 }

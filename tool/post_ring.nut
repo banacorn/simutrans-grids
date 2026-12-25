@@ -129,7 +129,7 @@ function is_foreign(others, known, x, y)
 function choose_posts()
 {
 	foreach (way in way_desc_x.get_available_ways(wt_rail, 255)) {
-		if (way.get_name() == "posts") return way
+		if (way.get_name() == POSTS_NAME) return way
 	}
 	return "No border posts can be built now"
 }
@@ -147,17 +147,6 @@ function is_free(tile)
 		if (type != mo_label && (!(type in harmless_objects) || !harmless_objects[type])) return false
 	}
 	return true
-}
-
-// Whether the tile has posts of the player.
-function has_own_posts(player, tile, posts)
-{
-	local way = tile.get_way(wt_rail)
-	if (way == null || way.get_desc().get_name() != posts.get_name()) {
-		return false
-	}
-	local owner = way.get_owner()
-	return owner != null && owner.is_valid() && owner.nr == player.nr
 }
 
 // The four neighbours of a tile, as [x, y, direction].
@@ -204,7 +193,7 @@ function post_neighbour(player, plan, spot, side)
 		return null
 	}
 	local tile = square.get_ground_tile()
-	return has_own_posts(player, tile, plan.posts) ? { x = x, y = y, z = tile.z, slope = tile.get_slope() } : null
+	return has_own_posts(player, tile) ? { x = x, y = y, z = tile.z, slope = tile.get_slope() } : null
 }
 
 // Whether the tile can be joined to one of its neighbours as planned.
@@ -604,7 +593,7 @@ function build_posts(player, plan)
 	}
 	local open = 0
 	foreach (spot in plan.free) {
-		if (!is_map_edge(spot.x, spot.y) && !has_own_posts(player, tile_at(spot), plan.posts)) open++
+		if (!is_map_edge(spot.x, spot.y) && !has_own_posts(player, tile_at(spot))) open++
 	}
 	return open
 }

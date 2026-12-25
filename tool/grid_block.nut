@@ -376,6 +376,37 @@ harmless_objects <- {
 	[mo_wayobj] = false
 }
 
+// The name of the border posts of pak192.comic, which the game treats as a kind of track.
+const POSTS_NAME = "posts"
+
+// Whether the tile has border posts of the player.
+function has_own_posts(player, tile)
+{
+	local way = tile.get_way(wt_rail)
+	if (way == null || way.get_desc().get_name() != POSTS_NAME) {
+		return false
+	}
+	local owner = way.get_owner()
+	return owner != null && owner.is_valid() && owner.nr == player.nr
+}
+
+// The tiles of the block at (ox,oy) that have border posts of the player.
+function find_own_posts(player, ox, oy)
+{
+	local list = []
+	// Moving this costs fewer operations than making a new one for every tile.
+	local square = square_x(0, 0)
+	for (local y = oy; y <= oy + GRID_STEP; y++) {
+		square.y = y
+		for (local x = ox; x <= ox + GRID_STEP; x++) {
+			square.x = x
+			local tile = square.get_ground_tile()
+			if (has_own_posts(player, tile)) list.append(tile)
+		}
+	}
+	return list
+}
+
 // What something on a road tile keeps the game from building there.
 const NO_STOP = 1
 const NO_ROAD = 2
@@ -449,6 +480,9 @@ class road_square_x extends tile_object_list_x {
 //               without any
 //   fixed       the keys of the road tiles that the game does not reshape: those at
 //               the edge of the map and those with a road straight through them
+//   posts       the tiles of the block with border posts of the player, which go before
+//               anything is built. The tiles beside the roads are only read if there are
+//               posts on a road tile: a line of posts into the block crosses a road
 //   road_cost   the price of all roads that are there
 //   roads       the road that is on each road tile, by key
 //   dearest_road the price of the dearest of them, or 0
@@ -467,6 +501,7 @@ function read_block(player, ox, oy)
 	local blocked = {}
 	local height = null
 	local level = true
+	local on_posts = false
 
 	local size = world.get_size()
 	local right = size.x - 1
@@ -521,8 +556,8 @@ function read_block(player, ox, oy)
 			foreach (object in square) {
 				local type = object.get_type()
 				if (type == way_type) {
-					is_fixed = true
 					if (object.get_waytype() == road_type) {
+						is_fixed = true
 						local desc = object.get_desc()
 						local cost = desc.get_cost()
 						road_cost += cost
@@ -533,6 +568,11 @@ function read_block(player, ox, oy)
 						}
 						continue
 					}
+					if (has_own_posts(player, tile)) {
+						on_posts = true
+						continue
+					}
+					is_fixed = true
 				}
 				if (type in harmless) {
 					continue
@@ -563,7 +603,7 @@ function read_block(player, ox, oy)
 	return {
 		zs = zs, slopes = slopes, water = water, fixed = fixed, road_cost = road_cost,
 		roads = roads, dearest_road = dearest_road, outward = outward,
-		blocked = blocked, level = level
+		blocked = blocked, level = level, posts = on_posts ? find_own_posts(player, ox, oy) : []
 	}
 }
 
@@ -1365,6 +1405,8 @@ function shape_block(player, ox, oy, road)
 		changes = changes,
 		// the sides whose road has to go before the land changes
 		freed = land.freed,
+		// the tiles whose border posts have to go first
+		posts = land.posts,
 		// the road on each tile that keeps it, by key
 		roads = land.roads,
 		commands = plan_roads(road, land.roads),
@@ -1377,11 +1419,13 @@ function shape_block(player, ox, oy, road)
 // that has fewer than FULL_OPS, it adds 10000.
 const FULL_OPS = 40000
 
-// Allow for the check and setup, then each road command (including removals)
-// and each call to set_slope. A gap or a slower road can split a line.
+// Allow for the check and setup, then each road command (including removals),
+// each call to set_slope, and each tile whose border posts go. A gap or a slower road
+// can split a line.
 const BUILD_OPS = 300
 const ROAD_OPS = 80
 const CHANGE_OPS = 35
+const POST_OPS = 12
 
 // Wait until at least FULL_OPS are saved up. While a tool is selected, the game
 // saves them up between two clicks, so this rarely has to wait.
@@ -1420,6 +1464,7 @@ function has_operations(plan)
 {
 	local roads = plan.commands.len() + plan.freed.len()
 	return get_ops_remaining() >= BUILD_OPS + ROAD_OPS * roads + CHANGE_OPS * plan.change_count
+		+ POST_OPS * plan.posts.len()
 }
 
 // Make the changes that order_changes listed.
@@ -1458,6 +1503,14 @@ function build_block(player, plan)
 	// Moving these costs fewer operations than making new ones for every command.
 	local pos = tile_x(0, 0, 0)
 	local end = coord3d(0, 0, 0)
+	if (plan.posts.len()) {
+		// The game keeps the posts under a marker of another player. On a road tile, such a
+		// marker is in the way already.
+		local post_remover = command_x(tool_remove_way)
+		foreach (tile in plan.posts) {
+			post_remover.work(player, tile, tile, "" + wt_rail)
+		}
+	}
 	// The junctions at the ends keep their heights, so the plan knows them already.
 	if (plan.freed.len()) {
 		local way_remover = command_x(tool_remove_way)

@@ -9,24 +9,6 @@ scenario.short_description = "Grid tool tests: border posts around a grid"
 scenario.author = "grids"
 scenario.version = "1"
 
-// The rows of the map with only a ring of posts. (left,top) is its first tile, and
-// (right,bottom) its last one.
-function ring_rows(left, top, right, bottom)
-{
-	local rows = empty_rows()
-	local across = ""
-	for (local x = left + 1; x < right; x++) {
-		across += "A"
-	}
-	put(rows, left, top, "6" + across + "C")
-	for (local y = top + 1; y < bottom; y++) {
-		put(rows, left, y, "5")
-		put(rows, right, y, "5")
-	}
-	put(rows, left, bottom, "3" + across + "9")
-	return rows
-}
-
 function test_ring()
 {
 	found_town(12, 12)

@@ -153,6 +153,24 @@ function put(rows, x, y, text)
 	rows[y] = rows[y].slice(0, x) + text + rows[y].slice(x + text.len())
 }
 
+// The rows of the map with only a ring of posts. (left,top) is its first tile, and
+// (right,bottom) its last one.
+function ring_rows(left, top, right, bottom)
+{
+	local rows = empty_rows()
+	local across = ""
+	for (local x = left + 1; x < right; x++) {
+		across += "A"
+	}
+	put(rows, left, top, "6" + across + "C")
+	for (local y = top + 1; y < bottom; y++) {
+		put(rows, left, y, "5")
+		put(rows, right, y, "5")
+	}
+	put(rows, left, bottom, "3" + across + "9")
+	return rows
+}
+
 // expected holds the rows of the whole map.
 function assert_roads(expected, what)
 {

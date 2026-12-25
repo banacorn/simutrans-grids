@@ -84,9 +84,28 @@ function grid_has(grid, x, y)
 		|| (on_x && on_y && map_key(bx - 1, by - 1) in blocks)
 }
 
-// The cities whose town hall is in the grid, as own, and the limits of all others, as
-// { left, top, right, bottom } in others. The game gives two opposite corners of the limits.
+// The first of the places for the stops of the block at (ox,oy) that has a road, as { x, y }.
+// The block has its roads.
+function block_road(ox, oy)
+{
+	foreach (mark in block_marks) {
+		local x = ox + mark[0]
+		local y = oy + mark[1]
+		if (square_x(x, y).get_ground_tile().has_way(wt_road)) return { x = x, y = y }
+	}
+}
+
+// The limits of the city, as { left, top, right, bottom }. The game gives two opposite corners.
 // After a rotation of the map, the first one can be the larger one on either axis.
+function city_limits(city)
+{
+	local a = city.get_pos_nw()
+	local b = city.get_pos_se()
+	return { left = min(a.x, b.x), top = min(a.y, b.y), right = max(a.x, b.x), bottom = max(a.y, b.y) }
+}
+
+// The cities whose town hall is in the grid, as own, and the city_limits of all others, as
+// others.
 function find_cities(grid)
 {
 	local cities = { own = [], others = [] }
@@ -95,9 +114,7 @@ function find_cities(grid)
 			cities.own.append(city)
 		}
 		else {
-			local a = city.get_pos_nw()
-			local b = city.get_pos_se()
-			cities.others.append({ left = min(a.x, b.x), top = min(a.y, b.y), right = max(a.x, b.x), bottom = max(a.y, b.y) })
+			cities.others.append(city_limits(city))
 		}
 	}
 	return cities
@@ -423,18 +440,62 @@ function plan_changes(player, plan)
 	}
 }
 
-// Work out where the grid of the block at (ox,oy) needs posts, without changing the map.
-// Returns a message, or a table:
+// Add the tile (x,y) to the table free, by its map_key, if it is on the map and can get posts:
+// { x, y, tile, z, slope }. z and slope are the land as planned.
+function add_free_tile(free, x, y)
+{
+	local key = map_key(x, y)
+	if (key in free || x < 0 || y < 0) {
+		return
+	}
+	local square = square_x(x, y)
+	if (!square.is_valid()) {
+		return
+	}
+	local tile = square.get_ground_tile()
+	if (is_free(tile)) free[key] <- { x = x, y = y, tile = tile, z = tile.z, slope = tile.get_slope() }
+}
+
+// Work out how to put posts on the tiles of free, which add_free_tile added, without changing the
+// map. road is a tile { x, y } with a road, for can_pay. Returns a table:
 //   posts    the kind of posts
-//   free     the tiles that need posts and have none, as { x, y, tile, z, slope } by map_key.
-//            z and slope are the land as planned
+//   free     the tiles that need posts and have none, by map_key
 //   changes  the changes of the land, see find_change
 //   pairs    the pairs of tiles to join, see find_pairs
 //   joined   the tiles of free that are in a pair, by map_key
 //   open     the number of the other tiles of free, without those at the edge of the map
-//   block    { x, y } of the tile (0,0) of the block
-function plan_posts(player, ox, oy)
+//   road     the tile road
+function finish_plan(player, posts, free, road)
 {
+	local plan = { posts = posts, free = free, changes = [], pairs = [], joined = {}, open = 0, road = road }
+	local count_open = function() {
+		local count = 0
+		foreach (key, spot in free) {
+			if (!(key in plan.joined) && !is_map_edge(spot.x, spot.y)) count++
+		}
+		return count
+	}
+	find_pairs(player, plan)
+	plan.open = count_open()
+	// Most tiles can be joined as they are, and planning the land takes many operations.
+	if (plan.open > 0) {
+		plan_changes(player, plan)
+		if (plan.changes.len() > 0) {
+			plan.pairs = []
+			plan.joined = {}
+			find_pairs(player, plan)
+			plan.open = count_open()
+		}
+	}
+	return plan
+}
+
+// Work out where the grid of the block of the tile at pos needs posts, without changing the map.
+// Returns a message, or the table of finish_plan.
+function plan_posts(player, pos)
+{
+	local ox = pos.x / GRID_STEP * GRID_STEP
+	local oy = pos.y / GRID_STEP * GRID_STEP
 	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
 		return SILENT
 	}
@@ -452,16 +513,7 @@ function plan_posts(player, ox, oy)
 	}
 	local free = {}
 	local add = function(x, y) {
-		local key = map_key(x, y)
-		if (key in free || x < 0 || y < 0 || grid_has(grid, x, y)) {
-			return
-		}
-		local square = square_x(x, y)
-		if (!square.is_valid()) {
-			return
-		}
-		local tile = square.get_ground_tile()
-		if (is_free(tile)) free[key] <- { x = x, y = y, tile = tile, z = tile.z, slope = tile.get_slope() }
+		if (!grid_has(grid, x, y)) add_free_tile(free, x, y)
 	}
 	// the ring around each block, without the tiles in other blocks
 	foreach (block in grid.blocks) {
@@ -500,13 +552,7 @@ function plan_posts(player, ox, oy)
 			}
 		}
 	}
-	local plan = { posts = posts, free = free, changes = [], pairs = [], joined = {}, open = 0, block = { x = ox, y = oy } }
-	plan_changes(player, plan)
-	find_pairs(player, plan)
-	foreach (key, spot in free) {
-		if (!(key in plan.joined) && !is_map_edge(spot.x, spot.y)) plan.open++
-	}
-	return plan
+	return finish_plan(player, posts, free, block_road(ox, oy))
 }
 
 // Fill plan.pairs with the tiles side by side to join with posts, as { a, b }: at least one of
@@ -544,24 +590,19 @@ function has_foreign_marker(player, tile)
 
 // Whether the game lets the player pay the price. Player 1 is public, and the game does not
 // limit its money. In the free play mode it limits nobody's, but scripts cannot read the mode.
-// So ask for a new city on a road of the block. The game checks the money for that first, which
-// is far more than any price here, and then refuses a tile with a road. Never ask on a tile
-// without one: on free ground, the game would found the city.
-function can_pay(player, price, block)
+// So ask for a new city on the tile road, { x, y }, which has a road. The game checks the money for
+// that first, which is far more than any price here, and then refuses a tile with a road. Never ask
+// on a tile without one: on free ground, the game would found the city.
+function can_pay(player, price, road)
 {
 	if (player.nr == 1 || player.get_current_net_wealth() >= price) {
 		return true
 	}
-	foreach (mark in block_marks) {
-		local tile = square_x(block.x + mark[0], block.y + mark[1]).get_ground_tile()
-		if (tile.has_way(wt_road)) {
-			return command_x(tool_add_city).work(player, tile) != "Insufficient funds!"
-		}
-	}
-	return false
+	local tile = square_x(road.x, road.y).get_ground_tile()
+	return tile.has_way(wt_road) && command_x(tool_add_city).work(player, tile) != "Insufficient funds!"
 }
 
-// Reshape the land and build the posts that plan_posts worked out. If the game refuses a part,
+// Reshape the land and build the posts that finish_plan worked out. If the game refuses a part,
 // the others are still built, and another click tries it again.
 // Returns the number of tiles that have no posts at the end, without those at the edge of the
 // map.
@@ -577,7 +618,7 @@ function build_posts(player, plan)
 		if (label != null) {
 			// Without the money for the whole change, the tile would stay open, and the new
 			// marker would cost its price on every click.
-			if (!can_pay(player, change.calls.len() * command_x.slope_get_price(slope.flat), plan.block)) {
+			if (!can_pay(player, change.calls.len() * command_x.slope_get_price(slope.flat), plan.road)) {
 				continue
 			}
 			text = label.get_text()
@@ -650,7 +691,7 @@ function do_work(player, pos, end, keys)
 	local ox = pos.x / GRID_STEP * GRID_STEP
 	local oy = pos.y / GRID_STEP * GRID_STEP
 	outline = null
-	local plan = plan_posts(player, ox, oy)
+	local plan = plan_posts(player, pos)
 	local text = null
 	if (typeof plan == "string") {
 		text = plan

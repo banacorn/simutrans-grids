@@ -125,11 +125,31 @@ function test_slot_posts()
 	assert_equal(cost, 7400, "slot posts, cost")
 }
 
+// The game keeps the posts under a marker of another player. So a click keeps them too, and the
+// price does not count them. They stand between the roads of the new block.
+function test_foreign_marker()
+{
+	assert_equal(label_x.create(ground(15, 11), player_x(1), "public"), null, "marker of the public player")
+	load_tool("grid_roads")
+	local price = preview(13, 1)
+	local money = pl.get_current_net_wealth()
+	news.clear()
+	assert_equal(work(pl, ground(13, 1)), null, "foreign marker, result")
+	local cost = money - pl.get_current_net_wealth()
+	assert_equal(ground(15, 11).has_way(wt_rail), true, "foreign marker, posts under the marker")
+	assert_equal(rail_row(11), "...........4.............2AAAAAAAAAAAC..", "foreign marker, row 11")
+	assert_equal(shown_news(), "", "foreign marker, news")
+	// in 1/100 credits: 76 for the roads and 12 for the posts
+	assert_equal(cost, 8800, "foreign marker, cost")
+	assert_equal(price, "null: Grid block: about 88 credits (18,6)", "foreign marker, preview")
+	assert_equal(preview(13, 1), "null: Grid block: about 0 credits (18,6)", "foreign marker, preview of the finished block")
+}
+
 function start()
 {
 	load_tool("grid_roads")
 	// in 1/100 credits: enough for the test
 	pl.book_cash(100000000000)
 	make_land()
-	run_tests([test_preview, test_new_block, test_built_posts, test_slot_posts])
+	run_tests([test_preview, test_new_block, test_built_posts, test_slot_posts, test_foreign_marker])
 }

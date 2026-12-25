@@ -77,10 +77,10 @@ check: all
 	if [ "$$actual" = "$$expected" ]; then echo "ok: makeobj version"; \
 	else echo "FAIL: makeobj version"; echo "  expected: $$expected"; echo "  actual:   $$actual"; exit 1; fi
 	@cursor() { printf '%s\n' '   CURS' "      TEXT '$$1'" "      TEXT ''" '      IMG1' '         IMG' '         IMG' '         IMG'; }; \
-	expected="$$(echo ' ROOT'; cursor GridsRoads; cursor GridsStops; cursor GridsStation; cursor GridsPosts; cursor GridsBlockPosts; \
+	expected="$$(echo ' ROOT'; cursor GridsRoads; cursor GridsStops; cursor GridsStation; cursor GridsPosts; cursor GridsBlockPosts; cursor GridsClearPosts; \
 		printf '%s\n' '   MENU' "      TEXT 'GridsMenu'" "      TEXT ''" '      IMG1' '         IMG')"; \
 	actual="$$($(MAKEOBJ) dump $(ICONS_PAK) | sed -n 's/^\( *\)[0-9]* *\([A-Z0-9]*\)-node ([a-z]*) *[0-9]* bytes\(.*\)$$/\1\2\3/p')"; \
-	if [ "$$actual" = "$$expected" ]; then echo "ok: $(ICONS_PAK) holds the five tool icons with their marker and the menu icon"; \
+	if [ "$$actual" = "$$expected" ]; then echo "ok: $(ICONS_PAK) holds the six tool icons with their marker and the menu icon"; \
 	else echo "FAIL: $(ICONS_PAK)"; echo "expected:"; echo "$$expected"; echo "actual:"; echo "$$actual"; exit 1; fi
 	@python3 -B scripts/test_menuconf.py
 	@python3 -B scripts/test_install.py

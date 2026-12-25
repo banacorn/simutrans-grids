@@ -54,16 +54,15 @@ function block_ring(ox, oy)
 // AREA_STEP, so neighbours share their outer lines, as blocks do.
 const AREA_STEP = 6
 
-// The city_limits of the cities that the posts of the area at (ax,ay) can reach and whose town hall
-// is in no grid. Posts there would keep such a city from growing. The limits of a city in a grid do
-// not count, because they go past the ring of its grid.
-function cities_without_grid(ax, ay)
+// The city_limits of the cities whose town hall is in no grid and whose limits touch the box from
+// (left,top) to (right,bottom). Posts there would keep such a city from growing. The limits of a city
+// in a grid do not count, because they go past the ring of its grid.
+function cities_without_grid(left, top, right, bottom)
 {
 	local list = []
 	foreach (city in city_list_x()) {
 		local limits = city_limits(city)
-		if (ax + AREA_STEP + 1 < limits.left || ax - 1 > limits.right
-			|| ay + AREA_STEP + 1 < limits.top || ay - 1 > limits.bottom) {
+		if (right < limits.left || left > limits.right || bottom < limits.top || top > limits.bottom) {
 			continue
 		}
 		// a town hall on an outer line is in the blocks on both sides of it
@@ -79,7 +78,7 @@ function cities_without_grid(ax, ay)
 function area_sides(ax, ay)
 {
 	local sides = { free = {}, road = null }
-	local others = cities_without_grid(ax, ay)
+	local others = cities_without_grid(ax - 1, ay - 1, ax + AREA_STEP + 1, ay + AREA_STEP + 1)
 	local known = {}
 	// the tiles that are done, by map_key
 	local seen = {}
@@ -108,18 +107,64 @@ function area_sides(ax, ay)
 			}
 		}
 	}
-	// If roads cross on a corner of the area, the tile across it can have no other tile of this click
-	// beside it. That corner is in the area across it too, whose click puts the posts there.
-	local free = sides.free
-	foreach (dy in [-1, 1]) {
-		local cy = dy < 0 ? ay : ay + AREA_STEP
-		foreach (dx in [-1, 1]) {
-			local cx = dx < 0 ? ax : ax + AREA_STEP
-			local key = map_key(cx + dx, cy + dy)
-			if (key in free && !(map_key(cx, cy + dy) in free) && !(map_key(cx + dx, cy) in free)) delete free[key]
+	return sides
+}
+
+// Take the tiles out of free that no other tile can be joined to in this click, but in a click on the
+// piece beside them: those between roads that go on there. Only the tiles for which
+// is_outside(x, y) holds can be in another piece too.
+function drop_lonely(player, free, is_outside)
+{
+	local lonely = []
+	local box = { left = NO_LIMIT * NO_LIMIT, top = NO_LIMIT * NO_LIMIT, right = 0, bottom = 0 }
+	foreach (key, spot in free) {
+		// Nearly every tile has another one beside it, so look for that first. These are the map_keys
+		// of the four tiles beside it.
+		if (key + 1 in free || key - 1 in free || key + KEY_STEP in free || key - KEY_STEP in free) {
+			continue
+		}
+		if (!is_outside(spot.x, spot.y)) {
+			continue
+		}
+		local alone = true
+		foreach (side in post_sides) {
+			local square = square_x(spot.x + side[0], spot.y + side[1])
+			if (square.is_valid() && has_own_posts(player, square.get_ground_tile())) {
+				alone = false
+				break
+			}
+		}
+		if (alone) {
+			lonely.append(key)
+			box.left = min(box.left, spot.x - 1)
+			box.top = min(box.top, spot.y - 1)
+			box.right = max(box.right, spot.x + 1)
+			box.bottom = max(box.bottom, spot.y + 1)
 		}
 	}
-	return sides
+	if (lonely.len() == 0) {
+		return
+	}
+	// No click puts posts beside the roads in these limits, so a tile there stays open.
+	local others = cities_without_grid(box.left, box.top, box.right, box.bottom)
+	local known = {}
+	local is_road_outside = function(x, y) {
+		local square = square_x(x, y)
+		return square.is_valid() && square.get_ground_tile().has_way(wt_road) && !is_foreign(others, known, x, y)
+	}
+	foreach (key in lonely) {
+		local spot = free[key]
+		if (is_foreign(others, known, spot.x, spot.y)) {
+			continue
+		}
+		local shared = false
+		for (local dy = -1; dy <= 1; dy++) {
+			for (local dx = -1; dx <= 1; dx++) {
+				if (!shared && is_road_outside(spot.x + dx, spot.y + dy)) shared = true
+			}
+		}
+		if (shared) delete free[key]
+	}
 }
 
 // Work out where a click on the tile at pos needs posts, without changing the map: around its block,
@@ -131,11 +176,15 @@ function plan_posts(player, pos)
 	local ox = pos.x / GRID_STEP * GRID_STEP
 	local oy = pos.y / GRID_STEP * GRID_STEP
 	local sides = null
+	local is_outside = @(x, y) true
 	if (is_grid_block(ox, oy)) {
 		sides = { free = block_ring(ox, oy), road = block_road(ox, oy) }
 	}
 	else {
-		sides = area_sides(pos.x / AREA_STEP * AREA_STEP, pos.y / AREA_STEP * AREA_STEP)
+		local ax = pos.x / AREA_STEP * AREA_STEP
+		local ay = pos.y / AREA_STEP * AREA_STEP
+		sides = area_sides(ax, ay)
+		is_outside = @(x, y) x < ax || y < ay || x > ax + AREA_STEP || y > ay + AREA_STEP
 		if (sides.road == null) {
 			local fits = square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()
 			return fits ? "Click a block of the grid or an area with a road outside it" : SILENT
@@ -145,5 +194,6 @@ function plan_posts(player, pos)
 	if (typeof posts == "string") {
 		return posts
 	}
+	drop_lonely(player, sides.free, is_outside)
 	return finish_plan(player, posts, sides.free, sides.road)
 }

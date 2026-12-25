@@ -100,6 +100,20 @@ function found_town(left, top)
 	return town
 }
 
+// All ways of the type of tracks inside the limits of the town, as "(x,y)".
+function posts_in_town(town)
+{
+	local list = ""
+	local nw = town.get_pos_nw()
+	local se = town.get_pos_se()
+	for (local y = nw.y; y <= se.y; y++) {
+		for (local x = nw.x; x <= se.x; x++) {
+			if (ground(x, y).has_way(wt_rail)) list += "(" + x + "," + y + ")"
+		}
+	}
+	return list
+}
+
 // The buildings of towns outside the block at (left,top). Factories are not among them.
 function town_buildings_outside(left, top)
 {

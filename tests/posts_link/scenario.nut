@@ -69,10 +69,29 @@ function test_road()
 	assert_nothing_built(30, 30, "[Click a block of the grid or a road outside it (30,30)]", "empty land")
 }
 
+// The road leads to a town without a grid, whose street is on row 30. Posts there would keep that
+// town from growing.
+function test_other_city()
+{
+	local hall = ground(6, 28)
+	assert_equal(command_x(tool_add_city).work(player_x(1), hall), null, "second town")
+	local town = hall.find_object(mo_building).get_city()
+	town.set_citygrowth_enabled(false)
+	assert_equal(road_row(30), ".....2AA8...............................", "street of the second town")
+	local road = way_desc_x.get_available_ways(wt_road, st_flat)[0]
+	assert_equal(command_x.build_road(pl, ground(8, 30), ground(30, 30), road, true, true), null, "road to the second town")
+	click_tile(12, 30, "", "road to the second town")
+	assert_equal(posts_in_town(town), "", "posts in the second town")
+	foreach (y in [29, 31]) {
+		assert_equal(has_own_posts(pl, ground(12, y)), true, "posts on (12," + y + ")")
+	}
+	assert_nothing_built(7, 30, "[Click a block of the grid or a road outside it (6,30)]", "street of the second town")
+}
+
 function start()
 {
 	load_tool("grid_roads")
 	// in 1/100 credits: enough for the test
 	pl.book_cash(100000000000)
-	run_tests([test_road])
+	run_tests([test_road, test_other_city])
 }

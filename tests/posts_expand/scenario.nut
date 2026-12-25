@@ -9,6 +9,13 @@ scenario.short_description = "Grid tool tests: a new block over border posts"
 scenario.author = "grids"
 scenario.version = "1"
 
+// The news line after a click that takes posts off a block with an open side. (x,y) is the middle
+// of the block.
+function border_news(x, y)
+{
+	return "[The border is open at this block. Close it with \"Grid block: border posts\" (" + x + "," + y + ")]"
+}
+
 // A town in the block at (12,12) with a ring of posts. On the side of the new block, the ring
 // goes over a hill at (25,19) with a ramp on both sides.
 function make_land()
@@ -45,7 +52,7 @@ function test_new_block()
 	land[7] = "0.1.0.0.0.0.0.0.0.0.0.0.0."
 	land[8] = "0.0n0.0.0.0.0.0.0.0.0.0.0."
 	assert_block(24, 12, land, "new block")
-	assert_equal(shown_news(), "", "new block, news")
+	assert_equal(shown_news(), border_news(30, 18), "new block, news")
 	// in 1/100 credits: 76 for the roads, 13 for the posts and 2000 for one change of the land
 	assert_equal(cost, 208900, "new block, cost")
 	local rows = empty_rows()
@@ -98,7 +105,7 @@ function test_built_posts()
 		local roads = y == 0 ? "6AAAAAEAAAAAC" : y == 12 ? "3AAAAABAAAAA9" : y % 3 == 0 ? "7AAAAAFAAAAAD" : "5.....5.....5"
 		assert_equal(block_road_row(12, 24, y), roads, "built posts, roads in row " + y)
 	}
-	assert_equal(shown_news(), "", "built posts, news")
+	assert_equal(shown_news(), border_news(18, 30), "built posts, news")
 	assert_equal(price, "null: Grid block: about 85 credits (18,30)", "built posts, preview")
 	// in 1/100 credits: 76 for the roads and 9 for the posts
 	assert_equal(cost, 8500, "built posts, cost")
@@ -119,7 +126,7 @@ function test_slot_posts()
 	assert_equal(work(pl, ground(25, 25)), null, "slot posts, result")
 	local cost = money - pl.get_current_net_wealth()
 	assert_equal(rail_row(25), "...........1........2A8..............1..", "slot posts, row 25")
-	assert_equal(shown_news(), "", "slot posts, news")
+	assert_equal(shown_news(), border_news(30, 30), "slot posts, news")
 	assert_equal(price, "null: Grid block: about 74 credits (30,30)", "slot posts, preview")
 	// in 1/100 credits: 64 for the roads and 10 for the posts
 	assert_equal(cost, 7400, "slot posts, cost")
@@ -138,7 +145,7 @@ function test_foreign_marker()
 	local cost = money - pl.get_current_net_wealth()
 	assert_equal(ground(15, 11).has_way(wt_rail), true, "foreign marker, posts under the marker")
 	assert_equal(rail_row(11), "...........4.............2AAAAAAAAAAAC..", "foreign marker, row 11")
-	assert_equal(shown_news(), "", "foreign marker, news")
+	assert_equal(shown_news(), border_news(18, 6), "foreign marker, news")
 	// in 1/100 credits: 76 for the roads and 12 for the posts
 	assert_equal(cost, 8800, "foreign marker, cost")
 	assert_equal(price, "null: Grid block: about 88 credits (18,6)", "foreign marker, preview")
@@ -161,7 +168,7 @@ function test_power_line()
 	assert_equal(ground(27, 11).has_way(wt_rail), false, "power line, posts under the line")
 	assert_equal(ground(27, 11).find_object(mo_powerline) != null, true, "power line, the line")
 	assert_equal(rail_row(11), "...........4.........................4..", "power line, row 11")
-	assert_equal(shown_news(), "", "power line, news")
+	assert_equal(shown_news(), border_news(30, 6), "power line, news")
 	assert_equal(price, "null: Grid block: about 76 credits (30,6)", "power line, preview")
 	// in 1/100 credits: 64 for the roads and 12 for the posts
 	assert_equal(cost, 7600, "power line, cost")
@@ -185,7 +192,7 @@ function test_pillar()
 	assert_equal(ground(3, 4).has_way(wt_rail), false, "pillar, posts under the bridge")
 	assert_equal(ground(3, 5).has_way(wt_rail), false, "pillar, posts beside the bridge")
 	assert_equal(ground(3, 4).find_object(mo_pillar) != null, true, "pillar, the pillar")
-	assert_equal(shown_news(), "", "pillar, news")
+	assert_equal(shown_news(), border_news(6, 6), "pillar, news")
 	assert_equal(price, "null: Grid block: about 80 credits (6,6)", "pillar, preview")
 	// in 1/100 credits: 76 for the roads, and 4 for the posts: two are from the ring of the town
 	assert_equal(cost, 8000, "pillar, cost")

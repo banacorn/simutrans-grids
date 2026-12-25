@@ -254,31 +254,30 @@ function height_limits(plan, x, y)
 	return [highest - MAX_CLIFF, lowest + MAX_CLIFF]
 }
 
-// The change that gives the tile the height z and the slope s: { spot, slope, count, land }.
-// slope and count are for the calls of set_slope, and land is what the tile is like afterwards.
-// A ramp has to be at the height that the tile has. limits are those of height_limits.
+// The change that gives the tile the height z and the slope s: { spot, calls, land }. calls has the
+// slope for each call of set_slope, and land is what the tile is like afterwards. A ramp cannot be
+// lower than the tile is now. A higher one needs the tile to be raised first. limits are those of
+// height_limits.
 // Returns null if one of the calls breaks the limits, or if the tile would become water.
 function make_change(spot, z, s, limits)
 {
 	local fits = @(top) top >= limits[0] && top <= limits[1]
-	local change = { spot = spot, slope = s, count = 1, land = { z = z, slope = s } }
+	local change = { spot = spot, calls = [], land = { z = z, slope = s } }
+	for (local top = spot.z + 1; top <= z; top++) {
+		if (!fits(top)) return null
+		change.calls.append(slope.all_up_slope)
+	}
 	if (s != slope.flat) {
+		change.calls.append(s)
 		return fits(z + 1) ? change : null
 	}
 	if (z > spot.z) {
-		change.slope = slope.all_up_slope
-		change.count = z - spot.z
-		for (local top = spot.z + 1; top <= z; top++) {
-			if (!fits(top)) return null
-		}
 		return change
 	}
 	// the first call makes a sloped tile flat at its own height
-	local first = spot.slope != slope.flat ? spot.z : spot.z - 1
-	change.slope = slope.all_down_slope
-	change.count = first - z + 1
-	for (local top = first; top >= z; top--) {
+	for (local top = spot.slope != slope.flat ? spot.z : spot.z - 1; top >= z; top--) {
 		if (!fits(top)) return null
+		change.calls.append(slope.all_down_slope)
 	}
 	return would_flood(spot.x, spot.y, z) ? null : change
 }
@@ -296,13 +295,15 @@ function find_change(player, plan, spot)
 			continue
 		}
 		local shapes = [{ z = height, slope = slope.flat }]
-		// a ramp that climbs one or two levels to the neighbour, or one level away from it
+		// A ramp that climbs one or two levels to the neighbour, or one level away from it. A tile
+		// more than two levels lower is raised first, which takes one call less than raising it
+		// all the way.
 		if (height == spot.z + 1) shapes.insert(0, { z = spot.z, slope = dir.to_slope(side[2]) })
-		if (height == spot.z + 2) shapes.append({ z = spot.z, slope = 2 * dir.to_slope(side[2]) })
+		if (height >= spot.z + 2) shapes.append({ z = height - 2, slope = 2 * dir.to_slope(side[2]) })
 		if (height == spot.z) shapes.append({ z = spot.z, slope = dir.to_slope(dir.backward(side[2])) })
 		foreach (shape in shapes) {
 			local change = make_change(spot, shape.z, shape.slope, limits)
-			if (change != null && (best == null || change.count < best.count)) best = change
+			if (change != null && (best == null || change.calls.len() < best.calls.len())) best = change
 		}
 	}
 	return best
@@ -543,14 +544,14 @@ function build_posts(player, plan)
 		if (label != null) {
 			// Without the money for the whole change, the tile would stay open, and the new
 			// marker would cost its price on every click.
-			if (!can_pay(player, change.count * command_x.slope_get_price(slope.flat), plan.block)) {
+			if (!can_pay(player, change.calls.len() * command_x.slope_get_price(slope.flat), plan.block)) {
 				continue
 			}
 			text = label.get_text()
 			command_x(tool_remover).work(player, tile_at(change.spot))
 		}
-		for (local i = 0; i < change.count; i++) {
-			if (command_x.set_slope(player, tile_at(change.spot), change.slope) != null) break
+		foreach (s in change.calls) {
+			if (command_x.set_slope(player, tile_at(change.spot), s) != null) break
 		}
 		if (text != null) label_x.create(tile_at(change.spot), player, text)
 	}
@@ -574,7 +575,7 @@ function posts_cost(player, plan)
 	local tree_cost = tree_desc_x.get_price()
 	local cost = plan.joined.len() * plan.posts.get_cost()
 	foreach (change in plan.changes) {
-		cost += change.count * command_x.slope_get_price(slope.flat)
+		cost += change.calls.len() * command_x.slope_get_price(slope.flat)
 		// build_posts puts the marker back
 		if (own_marker(player, change.spot.tile) != null) cost += MARKER_COST
 	}

@@ -917,11 +917,38 @@ function test_cliff_at_end()
 	level_block()
 }
 
+// Plant a tree on the tile (x,y) of the map.
+function plant_tree(x, y)
+{
+	assert_equal(command_x(tool_plant_tree).work(player_x(1), ground(x, y)), null, "plant a tree")
+	assert_equal(ground(x, y).find_object(mo_tree) != null, true, "tree on (" + x + "," + y + ")")
+}
+
+// In the block at (0,0), the player's track is one level above the track ends at the edge of the
+// map, so the station leaves them out. A tree there stays, and costs nothing.
+function test_tree_on_left_out_end()
+{
+	local rail = way_desc_x.get_default_way_desc(wt_rail)
+	for (local y = 3; y <= 6; y++) raise(5, y, 1)
+	assert_equal(command_x.build_way(pl, ground(5, 3), ground(5, 6), rail, true), null, "track one level up")
+	local cost = @() station_cost(plan_station(pl, 0, 0, false))
+	local bare = cost()
+	plant_tree(4, 1)
+	assert_equal(cost(), bare + tree_desc_x.get_price(), "price with a tree on a track tile")
+	plant_tree(5, 0)
+	assert_equal(cost(), bare + tree_desc_x.get_price(), "price with a tree on a left-out end")
+	foreach (p in [[4, 1], [5, 0]]) {
+		assert_equal(command_x(tool_remover).work(player_x(1), ground(p[0], p[1])), null, "remove a tree")
+	}
+	assert_equal(command_x(tool_remove_way).work(pl, ground(5, 3), ground(5, 6), "" + wt_rail), null, "remove the track")
+	for (local y = 3; y <= 6; y++) assert_equal(command_x.set_slope(player_x(1), ground(5, y), slope.all_down_slope), null, "level again")
+}
+
 function start()
 {
 	// in 1/100 credits: enough for the stations of all tests
 	pl.book_cash(100000000000)
 	load_tool("grid_station")
 	run_tests([test_station, test_turned, test_slopes, test_ends, test_other_heights, test_left_out, test_steep, test_track, test_pauses, test_money, test_messages, test_in_the_way, test_below_zero, test_water,
-		test_public_player, test_signals, test_pre_signals, test_cheapest_height, test_cliff_at_end])
+		test_public_player, test_signals, test_pre_signals, test_cheapest_height, test_cliff_at_end, test_tree_on_left_out_end])
 }

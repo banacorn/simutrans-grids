@@ -1,4 +1,4 @@
-// Tests the border post tool of a block on roads outside the grid. The map is the flat one of
+// Tests the border post tool of a block in areas with roads outside the grid. The map is the flat one of
 // neighbours_1930.
 
 include("../helpers")
@@ -26,12 +26,14 @@ function assert_nothing_built(x, y, text, what)
 	assert_map_unchanged(before, money, what)
 }
 
-// The town in the grid counts as reaching past its ring, which does not stop a click.
+// A click does all roads in an area of 7x7 tiles, wherever it is in that area. The town in the
+// grid counts as reaching past its ring, which does not stop a click.
 function test_road()
 {
 	found_town(0, 0)
 	local road = way_desc_x.get_available_ways(wt_road, st_flat)[0]
 	assert_equal(command_x.build_road(pl, ground(12, 6), ground(38, 6), road, true, true), null, "road out")
+	assert_equal(command_x.build_road(pl, ground(16, 2), ground(18, 2), road, true, true), null, "loose road")
 	local roads = []
 	for (local y = 0; y < 40; y++) {
 		roads.append(road_row(y))
@@ -39,7 +41,7 @@ function test_road()
 
 	load_tool("grid_block_posts")
 	click_tile(1, 1, "", "block")
-	click_tile(13, 6, "", "first click")
+	click_tile(15, 4, "", "first area")
 	local rows = empty_rows()
 	// the ring, which the edges of the map cut off, open at (13,6)
 	put(rows, 13, 0, "4")
@@ -47,26 +49,41 @@ function test_road()
 		put(rows, 13, y, "5")
 	}
 	put(rows, 0, 13, "2AAAAAAAAAAAA9")
-	// both sides of the road tiles from x = 13 to 24, and the corners after them
-	put(rows, 13, 5, "3AAAAAAAAAAA8")
-	put(rows, 13, 7, "6AAAAAAAAAAA8")
-	assert_posts(rows, "first click")
-	assert_second_click(13, 6, 0, "first click")
+	// both sides of the road tiles from x = 13 to 18, and the corners after them
+	put(rows, 13, 5, "3AAAAA8")
+	put(rows, 13, 7, "6AAAAA8")
+	// around the loose road
+	put(rows, 15, 1, "6AAAC")
+	put(rows, 15, 2, "5...5")
+	put(rows, 15, 3, "3AAA9")
+	assert_posts(rows, "first area")
+	assert_second_click(15, 4, 0, "first area")
 
-	// a click after the finished part goes on from there
+	// the next area
 	local before = map_state()
 	local money = pl.get_current_net_wealth()
 	news.clear()
-	assert_equal(work(pl, ground(25, 6), ctrl_pressed), null, "preview, result")
-	assert_equal(shown_news(), "[Border posts: about 24 credits (30,6)]", "preview, news")
+	assert_equal(work(pl, ground(21, 3), ctrl_pressed), null, "preview, result")
+	assert_equal(shown_news(), "[Border posts: about 12 credits (18,6)]", "preview, news")
 	assert_map_unchanged(before, money, "preview")
-	click_tile(25, 6, "", "second click")
-	put(rows, 13, 5, "3AAAAAAAAAAAAAAAAAAAAAAA8")
-	put(rows, 13, 7, "6AAAAAAAAAAAAAAAAAAAAAAA8")
-	assert_posts(rows, "second click")
-	assert_roads(roads, "second click")
+	click_tile(21, 3, "", "second area")
+	put(rows, 13, 5, "3AAAAAAAAAAA8")
+	put(rows, 13, 7, "6AAAAAAAAAAA8")
+	assert_posts(rows, "second area")
 
-	assert_nothing_built(30, 30, "[Click a block of the grid or a road outside it (30,30)]", "empty land")
+	// The area at the edge of the map, with the end of the road. The middle of its block is outside
+	// the map, so the news line goes to the nearest tile.
+	news.clear()
+	assert_equal(work(pl, ground(37, 2), ctrl_pressed), null, "map edge, preview, result")
+	assert_equal(shown_news(), "[Border posts: about 11 credits (39,6)]", "map edge, preview, news")
+	click_tile(37, 2, "", "map edge")
+	put(rows, 35, 5, "2AAAC")
+	put(rows, 39, 6, "5")
+	put(rows, 35, 7, "2AAA9")
+	assert_posts(rows, "map edge")
+	assert_roads(roads, "map edge")
+
+	assert_nothing_built(30, 30, "[Click a block of the grid or an area with a road outside it (30,30)]", "empty land")
 }
 
 // The road leads to a town without a grid, whose street is on row 30. Posts there would keep that
@@ -85,7 +102,9 @@ function test_other_city()
 	foreach (y in [29, 31]) {
 		assert_equal(has_own_posts(pl, ground(12, y)), true, "posts on (12," + y + ")")
 	}
-	assert_nothing_built(7, 30, "[Click a block of the grid or a road outside it (6,30)]", "street of the second town")
+	// the area of its street
+	click_tile(7, 30, "", "street of the second town")
+	assert_equal(posts_in_town(town), "", "posts in the second town after a click on its street")
 }
 
 function start()

@@ -498,7 +498,8 @@ function shape_station(land, layout, ox, oy)
 		else flats[z] <- 1
 		if (z > highest) highest = z
 	}
-	// the heights that the track tiles can have before, between and after the changes
+	// the heights that the track tiles can have before, between and after the changes, and those of
+	// the track ends that cannot change
 	local low = lowest
 	local high = highest
 	local count = layout.inner.len()
@@ -518,6 +519,9 @@ function shape_station(land, layout, ox, oy)
 			: (end.first ? ox == 0 : ox + end.x == size.x - 1)
 		if (at_edge || key in rails) {
 			fixed.append({ end = end, fit = fit })
+			// it stays, but the track tile next to it can come too far away from it
+			if (z < low) low = z
+			if (z > high) high = z
 			continue
 		}
 		free.append({ end = end, fit = fit })

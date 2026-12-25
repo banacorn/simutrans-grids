@@ -390,7 +390,22 @@ function has_own_posts(player, tile)
 	return owner != null && owner.is_valid() && owner.nr == player.nr
 }
 
-// The tiles of the block at (ox,oy) that have border posts of the player.
+// Whether the tile has border posts of the player with nothing built on them. The way remover
+// of the game would also take a station, a signal or an overhead wire. It leaves a marker.
+function has_loose_posts(player, tile)
+{
+	if (!has_own_posts(player, tile)) {
+		return false
+	}
+	foreach (object in tile.get_objects()) {
+		local type = object.get_type()
+		if (type != mo_way && type != mo_label && (!(type in harmless_objects) || !harmless_objects[type])) return false
+	}
+	return true
+}
+
+// The tiles of the block at (ox,oy) that have border posts of the player with nothing built
+// on them.
 function find_own_posts(player, ox, oy)
 {
 	local list = []
@@ -401,7 +416,7 @@ function find_own_posts(player, ox, oy)
 		for (local x = ox; x <= ox + GRID_STEP; x++) {
 			square.x = x
 			local tile = square.get_ground_tile()
-			if (has_own_posts(player, tile)) list.append(tile)
+			if (has_loose_posts(player, tile)) list.append(tile)
 		}
 	}
 	return list
@@ -480,9 +495,10 @@ class road_square_x extends tile_object_list_x {
 //               without any
 //   fixed       the keys of the road tiles that the game does not reshape: those at
 //               the edge of the map and those with a road straight through them
-//   posts       the tiles of the block with border posts of the player, which go before
-//               anything is built. The tiles beside the roads are only read if there are
-//               posts on a road tile: a line of posts into the block crosses a road
+//   posts       the tiles of the block with border posts of the player and nothing built on
+//               them. These posts go before anything is built. The tiles beside the roads
+//               are only read if there are posts on a road tile: a line of posts into the
+//               block crosses a road
 //   road_cost   the price of all roads that are there
 //   roads       the road that is on each road tile, by key
 //   dearest_road the price of the dearest of them, or 0
@@ -568,7 +584,7 @@ function read_block(player, ox, oy)
 						}
 						continue
 					}
-					if (has_own_posts(player, tile)) {
+					if (has_loose_posts(player, tile)) {
 						on_posts = true
 						continue
 					}

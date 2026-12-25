@@ -390,9 +390,18 @@ function has_own_posts(player, tile)
 	return owner != null && owner.is_valid() && owner.nr == player.nr
 }
 
+// What else can be on a tile with border posts, besides the harmless objects, because the way
+// remover of the game takes the posts and leaves it. An aircraft is there while it flies over.
+kept_over_posts <- {
+	[mo_way] = true,
+	[mo_powerline] = true,
+	[mo_pillar] = true,
+	[mo_airplane] = true
+}
+
 // Whether the tile has border posts of the player with nothing built on them. The way remover
-// of the game would also take a station, a signal or an overhead wire. It leaves a power
-// line and a marker, but it refuses a tile with a marker of another player.
+// of the game would also take a station, a signal or an overhead wire. It leaves a marker, but
+// it refuses a tile with a marker of another player.
 function has_loose_posts(player, tile)
 {
 	if (!has_own_posts(player, tile)) {
@@ -404,7 +413,7 @@ function has_loose_posts(player, tile)
 			// Player 1 is the public player, who may remove everything.
 			if (player.nr != 1 && object.get_owner().nr != player.nr) return false
 		}
-		else if (type != mo_way && type != mo_powerline && (!(type in harmless_objects) || !harmless_objects[type])) return false
+		else if (!(type in kept_over_posts) && (!(type in harmless_objects) || !harmless_objects[type])) return false
 	}
 	return true
 }

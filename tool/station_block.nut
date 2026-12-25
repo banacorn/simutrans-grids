@@ -347,9 +347,9 @@ function end_fits(land, end, height)
 	return heights[end.inward] == height && shape.z == z && shape.slope == land.slopes[end.key]
 }
 
-// The heights to try for the station, the best first: halfway between the lowest and the
-// highest track tile, rounded up, and then the others by how near they are to it, the
-// higher of two first. inner holds the keys of the track tiles without the ends.
+// The heights to try for the station, in the order that settles a tie in shape_station: halfway
+// between the lowest and the highest track tile, rounded up, and then the others by how near
+// they are to it, the higher of two first. inner holds the keys of the track tiles without the ends.
 // Track tiles with a way cannot change, so the station has to be at their height.
 // Returns null if there is no such height.
 function station_heights(land, layout, inner)
@@ -402,10 +402,18 @@ function is_flooded(land, shapes)
 	return false
 }
 
+// How many slope changes make a tile flat at this height.
+function level_cost(land, key, height)
+{
+	local z = land.zs[key]
+	if (z < height) return height - z
+	return z - height + (land.slopes[key] != slope.flat ? 1 : 0)
+}
+
 // Work out how the track tiles of the station come to one height. The track ends that do
 // not fit it come to it too, if the game can reshape them. The others are left out. Of the
-// heights of station_heights that work, this takes the first one that leaves out the
-// fewest ends.
+// heights of station_heights that work, this takes one that leaves out the fewest ends, and
+// of those, the first one that needs the fewest slope changes.
 // Returns { changes, count, left_out }, with the changes for change_station_land and the
 // ends for leave_out_ends, a message, or null if a way is on a tile that has to change.
 function shape_station(land, layout)
@@ -437,6 +445,23 @@ function shape_station(land, layout)
 	}
 	foreach (group in tries) {
 		foreach (attempt in group) {
+			local height = attempt.height
+			local cost = 0
+			foreach (key in inner) cost += level_cost(land, key, height)
+			foreach (end in free) {
+				if (!end_fits(land, end, height)) cost += level_cost(land, end.key, height)
+			}
+			attempt.cost <- cost
+		}
+	}
+	foreach (group in tries) {
+		while (group.len() > 0) {
+			// the first of the cheapest
+			local best = 0
+			foreach (i, attempt in group) {
+				if (attempt.cost < group[best].cost) best = i
+			}
+			local attempt = group.remove(best)
 			local height = attempt.height
 			local shapes = []
 			foreach (key in inner) {

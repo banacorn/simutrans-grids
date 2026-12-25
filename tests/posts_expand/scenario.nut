@@ -21,6 +21,17 @@ function make_land()
 	assert_equal(work(pl, ground(13, 13)), null, "posts of the town")
 }
 
+// The price in the preview counts the posts that a click would remove: 76 credits for the roads,
+// 13 for the posts and 2000 for one change of the land. The posts stay.
+function test_preview()
+{
+	load_tool("grid_roads")
+	local before = map_state()
+	local money = pl.get_current_net_wealth()
+	assert_equal(preview(25, 13), "null: Grid block: about 2,089 credits (30,18)", "preview")
+	assert_map_unchanged(before, money, "preview")
+}
+
 // A click takes the posts off the new block and builds all its roads. One of them needs the tile
 // of the first ramp flat. Then the ring goes around both blocks.
 function test_new_block()
@@ -64,5 +75,5 @@ function start()
 	// in 1/100 credits: enough for the test
 	pl.book_cash(100000000000)
 	make_land()
-	run_tests([test_new_block])
+	run_tests([test_preview, test_new_block])
 }

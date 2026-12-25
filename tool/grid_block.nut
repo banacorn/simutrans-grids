@@ -1779,8 +1779,35 @@ function click_grid_block(player, pos, keys)
 	show_refusal(player, text, ox, oy)
 }
 
-// The text for the news line after a click that took border posts off the block, because the
-// sides of it that face outward have none.
+// Whether the block at (ox,oy) has a side that faces outward with a tile beside it that can get
+// border posts and has none of the player's. This reads only the ring around the block. A
+// neighbouring block shows there by its roads at both ends and in the middle of the side, which it
+// has in either direction. A road by itself is only one of them, and the blocks at the corners have
+// only those at the ends. A neighbour with a gap there, or a train station, counts as none.
+function is_border_open(player, ox, oy)
+{
+	local far = GRID_STEP + 1
+	// the first tile of each side, and the step to the next one
+	foreach (side in [[0, -1, 1, 0], [far, 0, 0, 1], [0, far, 1, 0], [-1, 0, 0, 1]]) {
+		local x = ox + side[0]
+		local y = oy + side[1]
+		if (x < 0 || y < 0 || !square_x(x, y).is_valid()) {
+			continue
+		}
+		local tile_at = @(i) square_x(x + i * side[2], y + i * side[3]).get_ground_tile()
+		if ([0, GRID_STEP / 2, GRID_STEP].filter(@(_, i) !tile_at(i).has_way(wt_road)).len() == 0) {
+			continue
+		}
+		for (local i = 0; i <= GRID_STEP; i++) {
+			local tile = tile_at(i)
+			if (!is_map_edge(tile.x, tile.y) && !has_own_posts(player, tile) && is_free(tile)) return true
+		}
+	}
+	return false
+}
+
+// The text for the news line after a click that took border posts off the block, if
+// is_border_open holds.
 const OPEN_BORDER = "The border is open at this block. Close it with \"Grid block: border posts\""
 
 // Build the block at (ox,oy). keys are those of the click, for prepare_direction.
@@ -1811,7 +1838,7 @@ function build_grid_block(player, ox, oy, keys)
 			if (err != null) {
 				return err
 			}
-			return plan.posts.len() > 0 ? OPEN_BORDER : null
+			return plan.posts.len() > 0 && is_border_open(player, ox, oy) ? OPEN_BORDER : null
 		}
 		// Plan again with as many operations as possible.
 		wait_for_operations()

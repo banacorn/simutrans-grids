@@ -2,11 +2,11 @@
 // area outside the grid.
 // grids.md describes it. tool/grid_block_posts/tool.nut includes this file after post_ring.nut.
 
-// The tiles around the block at (ox,oy) that need posts and have none, as add_free_tile adds them.
-// A side with another block next to it needs none.
-function block_ring(ox, oy)
+// The tiles around the block at (ox,oy) where its posts go, as a list of [x, y]. They can be
+// outside the map. A side with another block next to it needs none.
+function ring_spots(ox, oy)
 {
-	local free = {}
+	local spots = []
 	local has_block = @(dx, dy) is_grid_block(ox + dx * GRID_STEP, oy + dy * GRID_STEP)
 	local north = has_block(0, -1)
 	local east = has_block(1, 0)
@@ -23,23 +23,31 @@ function block_ring(ox, oy)
 	local bottom = oy + GRID_STEP + 1
 	// The first or the last tile of a side can be on the outer road of the block at that corner.
 	if (!north) {
-		for (local x = northwest ? ox + 1 : ox; x < (northeast ? right - 1 : right); x++) add_free_tile(free, x, top)
+		for (local x = northwest ? ox + 1 : ox; x < (northeast ? right - 1 : right); x++) spots.append([x, top])
 	}
 	if (!south) {
-		for (local x = southwest ? ox + 1 : ox; x < (southeast ? right - 1 : right); x++) add_free_tile(free, x, bottom)
+		for (local x = southwest ? ox + 1 : ox; x < (southeast ? right - 1 : right); x++) spots.append([x, bottom])
 	}
 	if (!west) {
-		for (local y = northwest ? oy + 1 : oy; y < (southwest ? bottom - 1 : bottom); y++) add_free_tile(free, left, y)
+		for (local y = northwest ? oy + 1 : oy; y < (southwest ? bottom - 1 : bottom); y++) spots.append([left, y])
 	}
 	if (!east) {
-		for (local y = northeast ? oy + 1 : oy; y < (southeast ? bottom - 1 : bottom); y++) add_free_tile(free, right, y)
+		for (local y = northeast ? oy + 1 : oy; y < (southeast ? bottom - 1 : bottom); y++) spots.append([right, y])
 	}
 	// With a block on both sides next to it, a corner is on the sides of these two blocks. This one
 	// has no tile beside it to join it to.
-	if (!northwest && !(north && west)) add_free_tile(free, left, top)
-	if (!northeast && !(north && east)) add_free_tile(free, right, top)
-	if (!southeast && !(south && east)) add_free_tile(free, right, bottom)
-	if (!southwest && !(south && west)) add_free_tile(free, left, bottom)
+	if (!northwest && !(north && west)) spots.append([left, top])
+	if (!northeast && !(north && east)) spots.append([right, top])
+	if (!southeast && !(south && east)) spots.append([right, bottom])
+	if (!southwest && !(south && west)) spots.append([left, bottom])
+	return spots
+}
+
+// The tiles around the block at (ox,oy) that need posts and have none, as add_free_tile adds them.
+function block_ring(ox, oy)
+{
+	local free = {}
+	foreach (spot in ring_spots(ox, oy)) add_free_tile(free, spot[0], spot[1])
 	return free
 }
 

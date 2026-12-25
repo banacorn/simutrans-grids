@@ -37,7 +37,7 @@ A block is 13×13 tiles, counted from (0, 0) at its top left corner. `#` is road
 - **Building land:** 8 slots of 5×2 tiles, 80 tiles in total.
 - **Stops:** (3, 3), (9, 3), (3, 9) and (9, 9). Each stop covers 5×5 tiles, so together they cover every slot, with no overlap.
 - **Spacing:** neighbouring blocks share their outer road, so the grid repeats every 12 tiles.
-- **Snap point:** the grid starts at map coordinate (0, 0). The Grids toolbar has six buttons. With "Grid block: train station", a click lays a train station in a block, before its roads. With "Grid block: roads", clicking a tile inside a block builds the roads of that whole block. With "Grid block: stops", a second click adds the stops. With "City grid: border posts (old)", a click keeps the city inside its grid. "Grid block: border posts" is for one block at a time. "City grid: remove border posts" takes the posts off a grid again.
+- **Snap point:** the grid starts at map coordinate (0, 0). The Grids toolbar has six buttons. With "Grid block: train station", a click lays a train station in a block, before its roads. With "Grid block: roads", clicking a tile inside a block builds the roads of that whole block. With "Grid block: stops", a second click adds the stops. With "City grid: border posts (old)", a click keeps the city inside its grid. "Grid block: border posts" is for one block at a time. "Grid block: remove border posts" takes them off again, also one piece at a time.
 - **Turned blocks:** a click with Shift builds the block turned by 90 degrees, with x and y swapped. Its roads are x = 0, 3, 6, 9, 12 and y = 0, 6, 12, and its slots are 2×5 tiles. The places for the stops are the same. In a block with a train station, the station sets the direction instead, see The train station.
 
 ## Slopes
@@ -158,7 +158,7 @@ The stops of a block become one station, the same way as by hand: a new stop tha
 - **Slopes, markers, money and what stays:** as with the old tool, see "The border posts". If posts cannot stand on some tiles of this click, the news line says on how many.
 - **Preview:** a click with Ctrl, or with Command on a Mac, builds nothing. It puts red and white posts on the tiles that this click would give border posts, and shows about what they cost in the news line.
 - **Again:** a second click adds only what is missing.
-- **Time:** the game saves up at least 40,000 script operations between two clicks, and gives about 50,000 per second. On flat land, a block by itself takes about 36,000 and 12 road tiles about 31,000 to 34,000, so the posts are there at once. On hills, these take about 103,000 and 79,000 to 87,000, so the game pauses the tool for a second or two. If you choose another tool before the posts are there, some can be missing, and another click adds them.
+- **Time:** the game saves up at least 40,000 script operations between two clicks, and gives about 50,000 per second. On flat land, a block by itself takes about 37,000 and an area with a straight road about 13,000, so the posts are there at once. On hills, these take about 104,000 and 30,000. So for a block on hills, or an area with many roads there, the game pauses the tool for a second or two. If you choose another tool before the posts are there, some can be missing, and another click adds them.
 - **No windows:** the tool never opens a window with a message. It writes to the news line, or stays silent if the block does not fit on the map.
 
 ## The border posts
@@ -179,13 +179,14 @@ The stops of a block become one station, the same way as by hand: a new stop tha
 
 ## Removing the border posts
 
-"City grid: remove border posts" takes your border posts off a whole grid: a click on a block does all blocks that are joined to it side by side.
+"Grid block: remove border posts" takes your border posts off one piece at a time.
 
-- **Where:** inside the blocks, and on the ring just outside their outer roads. The posts along a road outside the ring stay.
+- **A block:** a click on a block takes the posts inside it, and those that a click with "Grid block: border posts" puts around it. The posts around the other blocks stay, apart from a few tiles at the corners that two blocks share.
+- **Outside the grid:** a click takes the posts in an area of 7x7 tiles and one tile around it, the same area as for the posts along roads. The ring of a grid beside it stays closed.
 - **What stays:** posts with your station, signal or overhead wire on them, or with a marker of another player, and all posts of other players.
 - **Price:** removing costs as much as building, 1 credit for each tile. The land stays as it is.
 - **Preview:** a click with Ctrl, or with Command on a Mac, removes nothing. It puts red and white posts on the tiles whose border posts would go, and shows about what that costs in the news line.
-- **No windows:** the tool never opens a window with a message. It writes to the news line if the block has no roads, and stays silent if it does not fit on the map.
+- **No windows:** the tool never opens a window with a message. It writes only the price of a preview to the news line, and stays silent if there is nothing to remove.
 
 ## Preview
 

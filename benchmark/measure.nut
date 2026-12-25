@@ -92,9 +92,6 @@ function measure_grid_tool(terrain)
 	}
 }
 
-// The road tiles that one click of the border post tool does, as ROAD_TILES of the tool.
-const ROAD_CLICK = 12
-
 // How many tiles of the map have border posts of the player.
 function count_posts()
 {
@@ -107,28 +104,42 @@ function count_posts()
 	return count
 }
 
-// The tiles of the road that ends at (x,y), outside the grid. The one beside the grid comes first.
-function road_out(x, y)
+// The tile beside the block at (12,12) where a road leaves it, as { x, y }.
+function road_exit()
 {
-	local list = []
-	local from = 0
-	while (!is_foreign([], {}, x, y)) {
-		list.insert(0, { x = x, y = y })
-		local dirs = ground(x, y).get_way_dirs(wt_road) & ~from
-		foreach (side in post_sides) {
-			if (dirs & side[2]) {
-				x += side[0]
-				y += side[1]
-				from = dir.backward(side[2])
-				break
+	for (local i = 12; i <= 24; i++) {
+		foreach (p in [[25, i], [i, 25], [11, i]]) {
+			if (ground(p[0], p[1]).has_way(wt_road)) return { x = p[0], y = p[1] }
+		}
+	}
+}
+
+// The first tile of the 7x7 area outside the grid with the most road tiles, as { x, y }.
+function busiest_area()
+{
+	local best = null
+	local most = 0
+	for (local top = 0; top < 36; top += 6) {
+		for (local left = 0; left < 36; left += 6) {
+			if (is_grid_block(left / 12 * 12, top / 12 * 12)) continue
+			local count = 0
+			for (local y = top; y <= top + 6; y++) {
+				for (local x = left; x <= left + 6; x++) {
+					if (ground(x, y).has_way(wt_road) && !is_foreign([], {}, x, y)) count++
+				}
+			}
+			if (count > most) {
+				most = count
+				best = { x = left, y = top }
 			}
 		}
 	}
-	return list
+	return best
 }
 
 // Click with the border post tool of a block on a block by itself, on a second one beside it, and
-// twice on a road out of the grid, and print what that costs.
+// on two areas with a road out of the grid: where it leaves the grid, and where it is longest. Then click with the removing tool on an area and on a
+// block. Print what each click costs.
 function measure_post_tool(terrain)
 {
 	if (terrain == "hills") raise_hills()
@@ -145,8 +156,8 @@ function measure_post_tool(terrain)
 		local credits = (money - pl.get_current_net_wealth()) / 100
 		assert_equal(result, null, terrain + " " + name + ", result")
 		assert_equal(shown_news(), "", terrain + " " + name + ", news")
-		print("benchmark: " + terrain + " " + name + ": " + credits + " credits, " + operations + " operations, posts built: "
-			+ (count_posts() - before))
+		print("benchmark: " + terrain + " " + name + ": " + credits + " credits, " + operations + " operations, posts: "
+			+ (count_posts() - before > 0 ? "+" : "") + (count_posts() - before))
 	}
 	assert_equal(work(pl, ground(13, 13)), null, terrain + ", roads of the first block")
 	local desc = way_desc_x.get_available_ways(wt_road, st_flat)[0]
@@ -159,9 +170,13 @@ function measure_post_tool(terrain)
 	assert_equal(work(pl, ground(13, 1)), null, terrain + ", roads of the second block")
 	load_tool("grid_block_posts")
 	click("block beside it", 13, 1)
-	local road = road_out(36, 38)
-	click("road, first click", road[0].x, road[0].y)
-	click("road, second click", road[ROAD_CLICK].x, road[ROAD_CLICK].y)
+	local first = road_exit()
+	local busiest = busiest_area()
+	click("area beside the grid", first.x, first.y)
+	click("area with the most road", busiest.x, busiest.y)
+	load_tool("grid_clear_posts")
+	click("remove from an area", busiest.x, busiest.y)
+	click("remove from a block", 13, 13)
 }
 
 // Click with the station tool on the 9 blocks of a 40x40 map, and print what that costs. cases

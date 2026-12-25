@@ -1,5 +1,5 @@
-title=City grid: remove border posts
-tooltip=City grid: remove border posts
+title=Grid block: remove border posts
+tooltip=Grid block: remove border posts
 type=two_click
 menu=grids
 icon=GridsClearPosts

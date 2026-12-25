@@ -34,12 +34,11 @@ function ring_spots(ox, oy)
 	if (!east) {
 		for (local y = northeast ? oy + 1 : oy; y < (southeast ? bottom - 1 : bottom); y++) spots.append([right, y])
 	}
-	// With a block on both sides next to it, a corner is on the sides of these two blocks. This one
-	// has no tile beside it to join it to.
-	if (!northwest && !(north && west)) spots.append([left, top])
-	if (!northeast && !(north && east)) spots.append([right, top])
-	if (!southeast && !(south && east)) spots.append([right, bottom])
-	if (!southwest && !(south && west)) spots.append([left, bottom])
+	// With a block on a side next to it, a corner is on the side of that block.
+	if (!northwest && !north && !west) spots.append([left, top])
+	if (!northeast && !north && !east) spots.append([right, top])
+	if (!southeast && !south && !east) spots.append([right, bottom])
+	if (!southwest && !south && !west) spots.append([left, bottom])
 	return spots
 }
 

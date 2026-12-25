@@ -104,11 +104,32 @@ function test_built_posts()
 	assert_equal(cost, 8500, "built posts, cost")
 }
 
+// The posts on the new roads are gone already, removed by hand. A click still takes the posts
+// between the roads.
+function test_slot_posts()
+{
+	local remover = command_x(tool_remove_way)
+	foreach (x in [30, 36]) {
+		assert_equal(remover.work(pl, ground(x, 25), ground(x, 25), "" + wt_rail), null, "remove the posts on (" + x + ",25)")
+	}
+	load_tool("grid_roads")
+	local price = preview(25, 25)
+	local money = pl.get_current_net_wealth()
+	news.clear()
+	assert_equal(work(pl, ground(25, 25)), null, "slot posts, result")
+	local cost = money - pl.get_current_net_wealth()
+	assert_equal(rail_row(25), "...........1........2A8..............1..", "slot posts, row 25")
+	assert_equal(shown_news(), "", "slot posts, news")
+	assert_equal(price, "null: Grid block: about 74 credits (30,30)", "slot posts, preview")
+	// in 1/100 credits: 64 for the roads and 10 for the posts
+	assert_equal(cost, 7400, "slot posts, cost")
+}
+
 function start()
 {
 	load_tool("grid_roads")
 	// in 1/100 credits: enough for the test
 	pl.book_cash(100000000000)
 	make_land()
-	run_tests([test_preview, test_new_block, test_built_posts])
+	run_tests([test_preview, test_new_block, test_built_posts, test_slot_posts])
 }

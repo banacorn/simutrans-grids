@@ -108,6 +108,17 @@ function area_sides(ax, ay)
 			}
 		}
 	}
+	// If roads cross on a corner of the area, the tile across it can have no other tile of this click
+	// beside it. That corner is in the area across it too, whose click puts the posts there.
+	local free = sides.free
+	foreach (dy in [-1, 1]) {
+		local cy = dy < 0 ? ay : ay + AREA_STEP
+		foreach (dx in [-1, 1]) {
+			local cx = dx < 0 ? ax : ax + AREA_STEP
+			local key = map_key(cx + dx, cy + dy)
+			if (key in free && !(map_key(cx, cy + dy) in free) && !(map_key(cx + dx, cy) in free)) delete free[key]
+		}
+	}
 	return sides
 }
 

@@ -58,13 +58,13 @@ function test_remove()
 	put(rows, 14, 13, "28")
 	assert_rails(rows, "area")
 
-	// The ring of the block has 42 tiles without the one below it. One of them is the road, and one
+	// The ring of the block has 40 tiles, because its lower corners are on the sides of the block below. One of them is the road, and one
 	// has the platform. Two more posts are inside. The ring of the block below stays.
-	remove_at(13, 13, "[Remove border posts: about 43 credits (18,18)]", 4300, "block")
+	remove_at(13, 13, "[Remove border posts: about 41 credits (18,18)]", 4100, "block")
 	rows = empty_rows()
-	put(rows, 11, 26, "4")
-	put(rows, 25, 26, "4")
-	for (local y = 27; y <= 36; y++) {
+	put(rows, 11, 25, "4")
+	put(rows, 25, 25, "4")
+	for (local y = 26; y <= 36; y++) {
 		put(rows, 11, y, "5")
 		put(rows, 25, y, "5")
 	}

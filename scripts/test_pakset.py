@@ -12,10 +12,13 @@ REPO = Path(__file__).resolve().parent.parent
 FROM_REPO = {
     "doc/grids.txt": "workshop/grids.txt",
     **{path: path for path in (
+        "tool/block_posts.nut",
         "tool/grid_block.nut",
         "tool/post_ring.nut",
         "tool/station_block.nut",
         "tool/stop_block.nut",
+        "tool/grid_block_posts/description.tab",
+        "tool/grid_block_posts/tool.nut",
         "tool/grid_posts/description.tab",
         "tool/grid_posts/tool.nut",
         "tool/grid_roads/description.tab",

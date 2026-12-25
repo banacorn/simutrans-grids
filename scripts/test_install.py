@@ -17,6 +17,7 @@ LINKS = {
     "tool/grid_stops": str(REPO / "tool/grid_stops"),
     "tool/grid_station": str(REPO / "tool/grid_station"),
     "tool/grid_posts": str(REPO / "tool/grid_posts"),
+    "tool/grid_block_posts": str(REPO / "tool/grid_block_posts"),
 }
 
 

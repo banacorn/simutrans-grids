@@ -37,7 +37,7 @@ A block is 13×13 tiles, counted from (0, 0) at its top left corner. `#` is road
 - **Building land:** 8 slots of 5×2 tiles, 80 tiles in total.
 - **Stops:** (3, 3), (9, 3), (3, 9) and (9, 9). Each stop covers 5×5 tiles, so together they cover every slot, with no overlap.
 - **Spacing:** neighbouring blocks share their outer road, so the grid repeats every 12 tiles.
-- **Snap point:** the grid starts at map coordinate (0, 0). The Grids toolbar has four buttons. With "Grid block: train station", a click lays a train station in a block, before its roads. With "Grid block: roads", clicking a tile inside a block builds the roads of that whole block. With "Grid block: stops", a second click adds the stops. With "City grid: border posts", a click keeps the city inside its grid.
+- **Snap point:** the grid starts at map coordinate (0, 0). The Grids toolbar has five buttons. With "Grid block: train station", a click lays a train station in a block, before its roads. With "Grid block: roads", clicking a tile inside a block builds the roads of that whole block. With "Grid block: stops", a second click adds the stops. With "City grid: border posts (old)", a click keeps the city inside its grid. "Grid block: border posts" is for one block at a time.
 - **Turned blocks:** a click with Shift builds the block turned by 90 degrees, with x and y swapped. Its roads are x = 0, 3, 6, 9, 12 and y = 0, 6, 12, and its slots are 2×5 tiles. The places for the stops are the same. In a block with a train station, the station sets the direction instead, see The train station.
 
 ## Slopes
@@ -149,7 +149,7 @@ The stops of a block become one station, the same way as by hand: a new stop tha
 
 ## The border posts
 
-"City grid: border posts" keeps a city from growing out of its grid. It is meant to be used after the other tools. A city builds no houses and no roads on a tile with border posts, which pak192.comic has among the special tools.
+"City grid: border posts (old)" keeps a city from growing out of its grid. It is meant to be used after the other tools. A city builds no houses and no roads on a tile with border posts, which pak192.comic has among the special tools.
 
 - **The grid:** a click on a block takes all blocks that are joined to it side by side. A block counts if it has roads on at least 3 of the 4 places for stops. At least one town hall has to be in the grid.
 - **The ring:** the posts go on all tiles around the grid, just outside its outer roads. To add a block later, click it with "Grid block: roads", which takes your posts off that block. Then another click with this tool closes the ring around the larger grid.

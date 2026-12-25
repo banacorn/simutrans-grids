@@ -9,20 +9,6 @@ scenario.short_description = "Grid tool tests: border posts and other cities"
 scenario.author = "grids"
 scenario.version = "1"
 
-// All ways of the type of tracks inside the limits of the town, as "(x,y)".
-function posts_in_town(town)
-{
-	local list = ""
-	local nw = town.get_pos_nw()
-	local se = town.get_pos_se()
-	for (local y = nw.y; y <= se.y; y++) {
-		for (local x = nw.x; x <= se.x; x++) {
-			if (ground(x, y).has_way(wt_rail)) list += "(" + x + "," + y + ")"
-		}
-	}
-	return list
-}
-
 // A town with a grid, a second town without one, whose street is in reach of the first, and a
 // block without a town, which a road joins to the first grid.
 function test_other_cities()

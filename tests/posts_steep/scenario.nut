@@ -208,6 +208,33 @@ function test_low_tile()
 	assert_second_click(13, 13, 0, "low tile")
 }
 
+// A tile three levels lower than its neighbours is raised once, and then becomes a ramp of two
+// levels. That takes two changes of the land, and raising it all the way takes three.
+function test_lower_tile()
+{
+	// the posts of the last test, which joined the ramp only to the tile east of it
+	local remover = command_x(tool_remove_way)
+	assert_equal(remover.work(pl, ground(15, 25), ground(16, 25), "" + wt_rail), null, "open the ring west of the ramp")
+	assert_equal(remover.work(pl, ground(17, 25), ground(19, 25), "" + wt_rail), null, "open the ring from the ramp")
+	assert_equal(command_x.set_slope(player_x(1), ground(17, 25), slope.all_down_slope), null, "make the ramp flat")
+	foreach (x in [15, 16, 18, 19]) raise(x, 25, 1)
+	assert_equal(ground(17, 25).z + "/" + ground(17, 25).get_slope(), "0/0", "lower tile, before")
+	local wealth = pl.get_current_net_wealth()
+	news.clear()
+	assert_equal(work(pl, ground(13, 13)), null, "lower tile, result")
+	// in 1/100 credits: two changes for 200000 each and 5 tiles with posts for 100 each
+	assert_equal(wealth - pl.get_current_net_wealth(), 400500, "lower tile, cost")
+	assert_equal(shown_news(), "", "lower tile, news")
+	local tiles = ""
+	for (local x = 14; x <= 20; x++) {
+		local tile = ground(x, 25)
+		tiles += tile.z + "/" + tile.get_slope() + " " + tile.has_way(wt_rail) + ", "
+	}
+	local ramp = 2 * dir.to_slope(dir.east)
+	assert_equal(tiles, "0/0 true, 3/0 true, 3/0 true, 1/" + ramp + " true, 3/0 true, 3/0 true, 0/0 true, ", "lower tile, tiles")
+	assert_second_click(13, 13, 0, "lower tile")
+}
+
 // Open the closed ring at (18,11), and raise that tile under its marker.
 function raise_marked_tile(levels = 1)
 {
@@ -299,6 +326,6 @@ function start()
 	pl.book_cash(100000000000)
 	make_land()
 	run_tests([test_preview, test_steep, test_open_tiles, test_marker, test_run_of_slopes,
-		test_double_ramps, test_low_tile, test_marker_without_money, test_marker_with_part_of_money,
+		test_double_ramps, test_low_tile, test_lower_tile, test_marker_without_money, test_marker_with_part_of_money,
 		test_marker_price, test_foreign_marker])
 }

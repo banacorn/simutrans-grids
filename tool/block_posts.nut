@@ -1,10 +1,63 @@
 // Puts border posts on the sides of one grid block that face outward.
 // grids.md describes it. tool/grid_block_posts/tool.nut includes this file after post_ring.nut.
 
+// The tiles around the block at (ox,oy) that need posts and have none, as add_free_tile adds them.
+// A side with another block next to it needs none.
+function block_ring(ox, oy)
+{
+	local free = {}
+	local has_block = @(dx, dy) is_grid_block(ox + dx * GRID_STEP, oy + dy * GRID_STEP)
+	local north = has_block(0, -1)
+	local east = has_block(1, 0)
+	local south = has_block(0, 1)
+	local west = has_block(-1, 0)
+	local northwest = has_block(-1, -1)
+	local northeast = has_block(1, -1)
+	local southeast = has_block(1, 1)
+	local southwest = has_block(-1, 1)
+	// the rows and columns of the ring
+	local left = ox - 1
+	local top = oy - 1
+	local right = ox + GRID_STEP + 1
+	local bottom = oy + GRID_STEP + 1
+	// The first or the last tile of a side can be on the outer road of the block at that corner.
+	if (!north) {
+		for (local x = northwest ? ox + 1 : ox; x < (northeast ? right - 1 : right); x++) add_free_tile(free, x, top)
+	}
+	if (!south) {
+		for (local x = southwest ? ox + 1 : ox; x < (southeast ? right - 1 : right); x++) add_free_tile(free, x, bottom)
+	}
+	if (!west) {
+		for (local y = northwest ? oy + 1 : oy; y < (southwest ? bottom - 1 : bottom); y++) add_free_tile(free, left, y)
+	}
+	if (!east) {
+		for (local y = northeast ? oy + 1 : oy; y < (southeast ? bottom - 1 : bottom); y++) add_free_tile(free, right, y)
+	}
+	// With a block on both sides next to it, a corner is on the sides of these two blocks. This one
+	// has no tile beside it to join it to.
+	if (!northwest && !(north && west)) add_free_tile(free, left, top)
+	if (!northeast && !(north && east)) add_free_tile(free, right, top)
+	if (!southeast && !(south && east)) add_free_tile(free, right, bottom)
+	if (!southwest && !(south && west)) add_free_tile(free, left, bottom)
+	return free
+}
+
 // Work out where a click on the tile at pos needs posts, without changing the map. This replaces
 // the function of post_ring.nut, whose do_work calls it.
 // Returns a message, or the table of finish_plan.
 function plan_posts(player, pos)
 {
-	return SILENT
+	local ox = pos.x / GRID_STEP * GRID_STEP
+	local oy = pos.y / GRID_STEP * GRID_STEP
+	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
+		return SILENT
+	}
+	if (!is_grid_block(ox, oy)) {
+		return "Click a block of the grid"
+	}
+	local posts = choose_posts()
+	if (typeof posts == "string") {
+		return posts
+	}
+	return finish_plan(player, posts, block_ring(ox, oy), block_road(ox, oy))
 }

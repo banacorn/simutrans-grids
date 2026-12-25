@@ -45,6 +45,23 @@ function block_ring(ox, oy)
 // How many road tiles one click on a road outside the grid does: as many as a block is long.
 const ROAD_TILES = 12
 
+// The city_limits of the cities that a click on the road at (x,y) can reach and whose town hall is
+// in no grid. Posts there would keep such a city from growing. The limits of a city in a grid do
+// not count, because they go past the ring of its grid.
+function cities_without_grid(x, y)
+{
+	local list = []
+	foreach (city in city_list_x()) {
+		local limits = city_limits(city)
+		if (x < limits.left - ROAD_TILES || x > limits.right + ROAD_TILES
+			|| y < limits.top - ROAD_TILES || y > limits.bottom + ROAD_TILES) {
+			continue
+		}
+		if (!is_grid_block(city.x / GRID_STEP * GRID_STEP, city.y / GRID_STEP * GRID_STEP)) list.append(limits)
+	}
+	return list
+}
+
 // The tiles on both sides of the road at (x,y) that need posts and have none, as add_free_tile
 // adds them. This follows the road in all directions, the nearest tiles first, for ROAD_TILES
 // tiles. It stops where is_foreign holds for others and known: at a grid, and at the limits in
@@ -109,10 +126,11 @@ function plan_posts(player, pos)
 	local oy = pos.y / GRID_STEP * GRID_STEP
 	local fits = square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()
 	local on_block = fits && is_grid_block(ox, oy)
-	local others = []
+	local others = null
 	local known = {}
 	if (!on_block) {
 		local on_road = square_x(pos.x, pos.y).get_ground_tile().has_way(wt_road)
+		if (on_road) others = cities_without_grid(pos.x, pos.y)
 		if (!on_road || is_foreign(others, known, pos.x, pos.y)) {
 			return fits ? "Click a block of the grid or a road outside it" : SILENT
 		}

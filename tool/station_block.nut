@@ -38,10 +38,10 @@ station_around <- [-ROW, -1, 1, ROW, -ROW - 1, -ROW + 1, ROW - 1, ROW + 1]
 //              signal goes there
 //   inner      the places of the track tiles without the four track ends
 //   ends       the track ends, see track_ends
-//   beside     the tiles that share a side with an inner track tile
+//   beside     the tiles that share a side with an inner track tile. near says that a station
+//              there would touch a platform or a temporary platform
 //   corners    the other tiles that touch one with a corner. They matter only if they are water
-//   halts      the tiles without track where a station would touch a platform or a temporary
-//              platform
+//   halts      the near ones of the tiles in beside
 // A place is { x, y, key } in block coordinates. tiles, beside and halts hold them by row, as
 // { y, spots }.
 function station_layout(turned)
@@ -144,6 +144,11 @@ function station_layout(turned)
 	layout.inner <- inner
 	layout.ends <- ends
 	layout.beside <- by_row(beside)
+	local near = {}
+	foreach (p in halts) near[place(p[0], p[1]).key] <- true
+	foreach (row in layout.beside) {
+		foreach (spot in row.spots) spot.near <- spot.key in near
+	}
 	layout.corners <- [place(3, 0), place(9, 0), place(3, 12), place(9, 12)]
 	layout.halts <- by_row(halts)
 	return layout
@@ -221,6 +226,7 @@ function pick_signal(pre)
 // Without the platforms, a signal on the place of a temporary platform is in the way: the
 // tool that removes the temporary platform would remove the signal first. A station next to
 // a platform or a temporary platform could split the station, so it is in the way too.
+// If the land is not level, shape_station still has to look at those tiles.
 // Returns null if something is in the way, or a table:
 //   zs, slopes  the height and slope of each track tile, by tile_key
 //   height      the height of the first track tile
@@ -270,7 +276,20 @@ function read_station(player, ox, oy, layout, platform)
 			square.z = z
 			foreach (object in square) {
 				local type = object.get_type()
-				if (type != way_type && type in harmless && harmless[type]) {
+				if (type == way_type) {
+					local owner = object.get_owner()
+					if (object.get_waytype() != rail_type || owner == null || owner.nr != nr) return null
+					local d = object.get_dirs()
+					local planned = spot.dirs
+					if (d != planned) {
+						if (d & ~spot.allowed) return null
+						if ((d & planned) == planned) complete++
+					}
+					else complete++
+					rails[spot.key] <- object
+					continue
+				}
+				if (type in harmless && harmless[type]) {
 					if (type == mo_tree) clearing += tree_desc_x.get_price()
 					else if (type == mo_groundobj || type == mo_moving_object) clearing += STONE_COST
 					continue
@@ -278,14 +297,7 @@ function read_station(player, ox, oy, layout, platform)
 				// Every other object has to be the player's.
 				local owner = object.get_owner()
 				if (owner == null || owner.nr != nr) return null
-				if (type == way_type) {
-					if (object.get_waytype() != rail_type) return null
-					local d = object.get_dirs()
-					if (d & ~spot.allowed) return null
-					rails[spot.key] <- object
-					if ((d & spot.dirs) == spot.dirs) complete++
-				}
-				else if (type == mo_signal) {
+				if (type == mo_signal) {
 					if (!spot.signal) return null
 					signals[spot.key] <- true
 				}
@@ -308,11 +320,14 @@ function read_station(player, ox, oy, layout, platform)
 		}
 	}
 	else if (platforms != layout.rows[0].len() + layout.rows[1].len()) return null
-	foreach (row in layout.halts) {
-		square.y = oy + row.y
-		foreach (spot in row.spots) {
-			square.x = ox + spot.x
-			if (square.get_ground_tile().get_halt()) return null
+	// On other land, read_beside looks at these tiles.
+	if (level) {
+		foreach (row in layout.halts) {
+			square.y = oy + row.y
+			foreach (spot in row.spots) {
+				square.x = ox + spot.x
+				if (square.get_ground_tile().get_halt()) return null
+			}
 		}
 	}
 	return {
@@ -359,9 +374,10 @@ function track_ends(layout)
 
 // Read the tiles beside the track tiles, and the tiles outside the block next to the track
 // ends in free. Fills in land.zs.
-// Returns the keys of the water tiles, as a table, and the least and the greatest height: low
-// and high of the tiles that share a side with a track tile that can change, and bound_low and
-// bound_high of those that share it with an inner one.
+// Returns null if a station there is in the way, or the keys of the water tiles, as a table,
+// and the least and the greatest height: low and high of the tiles that share a side with a
+// track tile that can change, and bound_low and bound_high of those that share it with an
+// inner one.
 function read_beside(land, layout, ox, oy, free)
 {
 	local zs = land.zs
@@ -376,6 +392,7 @@ function read_beside(land, layout, ox, oy, free)
 			local tile = square.get_ground_tile()
 			local z = tile.z
 			zs[spot.key] = z
+			if (spot.near && tile.get_halt()) return null
 			if (tile.is_water()) water[spot.key] <- true
 			if (z < low) low = z
 			if (z > high) high = z
@@ -442,15 +459,17 @@ function has_cliff(zs, spots)
 // needs the fewest slope changes. On a tie, it is the one that is nearest to halfway between
 // the lowest and the highest track tile, rounded up, and the higher one of two.
 // Track tiles with a way cannot change, so the station has to be at their height.
-// Returns a message, null if a way is on a tile that has to change, or a table:
+// Returns a message, null if a way is on a tile that has to change or a station beside the track
+// tiles is in the way, or a table:
 //   height    the height of the station
 //   spots     the places that come to this height, if they are not flat there already
+//   level_ends  the track ends among them
 //   changes   the changes of order_changes, if their order matters, or null
 //   count     the number of slope changes
 //   left_out  the ends for leave_out_ends
 function shape_station(land, layout, ox, oy)
 {
-	if (land.level) return { height = land.height, spots = [], changes = null, count = 0, left_out = [] }
+	if (land.level) return { height = land.height, spots = [], level_ends = [], changes = null, count = 0, left_out = [] }
 	local zs = land.zs
 	local slopes = land.slopes
 	local rails = land.rails
@@ -513,6 +532,7 @@ function shape_station(land, layout, ox, oy)
 		else flats[z] <- 1
 	}
 	local beside = read_beside(land, layout, ox, oy, free)
+	if (beside == null) return null
 	// Squirrel divides towards zero, so divide the difference, which is not negative.
 	local halfway = way_height != null ? way_height : lowest + (highest - lowest + 1) / 2
 	// the heights that are within a cliff of all land that touches the track tiles
@@ -574,9 +594,11 @@ function shape_station(land, layout, ox, oy)
 		scores[best] = null
 		local height = first + best
 		local spots = clone layout.inner
+		local level_ends = []
 		foreach (f in free) {
-			if (f.fit != height) spots.append(f.end)
+			if (f.fit != height) level_ends.append(f.end)
 		}
+		spots.extend(level_ends)
 		local changes = null
 		local count = counts[best]
 		if (beside.water.len() > 0 && is_flooded(land, beside.water, spots.filter(@(i, spot) zs[spot.key] != height || slopes[spot.key]), height)) continue
@@ -600,7 +622,7 @@ function shape_station(land, layout, ox, oy)
 		foreach (f in fixed) {
 			if (f.fit != height) left_out.append(f.end)
 		}
-		return { height = height, spots = spots, changes = changes, count = count, left_out = left_out }
+		return { height = height, spots = spots, level_ends = level_ends, changes = changes, count = count, left_out = left_out }
 	}
 }
 
@@ -689,7 +711,8 @@ function change_station_land(player, plan)
 //   lines      the lines of track to lay
 //   platforms  how many platforms to build: all of them or none
 //   temporary  the places of the temporary platforms, or none if no platform is missing
-//   signals    the signals to build, as { spot, kind }
+//   signals    the signals to build, as { spot, kind }, with their number of calls in
+//              signal_calls and their price in signal_cost
 function plan_station(player, ox, oy, turned)
 {
 	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
@@ -735,6 +758,8 @@ function plan_station(player, ox, oy, turned)
 	local kinds = {}
 	local own_signals = land.signals
 	local signals = []
+	local signal_calls = 0
+	local signal_cost = 0
 	foreach (spot in layout.signals) {
 		local key = spot.key
 		// A signal that is there stays as it is.
@@ -747,12 +772,17 @@ function plan_station(player, ox, oy, turned)
 		}
 		if (!(spot.pre in kinds)) kinds[spot.pre] <- pick_signal(spot.pre)
 		local kind = kinds[spot.pre]
-		if (kind != null) signals.append({ spot = spot, kind = kind })
+		if (kind == null) continue
+		signals.append({ spot = spot, kind = kind })
+		signal_calls += spot.calls
+		// only the first call costs money
+		signal_cost += kind.get_cost()
 	}
 	local plan = {
 		ox = ox, oy = oy, rail = rail, platform = platform, layout = layout, lines = lines,
 		platforms = land.platforms ? 0 : 18, temporary = land.platforms ? [] : layout.temporary, signals = signals,
-		height = shape.height, spots = shape.spots, changes = shape.changes, change_count = shape.count,
+		signal_calls = signal_calls, signal_cost = signal_cost,
+		height = shape.height, spots = shape.spots, level_ends = shape.level_ends, changes = shape.changes, change_count = shape.count,
 		zs = land.zs, slopes = land.slopes, rails = rails, clearing = land.clearing
 	}
 	// Player 1 is public, and the game does not limit its money.
@@ -771,10 +801,7 @@ const COMMAND_OPS = 80
 // Whether the station can be built without a pause.
 function has_station_operations(plan)
 {
-	local commands = plan.lines.len() + plan.platforms + 2 * plan.temporary.len()
-	foreach (signal in plan.signals) {
-		commands += signal.spot.calls
-	}
+	local commands = plan.lines.len() + plan.platforms + 2 * plan.temporary.len() + plan.signal_calls
 	return get_ops_remaining() >= STATION_OPS + COMMAND_OPS * commands + CHANGE_OPS * plan.change_count
 }
 
@@ -793,11 +820,7 @@ function station_cost(plan)
 	local cost = plan.change_count * command_x.slope_get_price(slope.flat)
 		+ (plan.platforms + plan.temporary.len()) * plan.platform.get_cost()
 		+ plan.temporary.len() * REMOVE_STOP_COST
-	foreach (signal in plan.signals) {
-		// only the first call costs money
-		cost += signal.kind.get_cost()
-	}
-	cost += plan.clearing
+	cost += plan.signal_cost + plan.clearing
 	local rails = plan.rails
 	local price = plan.rail.get_cost()
 	local name = plan.rail.get_name()
@@ -838,9 +861,13 @@ function build_station(player, plan)
 		return err
 	}
 	local height = plan.height
-	local zs = plan.zs
-	foreach (spot in plan.spots) {
-		zs[spot.key] = height
+	// Only a track end can be at another height, as a ramp or as the track of the next block.
+	local end_zs = {}
+	foreach (end in plan.layout.ends) {
+		end_zs[end.key] <- plan.zs[end.key]
+	}
+	foreach (end in plan.level_ends) {
+		end_zs[end.key] = height
 	}
 	// Moving these costs fewer operations than making new ones for every command.
 	local pos = tile_x(0, 0, height)
@@ -852,10 +879,10 @@ function build_station(player, plan)
 		local b = line.b
 		pos.x = ox + a.x
 		pos.y = oy + a.y
-		pos.z = zs[a.key]
+		pos.z = a.key in end_zs ? end_zs[a.key] : height
 		end.x = ox + b.x
 		end.y = oy + b.y
-		end.z = zs[b.key]
+		end.z = b.key in end_zs ? end_zs[b.key] : height
 		err = build_way(player, pos, end, rail, true)
 		if (err) return err
 	}
@@ -869,8 +896,7 @@ function build_station(player, plan)
 			foreach (spot in row) {
 				pos.x = ox + spot.x
 				pos.y = oy + spot.y
-				err = build(player, pos, platform)
-				if (err) return err
+				if (err = build(player, pos, platform)) return err
 			}
 		}
 		local remover = command_x(tool_remover)
@@ -887,11 +913,10 @@ function build_station(player, plan)
 		local spot = signal.spot
 		pos.x = ox + spot.x
 		pos.y = oy + spot.y
-		pos.z = zs[spot.key]
+		pos.z = spot.pre ? end_zs[spot.key] : height
 		local kind = signal.kind
 		for (local i = spot.calls; i > 0; i--) {
-			err = build_sign_at(player, pos, kind)
-			if (err) return err
+			if (err = build_sign_at(player, pos, kind)) return err
 		}
 	}
 	return null

@@ -149,6 +149,20 @@ Compare the stops built and the tiles not covered too: a click that builds fewer
 
 The `cheaper-stops` branch made the 18 blocks cost **22,022 credits and 17,599 operations** per click on average, down from 23,444 credits and 41,934 operations (−6.1% and −58.0%). The most operations went from 80,222 to 23,004. All 18 blocks build the same stops and leave the same tiles uncovered as before. The credits fall because `join_stops` compares up to three trees by their price with removals, and keeps the cheapest. The minimum for these blocks is 21,956 credits on average. The tool misses it only on flat land with 3 stops missing, where `test_cost` in `tests/stops` expects 19,800 credits and a tree that crosses the block first would cost 18,600.
 
+The `cheaper-station` branch made a click of the train station tool cost **103,383 credits and 7,684 operations** on average, down from 135,279 credits and 52,732 operations. `make benchmark` measures it on 36 blocks, 9 of each kind, and `benchmark/station-results.txt` has every block. A slope change costs 2,000 credits on this map.
+
+| Blocks | Credits before | Credits after | Change | Operations before | Operations after | Change |
+|---|---|---|---|---|---|---|
+| Flat | 18,094 | 18,094 | 0.0% | 39,248 | 4,705 | −88.0% |
+| Hills | 134,511 | 130,511 | −3.0% | 44,859 | 8,654 | −80.7% |
+| Hills, turned | 175,478 | 136,733 | −22.1% | 51,840 | 8,795 | −83.0% |
+| Rough land | 213,033 | 128,194 | −39.8% | 74,982 | 8,583 | −88.6% |
+| All 36 | 135,279 | 103,383 | −23.6% | 52,732 | 7,684 | −85.4% |
+
+All of the saved credits come from the height of the station. Neighbouring stations share track ends, so another height of one station also changes the price of the next: one block on the hills costs 18,000 credits more than before. The operations do not count the layouts, which `step()` works out when the tool is chosen, about 25,600 for both. A click that comes first pays about 12,800 for its own.
+
+The tool was also compared with a search through all heights on 120 rounds of random land. It built 428 stations and refused 276 blocks, always with the fewest ends left out and the fewest slope changes, and at the price that it had worked out. The script for that is not in the repository.
+
 ## Keeping it fast
 
 After the first click, which also works out the grid, a click is instant if two things hold: at least 40,000 operations are left when `save_operations` looks, a few operations after the click, which is normal while the tool is selected, and the planning leaves enough of them for the building. Fewer operations than now do not make such a click faster. Before building, `has_operations` reserves 300 operations for the check and setup, 80 for each road command (including removals) and 35 for each slope change. The plan lists the commands, so the reserve also covers lines split by gaps or by roads of another type.
@@ -163,6 +177,8 @@ After the first click, which also works out the grid, a click is instant if two 
 - **Short steps often need no propagation.** `try_simple_heights` checks the fixed points and the remaining ramps. For an isolated two-level step, the raised plan raises the lower end and the lowered plan lowers the upper end. Rounding their midpoint up keeps only the raise. If either adjustment could affect another ramp or a fixed point, or a step is larger, use the full `limit_ramps` calculation. `grid_links` lists the roads between flat tiles in an order in which one pass carries a limit from any flat tile to all the others, if the block has no gaps. Around a gap, `limit_ramps` repeats it until nothing changes. The old code went through all ramps until nothing changed.
 - **Gaps are cut out of the grid.** If a road tile is blocked, `leave_gaps` takes its edges out of the `grid_*` tables, and the rest of the plan works with what is left. `use_grid(grid_whole)` puts everything back at the next plan. A block without gaps pays only for that, about 400 operations.
 - **The stop tool works with many tiles at once.** The land that is not covered is one number for each row, with a bit for each tile, so `choose_stops` counts the tiles of a row with two lookups in `bit_counts`. The tiles where a piece can stand are four numbers for the whole block, with four rows in each, so `reached_roads` takes a step of a search for all tiles at once. That needs a game with 64-bit numbers in scripts, which every 64-bit build has. `read_tiles` goes over the block once, and looks closer only at tiles with something on them.
+- **The station tool prices all heights in one pass.** `shape_station` counts the flat and the sloped tiles at each height. The slope changes for one height follow from those for the height below it, so no height looks at the tiles again.
+- **The station tool orders slope changes only at cliffs.** All track tiles go to one height. If no tile is more than 4 levels from a tile next to it or from that height, any order works, and `change_station_land` levels the tiles straight from the plan. Otherwise `order_changes` looks for an order.
 - **The plan knows the height of every tile**, so `build_block` does not look up the ground.
 
 ### What has to stay
@@ -274,6 +290,7 @@ grep -E 'phase|block \(' "$COPY/build/test-hills.log"
 - **Checking the land a second time right before building.** It took about 31,000 operations. Planning without a pause needs no check.
 - **A minimum of 10,001 operations before building.** That was a way to notice a pause. `received_operations` notices every pause that comes from running out of operations, and the minimum would refuse good plans.
 - **A limit on the operations in a test.** It would break with small changes that nobody notices in the game. `test_no_pause` tests what matters.
+- **More tuning of the station tool.** A shared function for the rows of platforms and shorter loops for the heights and signals took as many operations as before, or more.
 
 ## Open
 

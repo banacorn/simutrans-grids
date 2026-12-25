@@ -404,22 +404,26 @@ function has_loose_posts(player, tile)
 	return true
 }
 
-// The tiles of the block at (ox,oy) that have border posts of the player with nothing built
-// on them.
-function find_own_posts(player, ox, oy)
+// Add the tiles between the roads of the block at (ox,oy) that have border posts of the player
+// with nothing built on them to the list posts. Every click does this, so it is written for few
+// script operations.
+function add_slot_posts(player, ox, oy, posts)
 {
-	local list = []
+	local rail = wt_rail
 	// Moving this costs fewer operations than making a new one for every tile.
 	local square = square_x(0, 0)
-	for (local y = oy; y <= oy + GRID_STEP; y++) {
-		square.y = y
-		for (local x = ox; x <= ox + GRID_STEP; x++) {
-			square.x = x
-			local tile = square.get_ground_tile()
-			if (has_loose_posts(player, tile)) list.append(tile)
+	local other = grid_whole.other
+	for (local row = 1; row <= GRID_STEP + 1; row++) {
+		square.y = oy + row - 1
+		// the first and the last column are the ring around the block
+		foreach (dx in other[row].slice(1, -1)) {
+			square.x = ox + dx
+			if (square.get_ground_tile().has_way(rail)) {
+				local tile = square.get_ground_tile()
+				if (has_loose_posts(player, tile)) posts.append(tile)
+			}
 		}
 	}
-	return list
 }
 
 // What something on a road tile keeps the game from building there.
@@ -496,9 +500,7 @@ class road_square_x extends tile_object_list_x {
 //   fixed       the keys of the road tiles that the game does not reshape: those at
 //               the edge of the map and those with a road straight through them
 //   posts       the tiles of the block with border posts of the player and nothing built on
-//               them. These posts go before anything is built. The tiles beside the roads
-//               are only read if there are posts on a road tile: a line of posts into the
-//               block crosses a road
+//               them, also between the roads. These posts go before anything is built
 //   road_cost   the price of all roads that are there
 //   roads       the road that is on each road tile, by key
 //   dearest_road the price of the dearest of them, or 0
@@ -517,7 +519,7 @@ function read_block(player, ox, oy)
 	local blocked = {}
 	local height = null
 	local level = true
-	local on_posts = false
+	local posts = []
 
 	local size = world.get_size()
 	local right = size.x - 1
@@ -585,7 +587,7 @@ function read_block(player, ox, oy)
 						continue
 					}
 					if (has_loose_posts(player, tile)) {
-						on_posts = true
+						posts.append(tile)
 						continue
 					}
 					is_fixed = true
@@ -616,10 +618,11 @@ function read_block(player, ox, oy)
 			}
 		}
 	}
+	add_slot_posts(player, ox, oy, posts)
 	return {
 		zs = zs, slopes = slopes, water = water, fixed = fixed, road_cost = road_cost,
 		roads = roads, dearest_road = dearest_road, outward = outward,
-		blocked = blocked, level = level, posts = on_posts ? find_own_posts(player, ox, oy) : []
+		blocked = blocked, level = level, posts = posts
 	}
 }
 

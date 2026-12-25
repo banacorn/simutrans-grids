@@ -167,7 +167,7 @@ The stops of a block become one station, the same way as by hand: a new stop tha
 
 A click with Ctrl, or with Command on a Mac, builds nothing. It shows about what the block costs in the news line at the bottom of the screen, and puts red and white posts on all tiles where its roads go. With Shift as well, it shows the turned block. In a block with a train station, it shows the direction that fits the station, as a click does. If the block cannot be built, it says why in the news line or stays silent, as a click without Ctrl does. The player's money does not matter for this.
 
-- The price counts every slope change, road, tree and stone, but no stops. Scripts cannot read the price of removing a stone, so that one is from pak192.comic.
+- The price counts every slope change, road, tree and stone, and your border posts that go, but no stops. Scripts cannot read the price of removing a stone, so that one is from pak192.comic.
 - The posts go away at the next click with the tool, or when another tool is chosen.
 
 ## All or nothing

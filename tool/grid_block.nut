@@ -1253,13 +1253,24 @@ const STONE_COST = 100000
 // cost_multiply_remove_haus in the pakset's simuconf.tab.
 const REMOVE_STOP_COST = 100000
 
+// The price of removing the border posts from the tiles, in 1/100 credits. The game takes as
+// much for that as for laying them.
+function posts_price(tiles)
+{
+	local price = 0
+	foreach (tile in tiles) {
+		price += tile.get_way(wt_rail).get_desc().get_cost()
+	}
+	return price
+}
+
 // About what building a planned block costs, in 1/100 credits. It looks at every
 // tile, so it is closer than block_cost, and not less than the real cost. It takes
 // too many operations for a click that builds.
 function estimate_cost(plan)
 {
 	local tree_cost = tree_desc_x.get_price()
-	local cost = plan.change_count * command_x.slope_get_price(slope.flat)
+	local cost = plan.change_count * command_x.slope_get_price(slope.flat) + posts_price(plan.posts)
 	local freed = {}
 	foreach (side in plan.freed) {
 		foreach (key in side.keys) {
@@ -1401,7 +1412,7 @@ function shape_block(player, ox, oy, road)
 		road = road,
 		change_count = change_count,
 		// the most that the block can cost
-		most_cost = block_cost(land, road, change_count),
+		most_cost = block_cost(land, road, change_count) + posts_price(land.posts),
 		changes = changes,
 		// the sides whose road has to go before the land changes
 		freed = land.freed,

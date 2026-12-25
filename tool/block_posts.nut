@@ -1,4 +1,4 @@
-// Puts border posts on the sides of one grid block that face outward.
+// Puts border posts on the sides of one grid block that face outward, or along a road outside the grid.
 // grids.md describes it. tool/grid_block_posts/tool.nut includes this file after post_ring.nut.
 
 // The tiles around the block at (ox,oy) that need posts and have none, as add_free_tile adds them.
@@ -42,6 +42,64 @@ function block_ring(ox, oy)
 	return free
 }
 
+// How many road tiles one click on a road outside the grid does: as many as a block is long.
+const ROAD_TILES = 12
+
+// The tiles on both sides of the road at (x,y) that need posts and have none, as add_free_tile
+// adds them. This follows the road in all directions, the nearest tiles first, for ROAD_TILES
+// tiles. It stops where is_foreign holds for others and known: at a grid, and at the limits in
+// others. It also stops at a part of the road that has its posts already, so a click after such a
+// part goes on from there.
+function road_sides(player, others, known, x, y)
+{
+	local free = {}
+	local found = {}
+	found[map_key(x, y)] <- true
+	local list = [{ x = x, y = y }]
+	local count = 0
+	for (local i = 0; i < list.len() && count < ROAD_TILES; i++) {
+		local spot = list[i]
+		local has_free = false
+		local has_posts = false
+		for (local dy = -1; dy <= 1; dy++) {
+			for (local dx = -1; dx <= 1; dx++) {
+				local sx = spot.x + dx
+				local sy = spot.y + dy
+				if (is_foreign(others, known, sx, sy)) {
+					continue
+				}
+				add_free_tile(free, sx, sy)
+				if (map_key(sx, sy) in free) {
+					has_free = true
+				}
+				else if (!has_posts) {
+					local square = square_x(sx, sy)
+					has_posts = square.is_valid() && has_own_posts(player, square.get_ground_tile())
+				}
+			}
+		}
+		if (has_posts && !has_free) {
+			continue
+		}
+		count++
+		local dirs = square_x(spot.x, spot.y).get_ground_tile().get_way_dirs(wt_road)
+		foreach (side in post_sides) {
+			local nx = spot.x + side[0]
+			local ny = spot.y + side[1]
+			local key = map_key(nx, ny)
+			if (!(dirs & side[2]) || key in found) {
+				continue
+			}
+			found[key] <- true
+			local square = square_x(nx, ny)
+			if (square.is_valid() && square.get_ground_tile().has_way(wt_road) && !is_foreign(others, known, nx, ny)) {
+				list.append({ x = nx, y = ny })
+			}
+		}
+	}
+	return free
+}
+
 // Work out where a click on the tile at pos needs posts, without changing the map. This replaces
 // the function of post_ring.nut, whose do_work calls it.
 // Returns a message, or the table of finish_plan.
@@ -49,15 +107,22 @@ function plan_posts(player, pos)
 {
 	local ox = pos.x / GRID_STEP * GRID_STEP
 	local oy = pos.y / GRID_STEP * GRID_STEP
-	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
-		return SILENT
-	}
-	if (!is_grid_block(ox, oy)) {
-		return "Click a block of the grid"
+	local fits = square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()
+	local on_block = fits && is_grid_block(ox, oy)
+	local others = []
+	local known = {}
+	if (!on_block) {
+		local on_road = square_x(pos.x, pos.y).get_ground_tile().has_way(wt_road)
+		if (!on_road || is_foreign(others, known, pos.x, pos.y)) {
+			return fits ? "Click a block of the grid or a road outside it" : SILENT
+		}
 	}
 	local posts = choose_posts()
 	if (typeof posts == "string") {
 		return posts
 	}
-	return finish_plan(player, posts, block_ring(ox, oy), block_road(ox, oy))
+	if (on_block) {
+		return finish_plan(player, posts, block_ring(ox, oy), block_road(ox, oy))
+	}
+	return finish_plan(player, posts, road_sides(player, others, known, pos.x, pos.y), { x = pos.x, y = pos.y })
 }

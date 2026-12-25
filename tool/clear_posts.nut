@@ -1,70 +1,81 @@
-// Removes the border posts from the area of a grid.
-// grids.md describes it. tool/grid_clear_posts/tool.nut includes this file after post_ring.nut.
+// Removes the border posts of one grid block, or of a small area outside the grid.
+// grids.md describes it. tool/grid_clear_posts/tool.nut includes this file after block_posts.nut.
 
-// The tiles in the blocks of the grid and on the ring around them that have border posts of the
-// player with nothing built on them.
-function grid_posts(player, grid)
+// The tiles whose posts a click on the tile (x,y) removes: those with border posts of the player and
+// nothing built on them, inside the block and where ring_spots puts its posts. If the block has no
+// roads, they are in the area of the click and one tile around it, where block_posts.nut puts them.
+// Those that touch a block stay there, because they are on the ring of its grid.
+function piece_posts(player, x, y)
 {
-	local tiles = {}
+	local tiles = []
 	local size = world.get_size()
 	// Moving this costs fewer operations than making a new one for every tile.
 	local square = square_x(0, 0)
-	foreach (block in grid.blocks) {
-		local first = max(block.x - 1, 0)
-		local last = min(block.x + GRID_STEP + 1, size.x - 1)
-		local bottom = min(block.y + GRID_STEP + 1, size.y - 1)
-		for (local y = max(block.y - 1, 0); y <= bottom; y++) {
-			square.y = y
-			for (local x = first; x <= last; x++) {
-				square.x = x
-				if (!square.get_ground_tile().has_way(wt_rail)) {
-					continue
-				}
-				// blocks share their outer roads, and their rings overlap
-				local key = map_key(x, y)
-				local tile = square.get_ground_tile()
-				if (!(key in tiles) && has_loose_posts(player, tile)) tiles[key] <- tile
+	local add = function(x, y, keep) {
+		if (x < 0 || y < 0 || x >= size.x || y >= size.y) {
+			return
+		}
+		square.x = x
+		square.y = y
+		if (!square.get_ground_tile().has_way(wt_rail)) {
+			return
+		}
+		local tile = square.get_ground_tile()
+		if (has_loose_posts(player, tile) && !(keep && keep(x, y))) tiles.append(tile)
+	}
+
+	local ox = x / GRID_STEP * GRID_STEP
+	local oy = y / GRID_STEP * GRID_STEP
+	if (is_grid_block(ox, oy)) {
+		for (local ty = oy; ty <= oy + GRID_STEP; ty++) {
+			for (local tx = ox; tx <= ox + GRID_STEP; tx++) add(tx, ty, null)
+		}
+		foreach (spot in ring_spots(ox, oy)) add(spot[0], spot[1], null)
+		return tiles
+	}
+
+	local known = {}
+	local touches_grid = function(x, y) {
+		for (local dy = -1; dy <= 1; dy++) {
+			for (local dx = -1; dx <= 1; dx++) {
+				if (is_foreign([], known, x + dx, y + dy)) return true
 			}
 		}
+		return false
+	}
+	local ax = x / AREA_STEP * AREA_STEP
+	local ay = y / AREA_STEP * AREA_STEP
+	for (local ty = ay - 1; ty <= ay + AREA_STEP + 1; ty++) {
+		for (local tx = ax - 1; tx <= ax + AREA_STEP + 1; tx++) add(tx, ty, touches_grid)
 	}
 	return tiles
 }
 
 // The game calls this for a click on the tile at pos. With Ctrl, or Command on a Mac, it only
 // shows a preview. This replaces the function of post_ring.nut.
-// This always returns null, because the game shows any other result in a window. Messages
-// go to the news line.
+// This always returns null, because the game shows any other result in a window. The price of the
+// preview goes to the news line.
 function do_work(player, pos, end, keys)
 {
-	local ox = pos.x / GRID_STEP * GRID_STEP
-	local oy = pos.y / GRID_STEP * GRID_STEP
 	outline = null
-	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
+	local tiles = piece_posts(player, pos.x, pos.y)
+	if (tiles.len() == 0) {
 		return null
 	}
-	local text = null
-	local grid = find_grid(ox, oy)
-	if (grid == null) {
-		text = "Click a block of a city's grid"
-	}
-	else {
-		local tiles = grid_posts(player, grid)
-		if (keys & ctrl_pressed) {
-			// for mark_outline of post_ring.nut
-			outline = []
-			foreach (tile in tiles) {
-				outline.append({ tile = tile })
-			}
-			mark_outline()
-			text = "Remove border posts: about " + credits_text(posts_price(tiles))
+	if (keys & ctrl_pressed) {
+		// for mark_outline of post_ring.nut
+		outline = []
+		foreach (tile in tiles) {
+			outline.append({ tile = tile })
 		}
-		else {
-			local remover = command_x(tool_remove_way)
-			foreach (tile in tiles) {
-				remover.work(player, tile, tile, "" + wt_rail)
-			}
-		}
+		mark_outline()
+		show_refusal(player, "Remove border posts: about " + credits_text(posts_price(tiles)),
+			pos.x / GRID_STEP * GRID_STEP, pos.y / GRID_STEP * GRID_STEP)
+		return null
 	}
-	show_refusal(player, text, ox, oy)
+	local remover = command_x(tool_remove_way)
+	foreach (tile in tiles) {
+		remover.work(player, tile, tile, "" + wt_rail)
+	}
 	return null
 }

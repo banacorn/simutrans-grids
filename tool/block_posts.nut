@@ -1,4 +1,5 @@
-// Puts border posts on the sides of one grid block that face outward, or along a road outside the grid.
+// Puts border posts on the sides of one grid block that face outward, or along the roads of a small
+// area outside the grid.
 // grids.md describes it. tool/grid_block_posts/tool.nut includes this file after post_ring.nut.
 
 // The tiles around the block at (ox,oy) that need posts and have none, as add_free_tile adds them.
@@ -42,19 +43,20 @@ function block_ring(ox, oy)
 	return free
 }
 
-// How many road tiles one click on a road outside the grid does: as many as a block is long.
-const ROAD_TILES = 12
+// Outside the grid, a click does an area of 7x7 tiles. These areas start at the multiples of
+// AREA_STEP, so neighbours share their outer lines, as blocks do.
+const AREA_STEP = 6
 
-// The city_limits of the cities that a click on the road at (x,y) can reach and whose town hall is
-// in no grid. Posts there would keep such a city from growing. The limits of a city in a grid do
+// The city_limits of the cities that the posts of the area at (ax,ay) can reach and whose town hall
+// is in no grid. Posts there would keep such a city from growing. The limits of a city in a grid do
 // not count, because they go past the ring of its grid.
-function cities_without_grid(x, y)
+function cities_without_grid(ax, ay)
 {
 	local list = []
 	foreach (city in city_list_x()) {
 		local limits = city_limits(city)
-		if (x < limits.left - ROAD_TILES || x > limits.right + ROAD_TILES
-			|| y < limits.top - ROAD_TILES || y > limits.bottom + ROAD_TILES) {
+		if (ax + AREA_STEP + 1 < limits.left || ax - 1 > limits.right
+			|| ay + AREA_STEP + 1 < limits.top || ay - 1 > limits.bottom) {
 			continue
 		}
 		if (!is_grid_block(city.x / GRID_STEP * GRID_STEP, city.y / GRID_STEP * GRID_STEP)) list.append(limits)
@@ -62,85 +64,67 @@ function cities_without_grid(x, y)
 	return list
 }
 
-// The tiles on both sides of the road at (x,y) that need posts and have none, as add_free_tile
-// adds them. This follows the road in all directions, the nearest tiles first, for ROAD_TILES
-// tiles. It stops where is_foreign holds for others and known: at a grid, and at the limits in
-// others. It also stops at a part of the road that has its posts already, so a click after such a
-// part goes on from there.
-function road_sides(player, others, known, x, y)
+// Look for roads in the area at (ax,ay), without the tiles of a grid and those inside the limits of
+// cities_without_grid. Returns a table:
+//   free  the tiles beside these roads that need posts and have none, as add_free_tile adds them
+//   road  the first of these road tiles, as { x, y }, or null without any
+function area_sides(ax, ay)
 {
-	local free = {}
-	local found = {}
-	found[map_key(x, y)] <- true
-	local list = [{ x = x, y = y }]
-	local count = 0
-	for (local i = 0; i < list.len() && count < ROAD_TILES; i++) {
-		local spot = list[i]
-		local has_free = false
-		local has_posts = false
-		for (local dy = -1; dy <= 1; dy++) {
-			for (local dx = -1; dx <= 1; dx++) {
-				local sx = spot.x + dx
-				local sy = spot.y + dy
-				if (is_foreign(others, known, sx, sy)) {
-					continue
-				}
-				add_free_tile(free, sx, sy)
-				if (map_key(sx, sy) in free) {
-					has_free = true
-				}
-				else if (!has_posts) {
-					local square = square_x(sx, sy)
-					has_posts = square.is_valid() && has_own_posts(player, square.get_ground_tile())
-				}
-			}
-		}
-		if (has_posts && !has_free) {
-			continue
-		}
-		count++
-		local dirs = square_x(spot.x, spot.y).get_ground_tile().get_way_dirs(wt_road)
-		foreach (side in post_sides) {
-			local nx = spot.x + side[0]
-			local ny = spot.y + side[1]
-			local key = map_key(nx, ny)
-			if (!(dirs & side[2]) || key in found) {
+	local sides = { free = {}, road = null }
+	local others = cities_without_grid(ax, ay)
+	local known = {}
+	// the tiles that are done, by map_key
+	local seen = {}
+	local size = world.get_size()
+	local right = min(ax + AREA_STEP, size.x - 1)
+	local bottom = min(ay + AREA_STEP, size.y - 1)
+	// Moving this costs fewer operations than making a new one for every tile.
+	local square = square_x(0, 0)
+	for (local y = ay; y <= bottom; y++) {
+		square.y = y
+		for (local x = ax; x <= right; x++) {
+			square.x = x
+			if (!square.get_ground_tile().has_way(wt_road) || is_foreign(others, known, x, y)) {
 				continue
 			}
-			found[key] <- true
-			local square = square_x(nx, ny)
-			if (square.is_valid() && square.get_ground_tile().has_way(wt_road) && !is_foreign(others, known, nx, ny)) {
-				list.append({ x = nx, y = ny })
+			if (sides.road == null) sides.road = { x = x, y = y }
+			for (local sy = y - 1; sy <= y + 1; sy++) {
+				for (local sx = x - 1; sx <= x + 1; sx++) {
+					local key = map_key(sx, sy)
+					if (key in seen) {
+						continue
+					}
+					seen[key] <- true
+					if (!is_foreign(others, known, sx, sy)) add_free_tile(sides.free, sx, sy)
+				}
 			}
 		}
 	}
-	return free
+	return sides
 }
 
-// Work out where a click on the tile at pos needs posts, without changing the map. This replaces
-// the function of post_ring.nut, whose do_work calls it.
+// Work out where a click on the tile at pos needs posts, without changing the map: around its block,
+// or if that has no roads, along the roads of its area. This replaces the function of post_ring.nut,
+// whose do_work calls it.
 // Returns a message, or the table of finish_plan.
 function plan_posts(player, pos)
 {
 	local ox = pos.x / GRID_STEP * GRID_STEP
 	local oy = pos.y / GRID_STEP * GRID_STEP
-	local fits = square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()
-	local on_block = fits && is_grid_block(ox, oy)
-	local others = null
-	local known = {}
-	if (!on_block) {
-		local on_road = square_x(pos.x, pos.y).get_ground_tile().has_way(wt_road)
-		if (on_road) others = cities_without_grid(pos.x, pos.y)
-		if (!on_road || is_foreign(others, known, pos.x, pos.y)) {
-			return fits ? "Click a block of the grid or a road outside it" : SILENT
+	local sides = null
+	if (is_grid_block(ox, oy)) {
+		sides = { free = block_ring(ox, oy), road = block_road(ox, oy) }
+	}
+	else {
+		sides = area_sides(pos.x / AREA_STEP * AREA_STEP, pos.y / AREA_STEP * AREA_STEP)
+		if (sides.road == null) {
+			local fits = square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()
+			return fits ? "Click a block of the grid or an area with a road outside it" : SILENT
 		}
 	}
 	local posts = choose_posts()
 	if (typeof posts == "string") {
 		return posts
 	}
-	if (on_block) {
-		return finish_plan(player, posts, block_ring(ox, oy), block_road(ox, oy))
-	}
-	return finish_plan(player, posts, road_sides(player, others, known, pos.x, pos.y), { x = pos.x, y = pos.y })
+	return finish_plan(player, posts, sides.free, sides.road)
 }

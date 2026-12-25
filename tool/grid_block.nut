@@ -1691,11 +1691,14 @@ function preview_block(player, ox, oy)
 
 // Show in the news line why the block at (ox,oy) cannot be built, or nothing if the text
 // is null or SILENT. A tool never returns the text to the game, which would open a window
-// with it.
+// with it. The news has a place: the middle of the block, or the nearest tile to it on the map.
 function show_refusal(player, text, ox, oy)
 {
 	if (text != null && text != SILENT) {
-		show_news(player, text, square_x(ox + GRID_STEP / 2, oy + GRID_STEP / 2).get_ground_tile())
+		local size = world.get_size()
+		local x = min(ox + GRID_STEP / 2, size.x - 1)
+		local y = min(oy + GRID_STEP / 2, size.y - 1)
+		show_news(player, text, square_x(x, y).get_ground_tile())
 	}
 }
 

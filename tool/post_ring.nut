@@ -151,21 +151,6 @@ function choose_posts()
 	return "No border posts can be built now"
 }
 
-// Whether the tile can get posts. A marker is not in their way, and a city would remove it.
-// Whatever else is on a tile stays, and keeps the city from building there too, or is the
-// city's already.
-function is_free(tile)
-{
-	if (tile.is_water()) {
-		return false
-	}
-	foreach (object in tile.get_objects()) {
-		local type = object.get_type()
-		if (type != mo_label && (!(type in harmless_objects) || !harmless_objects[type])) return false
-	}
-	return true
-}
-
 // The four neighbours of a tile, as [x, y, direction].
 post_sides <- [[0, -1, dir.north], [1, 0, dir.east], [0, 1, dir.south], [-1, 0, dir.west]]
 
@@ -221,14 +206,6 @@ function is_joined(player, plan, spot)
 		if (other != null && can_join(spot, other, side[2])) return true
 	}
 	return false
-}
-
-// Whether the tile (x,y) is at the edge of the map. The game does not reshape it, and no city
-// builds there.
-function is_map_edge(x, y)
-{
-	local size = world.get_size()
-	return x == 0 || y == 0 || x == size.x - 1 || y == size.y - 1
 }
 
 // Whether a flat tile at (x,y), which is not at the edge of the map, would become water at the

@@ -418,6 +418,29 @@ function has_loose_posts(player, tile)
 	return true
 }
 
+// Whether the tile can get posts. A marker is not in their way, and a city would remove it.
+// Whatever else is on a tile stays, and keeps the city from building there too, or is the
+// city's already.
+function is_free(tile)
+{
+	if (tile.is_water()) {
+		return false
+	}
+	foreach (object in tile.get_objects()) {
+		local type = object.get_type()
+		if (type != mo_label && (!(type in harmless_objects) || !harmless_objects[type])) return false
+	}
+	return true
+}
+
+// Whether the tile (x,y) is at the edge of the map. The game does not reshape it, and no city
+// builds there.
+function is_map_edge(x, y)
+{
+	local size = world.get_size()
+	return x == 0 || y == 0 || x == size.x - 1 || y == size.y - 1
+}
+
 // Add the tiles between the roads of the block at (ox,oy) that have border posts of the player
 // with nothing built on them to the list posts. Every click does this, so it is written for few
 // script operations.

@@ -391,7 +391,8 @@ function has_own_posts(player, tile)
 }
 
 // Whether the tile has border posts of the player with nothing built on them. The way remover
-// of the game would also take a station, a signal or an overhead wire. It leaves a marker.
+// of the game would also take a station, a signal or an overhead wire. It leaves a marker, but
+// it refuses a tile with a marker of another player.
 function has_loose_posts(player, tile)
 {
 	if (!has_own_posts(player, tile)) {
@@ -399,7 +400,11 @@ function has_loose_posts(player, tile)
 	}
 	foreach (object in tile.get_objects()) {
 		local type = object.get_type()
-		if (type != mo_way && type != mo_label && (!(type in harmless_objects) || !harmless_objects[type])) return false
+		if (type == mo_label) {
+			// Player 1 is the public player, who may remove everything.
+			if (player.nr != 1 && object.get_owner().nr != player.nr) return false
+		}
+		else if (type != mo_way && (!(type in harmless_objects) || !harmless_objects[type])) return false
 	}
 	return true
 }
@@ -1534,8 +1539,6 @@ function build_block(player, plan)
 	local pos = tile_x(0, 0, 0)
 	local end = coord3d(0, 0, 0)
 	if (plan.posts.len()) {
-		// The game keeps the posts under a marker of another player. On a road tile, such a
-		// marker is in the way already.
 		local post_remover = command_x(tool_remove_way)
 		foreach (tile in plan.posts) {
 			post_remover.work(player, tile, tile, "" + wt_rail)

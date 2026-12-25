@@ -254,29 +254,67 @@ function height_limits(plan, x, y)
 	return [highest - MAX_CLIFF, lowest + MAX_CLIFF]
 }
 
+// The least room between the corners of a tile with the slope high and those of a tile with the slope
+// low below it, in levels more than the room between the two tiles. A slope holds the height of each
+// corner as a digit in base 3.
+function least_gap(high, low)
+{
+	local gap = NO_LIMIT
+	foreach (digit in [1, 3, 9, 27]) {
+		gap = min(gap, high / digit % 3 - low / digit % 3)
+	}
+	return gap
+}
+
+// Whether the ground can have the height z and the slope s without coming too close to a way above
+// it, such as an elevated one. This is the check that the game makes for each call of set_slope.
+function has_clearance(spot, z, s)
+{
+	local square = square_x(spot.x, spot.y)
+	local clearance = settings.get_way_height_clearance()
+	// the tile at a height, without the ground itself
+	local other_at = @(height) height != spot.tile.z ? square.get_tile_at_height(height) : null
+	if (other_at(z)) {
+		return false
+	}
+	for (local i = 1; i <= 2; i++) {
+		local other = other_at(z + i)
+		if (other) {
+			if (i + least_gap(other.get_slope(), s) < clearance) return false
+			break
+		}
+	}
+	return true
+}
+
 // The change that gives the tile the height z and the slope s: { spot, calls, land }. calls has the
 // slope for each call of set_slope, and land is what the tile is like afterwards. A ramp cannot be
 // lower than the tile is now. A higher one needs the tile to be raised first. limits are those of
 // height_limits.
-// Returns null if one of the calls breaks the limits, or if the tile would become water.
+// Returns null if one of the calls breaks the limits or comes too close to another way, or if the
+// tile would become water.
 function make_change(spot, z, s, limits)
 {
-	local fits = @(top) top >= limits[0] && top <= limits[1]
+	// a ramp counts as one level higher
+	local fits = function(z, s) {
+		local top = s != slope.flat ? z + 1 : z
+		return top >= limits[0] && top <= limits[1] && has_clearance(spot, z, s)
+	}
 	local change = { spot = spot, calls = [], land = { z = z, slope = s } }
 	for (local top = spot.z + 1; top <= z; top++) {
-		if (!fits(top)) return null
+		if (!fits(top, slope.flat)) return null
 		change.calls.append(slope.all_up_slope)
 	}
 	if (s != slope.flat) {
 		change.calls.append(s)
-		return fits(z + 1) ? change : null
+		return fits(z, s) ? change : null
 	}
 	if (z > spot.z) {
 		return change
 	}
 	// the first call makes a sloped tile flat at its own height
 	for (local top = spot.slope != slope.flat ? spot.z : spot.z - 1; top >= z; top--) {
-		if (!fits(top)) return null
+		if (!fits(top, slope.flat)) return null
 		change.calls.append(slope.all_down_slope)
 	}
 	return would_flood(spot.x, spot.y, z) ? null : change

@@ -339,12 +339,32 @@ function slope_at(x, y, s)
 	assert_equal(command_x.set_slope(player_x(1), at(x, y), s), null, "slope at " + x + "," + y)
 }
 
-// The track tiles inside x = 4..8, y = 1..11 go to the middle height, rounded up. The land
-// between the tracks and the track ends stay as they are.
-function test_slopes()
+// Raise the track tiles inside x = 4..8, y = 1..11 by one level, all but (4,5).
+function raise_tracks()
+{
+	foreach (p in track_tiles()) {
+		if (p[1] >= 1 && p[1] <= 11 && (p[0] != 4 || p[1] != 5)) raise(LEFT + p[0], TOP + p[1], 1)
+	}
+}
+
+// The track tiles go to the height that needs the fewest slope changes: only the one raised
+// tile changes.
+function test_cheapest_height()
 {
 	assert_equal(ground(LEFT + 1, TOP + 1).z, Z0, "height of the map")
 	raise(LEFT + 4, TOP + 5, 1)
+	assert_equal(plan_station(pl, LEFT, TOP, false).change_count, 1, "cheapest height, slope changes")
+	news.clear()
+	assert_equal(station_at(1, 1, 0, "cheapest height"), null, "cheapest height, result")
+	assert_built(array(13, "0.0.0.0.0.0.0.0.0.0.0.0.0."), station_rails, "cheapest height")
+	remove_station(false)
+}
+
+// The track tiles inside x = 4..8, y = 1..11 go to one height. The land between the tracks and
+// the track ends, which are ramps up to that height, stay as they are.
+function test_slopes()
+{
+	raise_tracks()
 	foreach (x in [5, 7]) {
 		slope_at(x, 0, dir.to_slope(dir.south))
 		slope_at(x, 12, dir.to_slope(dir.north))
@@ -391,7 +411,7 @@ function assert_built(land, rails, what)
 // The track ends are flat, but the station is one level higher, so they are raised too.
 function test_ends()
 {
-	raise(LEFT + 4, TOP + 5, 1)
+	raise_tracks()
 	news.clear()
 	assert_equal(station_at(1, 1, 0, "ends"), null, "ends, result")
 	assert_built([
@@ -427,8 +447,7 @@ function rails_with(tiles)
 	return rows
 }
 
-// The height halfway between the lowest and the highest track tile does not work, but
-// another one does.
+// The heights that need the fewest slope changes do not work, but another one does.
 function test_other_heights()
 {
 	// (6,6) is 8 levels above the land around the station, so only 4 is within a cliff of
@@ -873,5 +892,5 @@ function start()
 	pl.book_cash(100000000000)
 	load_tool("grid_station")
 	run_tests([test_station, test_turned, test_slopes, test_ends, test_other_heights, test_left_out, test_steep, test_track, test_pauses, test_money, test_messages, test_in_the_way, test_below_zero, test_water,
-		test_public_player, test_signals, test_pre_signals])
+		test_public_player, test_signals, test_pre_signals, test_cheapest_height])
 }

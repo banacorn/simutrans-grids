@@ -149,15 +149,15 @@ Compare the stops built and the tiles not covered too: a click that builds fewer
 
 The `cheaper-stops` branch made the 18 blocks cost **22,022 credits and 17,599 operations** per click on average, down from 23,444 credits and 41,934 operations (−6.1% and −58.0%). The most operations went from 80,222 to 23,004. All 18 blocks build the same stops and leave the same tiles uncovered as before. The credits fall because `join_stops` compares up to three trees by their price with removals, and keeps the cheapest. The minimum for these blocks is 21,956 credits on average. The tool misses it only on flat land with 3 stops missing, where `test_cost` in `tests/stops` expects 19,800 credits and a tree that crosses the block first would cost 18,600.
 
-The `cheaper-station` branch made a click of the train station tool cost **103,383 credits and 7,687 operations** on average, down from 135,279 credits and 52,732 operations. `make benchmark` measures it on 36 blocks, 9 of each kind, and `benchmark/station-results.txt` has every block. A slope change costs 2,000 credits on this map.
+The `cheaper-station` branch made a click of the train station tool cost **103,383 credits and 7,688 operations** on average, down from 135,279 credits and 52,732 operations. `make benchmark` measures it on 36 blocks, 9 of each kind, and `benchmark/station-results.txt` has every block. A slope change costs 2,000 credits on this map.
 
 | Blocks | Credits before | Credits after | Change | Operations before | Operations after | Change |
 |---|---|---|---|---|---|---|
-| Flat | 18,094 | 18,094 | 0.0% | 39,248 | 4,705 | −88.0% |
-| Hills | 134,511 | 130,511 | −3.0% | 44,859 | 8,659 | −80.7% |
-| Hills, turned | 175,478 | 136,733 | −22.1% | 51,840 | 8,799 | −83.0% |
-| Rough land | 213,033 | 128,194 | −39.8% | 74,982 | 8,587 | −88.5% |
-| All 36 | 135,279 | 103,383 | −23.6% | 52,732 | 7,687 | −85.4% |
+| Flat | 18,094 | 18,094 | 0.0% | 39,248 | 4,706 | −88.0% |
+| Hills | 134,511 | 130,511 | −3.0% | 44,859 | 8,660 | −80.7% |
+| Hills, turned | 175,478 | 136,733 | −22.1% | 51,840 | 8,800 | −83.0% |
+| Rough land | 213,033 | 128,194 | −39.8% | 74,982 | 8,588 | −88.5% |
+| All 36 | 135,279 | 103,383 | −23.6% | 52,732 | 7,688 | −85.4% |
 
 All of the saved credits come from the height of the station. Neighbouring stations share track ends, so another height of one station also changes the price of the next: one block on the hills costs 18,000 credits more than before. The operations do not count the layouts, which `step()` works out when the tool is chosen, about 25,600 for both. A click that comes first pays about 12,800 for its own.
 

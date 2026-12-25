@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Draw icons/grids.png: placeholder icons for the grid tools.
 
-The PNG is a strip of seven 192x192 cells, the size of a tile in pak192.comic.
-makeobj reads them as grids.0.0 to grids.0.6. An icon is the top left 32x32 pixels
+The PNG is a strip of eight 192x192 cells, the size of a tile in pak192.comic.
+makeobj reads them as grids.0.0 to grids.0.7. An icon is the top left 32x32 pixels
 of its cell:
 
   0    the map cursor, a crosshair
@@ -12,6 +12,7 @@ of its cell:
   4    the icon of the train station tool: two tracks with a platform between them
   5    the icon of the old border post tool: posts around a city
   6    the icon of the border post tool of a block: a block with posts on two sides
+  7    the icon of the tool that removes border posts: the old one with a red cross over it
 
 Uses only the standard library. Pixels in 0xE7FFFF are transparent to makeobj.
 """
@@ -21,7 +22,7 @@ import zlib
 from pathlib import Path
 
 CELL = 192
-CELLS = 7
+CELLS = 8
 WIDTH, HEIGHT = CELLS * CELL, CELL
 
 TRANSPARENT = (0xE7, 0xFF, 0xFF)
@@ -81,13 +82,18 @@ def draw():
     rect(4, 13, 4, 19, 28, YELLOW)
 
     # the old border post tool: grey posts with a red band around a grey city
-    rect(5, 2, 2, 30, 30, GREEN)
-    rect(5, 11, 11, 21, 21, GREY)
-    for x in (4, 11, 18, 25):
-        for y in (3, 10, 17, 24):
-            if x in (4, 25) or y in (3, 24):
-                rect(5, x, y, x + 3, y + 5, WHITE)
-                rect(5, x, y + 1, x + 3, y + 3, RED)
+    # Cell 7, the tool that removes them, has the same picture with a cross over it.
+    for cell in (5, 7):
+        rect(cell, 2, 2, 30, 30, GREEN)
+        rect(cell, 11, 11, 21, 21, GREY)
+        for x in (4, 11, 18, 25):
+            for y in (3, 10, 17, 24):
+                if x in (4, 25) or y in (3, 24):
+                    rect(cell, x, y, x + 3, y + 5, WHITE)
+                    rect(cell, x, y + 1, x + 3, y + 3, RED)
+    for i in range(3, 27):
+        rect(7, i, i, i + 3, i + 3, RED)
+        rect(7, i, 29 - i, i + 3, 32 - i, RED)
 
     # the border post tool of a block: the roads of a block with posts above and to the right
     rect(6, 2, 2, 30, 30, GREEN)

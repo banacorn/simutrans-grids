@@ -67,7 +67,8 @@ function cities_without_grid(ax, ay)
 			|| ay + AREA_STEP + 1 < limits.top || ay - 1 > limits.bottom) {
 			continue
 		}
-		if (!is_grid_block(city.x / GRID_STEP * GRID_STEP, city.y / GRID_STEP * GRID_STEP)) list.append(limits)
+		// a town hall on an outer line is in the blocks on both sides of it
+		if (!is_foreign([], {}, city.x, city.y)) list.append(limits)
 	}
 	return list
 }

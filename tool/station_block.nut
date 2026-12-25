@@ -235,7 +235,7 @@ function pick_signal(pre)
 //   complete    on how many track tiles it has all directions of the layout
 //   signals     the keys of the track tiles with a signal of the player, as a table
 //   platforms   whether the platforms are there
-//   clearing    the price of the trees and stones on the track tiles
+//   clearing    the price of the trees and stones on each track tile with some, by key
 function read_station(player, ox, oy, layout, platform)
 {
 	local nr = player.nr
@@ -250,7 +250,7 @@ function read_station(player, ox, oy, layout, platform)
 	local signals = {}
 	local platforms = 0
 	local halt = null
-	local clearing = 0
+	local clearing = {}
 	local harmless = harmless_objects
 	local way_type = mo_way
 	local rail_type = wt_rail
@@ -290,8 +290,10 @@ function read_station(player, ox, oy, layout, platform)
 					continue
 				}
 				if (type in harmless && harmless[type]) {
-					if (type == mo_tree) clearing += tree_desc_x.get_price()
-					else if (type == mo_groundobj || type == mo_moving_object) clearing += STONE_COST
+					local price = 0
+					if (type == mo_tree) price = tree_desc_x.get_price()
+					else if (type == mo_groundobj || type == mo_moving_object) price = STONE_COST
+					if (price) clearing[spot.key] <- price + (spot.key in clearing ? clearing[spot.key] : 0)
 					continue
 				}
 				// Every other object has to be the player's.
@@ -824,11 +826,15 @@ function station_cost(plan)
 	local cost = plan.change_count * command_x.slope_get_price(slope.flat)
 		+ (plan.platforms + plan.temporary.len()) * plan.platform.get_cost()
 		+ plan.temporary.len() * REMOVE_STOP_COST
-	cost += plan.signal_cost + plan.clearing
+	cost += plan.signal_cost
+	local dirs = plan.layout.dirs
+	// nothing is cleared on a track end that is left out
+	foreach (key, price in plan.clearing) {
+		if (key in dirs) cost += price
+	}
 	local rails = plan.rails
 	local price = plan.rail.get_cost()
 	local name = plan.rail.get_name()
-	local dirs = plan.layout.dirs
 	local missing = dirs.len()
 	local same = true
 	foreach (key, rail in rails) {

@@ -266,8 +266,8 @@ function least_gap(high, low)
 	return gap
 }
 
-// Whether the ground can have the height z and the slope s without coming too close to a way above
-// it, such as an elevated one. This is the check that the game makes for each call of set_slope.
+// Whether the ground can have the height z and the slope s with the ways above and below it, such as
+// an elevated one or a tunnel. This is the check that the game makes for each call of set_slope.
 function has_clearance(spot, z, s)
 {
 	local square = square_x(spot.x, spot.y)
@@ -282,6 +282,12 @@ function has_clearance(spot, z, s)
 		if (other) {
 			if (i + least_gap(other.get_slope(), s) < clearance) return false
 			break
+		}
+	}
+	for (local i = 1; i <= clearance + 1; i++) {
+		local other = other_at(z - i)
+		if (other) {
+			return i + least_gap(s, other.get_slope()) >= clearance
 		}
 	}
 	return true

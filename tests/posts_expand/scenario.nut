@@ -145,11 +145,33 @@ function test_foreign_marker()
 	assert_equal(preview(13, 1), "null: Grid block: about 0 credits (18,6)", "foreign marker, preview of the finished block")
 }
 
+// The way remover of the game leaves a power line. So a click takes the posts under it too, and
+// the line stays. It crosses the posts between the roads of the new block.
+function test_power_line()
+{
+	local line = way_desc_x.get_available_ways(wt_power, 0)[0]
+	// A line cannot end on a road, so it goes on to the free land behind it.
+	assert_equal(command_x.build_way(pl, ground(27, 10), ground(27, 13), line, true), null, "power line")
+	load_tool("grid_roads")
+	local price = preview(25, 1)
+	local money = pl.get_current_net_wealth()
+	news.clear()
+	assert_equal(work(pl, ground(25, 1)), null, "power line, result")
+	local cost = money - pl.get_current_net_wealth()
+	assert_equal(ground(27, 11).has_way(wt_rail), false, "power line, posts under the line")
+	assert_equal(ground(27, 11).find_object(mo_powerline) != null, true, "power line, the line")
+	assert_equal(rail_row(11), "...........4.........................4..", "power line, row 11")
+	assert_equal(shown_news(), "", "power line, news")
+	assert_equal(price, "null: Grid block: about 76 credits (30,6)", "power line, preview")
+	// in 1/100 credits: 64 for the roads and 12 for the posts
+	assert_equal(cost, 7600, "power line, cost")
+}
+
 function start()
 {
 	load_tool("grid_roads")
 	// in 1/100 credits: enough for the test
 	pl.book_cash(100000000000)
 	make_land()
-	run_tests([test_preview, test_new_block, test_built_posts, test_slot_posts, test_foreign_marker])
+	run_tests([test_preview, test_new_block, test_built_posts, test_slot_posts, test_foreign_marker, test_power_line])
 }

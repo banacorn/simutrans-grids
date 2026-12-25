@@ -177,6 +177,16 @@ The stops of a block become one station, the same way as by hand: a new stop tha
 - **Again:** a second click adds only what is missing, and changes nothing if the ring is finished.
 - **No windows:** the tool never opens a window with a message. It writes to the news line if tiles are still open, if the block has no roads, if there is no town hall in the grid, or if the pakset has no border posts. If the block does not fit on the map, it stays silent.
 
+## Removing the border posts
+
+"City grid: remove border posts" takes your border posts off a whole grid: a click on a block does all blocks that are joined to it side by side.
+
+- **Where:** inside the blocks, and on the ring just outside their outer roads. The posts along a road outside the ring stay.
+- **What stays:** posts with your station, signal or overhead wire on them, or with a marker of another player, and all posts of other players.
+- **Price:** removing costs as much as building, 1 credit for each tile. The land stays as it is.
+- **Preview:** a click with Ctrl, or with Command on a Mac, removes nothing. It puts red and white posts on the tiles whose border posts would go, and shows about what that costs in the news line.
+- **No windows:** the tool never opens a window with a message. It writes to the news line if the block has no roads, and stays silent if it does not fit on the map.
+
 ## Preview
 
 A click with Ctrl, or with Command on a Mac, builds nothing. It shows about what the block costs in the news line at the bottom of the screen, and puts red and white posts on all tiles where its roads go. With Shift as well, it shows the turned block. In a block with a train station, it shows the direction that fits the station, as a click does. If the block cannot be built, it says why in the news line or stays silent, as a click without Ctrl does. The player's money does not matter for this.

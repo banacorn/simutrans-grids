@@ -147,6 +147,17 @@ The stops of a block become one station, the same way as by hand: a new stop tha
 - **No windows:** the tool never opens a window with a message. It writes to the news line at the bottom of the screen, or stays silent. If the game refuses a part of the station, the tool stops and writes the game's reason there. If there is no track or no platform to build with, it changes nothing and says so there. If the block does not fit on the map, it changes nothing and stays silent.
 - **In the way:** the tool changes nothing and stays silent if a track tile is water or has anything but trees, stones, people, cars, your own track in the directions of the station, your own signals on the places above or on a track end, or your own platforms of the station. Your platforms count only if all 18 are there as one station. A station next to a platform or a temporary platform is in the way too, because a new piece could join it and split the station. Your signal on (5, 2) or (7, 2) is in the way if the platforms are missing, because the game would remove it with the temporary platform. The track of the next block at a track end is not in the way.
 
+## The border posts of a block
+
+"Grid block: border posts" keeps a city from growing out of its grid, one block at a time. It is meant to be used after the other tools. A city builds no houses and no roads on a tile with border posts, which pak192.comic has among the special tools.
+
+- **A block:** a click on a block puts posts on the tiles just outside its outer roads, on the sides that face outward. A side with another block next to it gets none, so a click on a block in the middle of the grid changes nothing. With a click on each block at the edge of the grid, the ring is closed. A block counts if it has roads on at least 3 of the 4 places for stops. It needs no town hall.
+- **Larger grids:** to add a block later, click it with "Grid block: roads", which takes your posts off that block. Then click it with this tool.
+- **Slopes, markers, money and what stays:** as with the old tool, see "The border posts". If posts cannot stand on some tiles of this click, the news line says on how many.
+- **Preview:** a click with Ctrl, or with Command on a Mac, builds nothing. It puts red and white posts on the tiles that this click would give border posts, and shows about what they cost in the news line.
+- **Again:** a second click adds only what is missing.
+- **No windows:** the tool never opens a window with a message. It writes to the news line, or stays silent if the block does not fit on the map.
+
 ## The border posts
 
 "City grid: border posts (old)" keeps a city from growing out of its grid. It is meant to be used after the other tools. A city builds no houses and no roads on a tile with border posts, which pak192.comic has among the special tools.

@@ -889,11 +889,39 @@ function test_pre_signals()
 	remove_station(true)
 }
 
+// The next block's track ends at Z0 and keeps its height. The cheapest height, Z0 + 5, is more
+// than a cliff above it, so the track tile next to that end cannot come there. Z0 + 4 works.
+function test_cliff_at_end()
+{
+	for (local y = -1; y <= 13; y++) {
+		for (local x = 3; x <= 9; x++) {
+			if (x != 7 || y < 12) raise(LEFT + x, TOP + y, 1)
+		}
+	}
+	foreach (p in track_tiles()) {
+		if (p[1] >= 1 && p[1] <= 11) raise(LEFT + p[0], TOP + p[1], p[0] == 7 && p[1] == 11 ? 3 : 4)
+	}
+	// keeps the station above Z0
+	raise(LEFT + 6, TOP + 6, 4)
+	build_tracks([[7, 12, 7, 15]])
+	news.clear()
+	assert_equal(station_at(1, 1, 0, "cliff at an end"), null, "cliff at an end, result")
+	local ends = "0.0.0.1.1.4.1.4.1.1.0.0.0."
+	local loop = "0.0.0.1.4.4.4.4.4.1.0.0.0."
+	local row = "0.0.0.1.4.4.1.4.4.1.0.0.0."
+	assert_built([ends, loop, row, row, row, row, "0.0.0.1.4.4.5.4.4.1.0.0.0.", row, row, row, row, loop, "0.0.0.1.1.4.1.0.1.1.0.0.0."],
+		rails_with([[7, 11, "B"], [7, 12, "4"], [7, 13, "5"], [7, 14, "5"], [7, 15, "1"]]), "cliff at an end")
+	assert_second_click(LEFT + 1, TOP + 1, 0, "cliff at an end")
+	remove_way(7, 12, 7, 15, wt_rail)
+	remove_station(false, true)
+	level_block()
+}
+
 function start()
 {
 	// in 1/100 credits: enough for the stations of all tests
 	pl.book_cash(100000000000)
 	load_tool("grid_station")
 	run_tests([test_station, test_turned, test_slopes, test_ends, test_other_heights, test_left_out, test_steep, test_track, test_pauses, test_money, test_messages, test_in_the_way, test_below_zero, test_water,
-		test_public_player, test_signals, test_pre_signals, test_cheapest_height])
+		test_public_player, test_signals, test_pre_signals, test_cheapest_height, test_cliff_at_end])
 }

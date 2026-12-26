@@ -1642,20 +1642,19 @@ function choose_road(ox, oy)
 	return slowest != null ? slowest : "No road can be built on the ground now"
 }
 
-// The block that the last preview marked, as { x, y } of its tile (0,0), or null.
+// The tiles that the last preview marked, or null.
 outline <- null
 
 // Whether the game may have removed the markers of the outline.
 outline_lost <- false
 
-// Put a marker on the road tiles of the block of the last preview. Only tools with
+// Put a marker on the tiles of the last preview. Only tools with
 // type=two_click have mark_tile. The game removes the markers at the next click, or when
 // the player chooses another tool.
 function mark_outline()
 {
-	foreach (key in grid_road_keys) {
-		local kind = grid_kinds[key]
-		mark_tile(square_x(outline.x + kind.x, outline.y + kind.y).get_ground_tile())
+	foreach (tile in outline) {
+		mark_tile(tile)
 	}
 }
 
@@ -1705,7 +1704,12 @@ function preview_block(player, ox, oy)
 	if (typeof plan == "string") {
 		return plan
 	}
-	outline = { x = ox, y = oy }
+	// The game cannot pause a script inside map(), so this is a loop.
+	outline = []
+	foreach (key in grid_road_keys) {
+		local kind = grid_kinds[key]
+		outline.append(square_x(ox + kind.x, oy + kind.y).get_ground_tile())
+	}
 	mark_outline()
 	local middle = square_x(ox + GRID_STEP / 2, oy + GRID_STEP / 2).get_ground_tile()
 	show_news(player, "Grid block: about " + credits_text(estimate_cost(plan)), middle)

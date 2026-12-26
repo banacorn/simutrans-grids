@@ -65,7 +65,6 @@ function do_work(player, pos, end, keys)
 		return null
 	}
 	if (keys & ctrl_pressed) {
-		// for mark_outline of post_ring.nut
 		outline = tiles
 		mark_outline()
 		show_refusal(player, "Remove border posts: about " + credits_text(posts_price(tiles)),

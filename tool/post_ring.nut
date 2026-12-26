@@ -904,15 +904,6 @@ function open_text(count)
 	return "Tiles where the city can still get out: " + count
 }
 
-// Put a marker on the tiles of the last preview, which this tool keeps in outline. This
-// replaces the function of grid_block.nut, whose step calls it after a pause.
-function mark_outline()
-{
-	foreach (tile in outline) {
-		mark_tile(tile)
-	}
-}
-
 // The game calls this for a click on the tile at pos. There is no second click, see
 // is_valid_pos. With Ctrl, or Command on a Mac, it only shows a preview.
 // This always returns null, because the game shows any other result in a window. Messages

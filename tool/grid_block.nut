@@ -1667,8 +1667,8 @@ function init(player)
 	return true
 }
 
-// The game calls this all the time while the tool is selected.
-function step()
+// Put the markers of the last preview back if the game has removed them.
+function restore_outline()
 {
 	if (outline_lost) {
 		outline_lost = false
@@ -1676,6 +1676,12 @@ function step()
 			mark_outline()
 		}
 	}
+}
+
+// The game calls this all the time while the tool is selected.
+function step()
+{
+	restore_outline()
 }
 
 // The game asks this for every click. 1 means that one click is enough.

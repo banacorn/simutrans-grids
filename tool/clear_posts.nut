@@ -66,10 +66,7 @@ function do_work(player, pos, end, keys)
 	}
 	if (keys & ctrl_pressed) {
 		// for mark_outline of post_ring.nut
-		outline = []
-		foreach (tile in tiles) {
-			outline.append({ tile = tile })
-		}
+		outline = tiles
 		mark_outline()
 		show_refusal(player, "Remove border posts: about " + credits_text(posts_price(tiles)),
 			pos.x / GRID_STEP * GRID_STEP, pos.y / GRID_STEP * GRID_STEP)

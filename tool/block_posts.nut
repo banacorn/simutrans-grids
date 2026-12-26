@@ -128,31 +128,25 @@ function area_sides(ax, ay)
 	return sides
 }
 
-// Take the tiles out of free that no other tile can be joined to in this click, but in a click on the
+// Take the tiles out of plan.free that no other tile can be joined to in this click, but in a click on the
 // piece beside them: those between roads that go on there. Only the tiles for which
-// is_outside(x, y) holds can be in another piece too.
-function drop_lonely(player, free, is_outside)
+// is_outside(x, y) holds can be in another piece too. loose is that of plan_changes.
+function drop_lonely(player, plan, loose, is_outside)
 {
+	local free = plan.free
+	local posted = plan.posted
 	local lonely = []
 	local box = { left = NO_LIMIT * NO_LIMIT, top = NO_LIMIT * NO_LIMIT, right = 0, bottom = 0 }
-	foreach (key, spot in free) {
+	foreach (place in loose) {
+		local key = place[0]
 		// Nearly every tile has another one beside it, so look for that first. These are the map_keys
 		// of the four tiles beside it.
-		if (key + 1 in free || key - 1 in free || key + KEY_STEP in free || key - KEY_STEP in free) {
+		if (key + 1 in free || key - 1 in free || key + KEY_STEP in free || key - KEY_STEP in free
+			|| key + 1 in posted || key - 1 in posted || key + KEY_STEP in posted || key - KEY_STEP in posted) {
 			continue
 		}
-		if (!is_outside(spot.x, spot.y)) {
-			continue
-		}
-		local alone = true
-		foreach (side in post_sides) {
-			local square = square_x(spot.x + side[0], spot.y + side[1])
-			if (square.is_valid() && has_own_posts(player, square.get_ground_tile())) {
-				alone = false
-				break
-			}
-		}
-		if (alone) {
+		local spot = place[1]
+		if (is_outside(spot.x, spot.y)) {
 			lonely.append(key)
 			box.left = min(box.left, spot.x - 1)
 			box.top = min(box.top, spot.y - 1)
@@ -211,7 +205,5 @@ function plan_posts(player, pos)
 	if (typeof posts == "string") {
 		return posts
 	}
-	local free = find_free(sides.lines)
-	drop_lonely(player, free, is_outside)
-	return finish_plan(player, posts, free, sides.road)
+	return finish_plan(player, posts, find_free(sides.lines), sides.road, is_outside)
 }

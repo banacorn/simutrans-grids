@@ -2,11 +2,11 @@
 // area outside the grid.
 // grids.md describes it. tool/grid_block_posts/tool.nut includes this file after post_ring.nut.
 
-// The tiles around the block at (ox,oy) where its posts go, as a list of [x, y]. They can be
-// outside the map. A side with another block next to it needs none.
-function ring_spots(ox, oy)
+// The tiles around the block at (ox,oy) where its posts go, as the lines of find_free. A side with another block
+// next to it needs none.
+function ring_lines(ox, oy)
 {
-	local spots = []
+	local lines = []
 	local has_block = @(dx, dy) is_grid_block(ox + dx * GRID_STEP, oy + dy * GRID_STEP)
 	local north = has_block(0, -1)
 	local east = has_block(1, 0)
@@ -16,38 +16,32 @@ function ring_spots(ox, oy)
 	local northeast = has_block(1, -1)
 	local southeast = has_block(1, 1)
 	local southwest = has_block(-1, 1)
-	// the rows and columns of the ring
+	// the rows and columns of the ring, and whether they are on the map
 	local left = ox - 1
 	local top = oy - 1
 	local right = ox + GRID_STEP + 1
 	local bottom = oy + GRID_STEP + 1
-	// The first or the last tile of a side can be on the outer road of the block at that corner.
-	if (!north) {
-		for (local x = northwest ? ox + 1 : ox; x < (northeast ? right - 1 : right); x++) spots.append([x, top])
+	local size = world.get_size()
+	local on_left = left >= 0
+	local on_top = top >= 0
+	local on_right = right < size.x
+	local on_bottom = bottom < size.y
+	// The first or the last tile of a side can be on the outer road of the block at that corner. With a block
+	// on a side next to it, a corner is on the side of that block. Otherwise a row takes the corners along.
+	local add_row = function(y, before, corner_before, after, corner_after) {
+		local x = before ? ox + 1 : (corner_before ? left : ox)
+		local last = after ? right - 2 : (corner_after ? right : right - 1)
+		lines.append({ x = x, y = y, dx = 1, dy = 0, count = last - x + 1 })
 	}
-	if (!south) {
-		for (local x = southwest ? ox + 1 : ox; x < (southeast ? right - 1 : right); x++) spots.append([x, bottom])
+	local add_column = function(x, before, after) {
+		local y = before ? oy + 1 : oy
+		lines.append({ x = x, y = y, dx = 0, dy = 1, count = (after ? bottom - 1 : bottom) - y })
 	}
-	if (!west) {
-		for (local y = northwest ? oy + 1 : oy; y < (southwest ? bottom - 1 : bottom); y++) spots.append([left, y])
-	}
-	if (!east) {
-		for (local y = northeast ? oy + 1 : oy; y < (southeast ? bottom - 1 : bottom); y++) spots.append([right, y])
-	}
-	// With a block on a side next to it, a corner is on the side of that block.
-	if (!northwest && !north && !west) spots.append([left, top])
-	if (!northeast && !north && !east) spots.append([right, top])
-	if (!southeast && !south && !east) spots.append([right, bottom])
-	if (!southwest && !south && !west) spots.append([left, bottom])
-	return spots
-}
-
-// The tiles around the block at (ox,oy) that need posts and have none, as add_free_tile adds them.
-function block_ring(ox, oy)
-{
-	local free = {}
-	foreach (spot in ring_spots(ox, oy)) add_free_tile(free, spot[0], spot[1])
-	return free
+	if (!north && on_top) add_row(top, northwest, !west && on_left, northeast, !east && on_right)
+	if (!south && on_bottom) add_row(bottom, southwest, !west && on_left, southeast, !east && on_right)
+	if (!west && on_left) add_column(left, northwest, southwest)
+	if (!east && on_right) add_column(right, northeast, southeast)
+	return lines
 }
 
 // Outside the grid, a click does an area of 7x7 tiles. These areas start at the multiples of
@@ -72,39 +66,63 @@ function cities_without_grid(left, top, right, bottom)
 }
 
 // Look for roads in the area at (ax,ay), without the tiles of a grid and those inside the limits of
-// cities_without_grid. Returns a table:
-//   free  the tiles beside these roads that need posts and have none, as add_free_tile adds them
-//   road  the first of these road tiles, as { x, y }, or null without any
+// cities_without_grid. The block of the area has no roads of a grid. Returns a table:
+//   lines  the tiles beside these roads where posts go, as the lines of find_free
+//   road   the first of these road tiles, as { x, y }, or null without any
 function area_sides(ax, ay)
 {
-	local sides = { free = {}, road = null }
+	local sides = { lines = [], road = null }
 	local others = cities_without_grid(ax - 1, ay - 1, ax + AREA_STEP + 1, ay + AREA_STEP + 1)
 	local known = {}
-	// the tiles that are done, by map_key
-	local seen = {}
 	local size = world.get_size()
-	local right = min(ax + AREA_STEP, size.x - 1)
-	local bottom = min(ay + AREA_STEP, size.y - 1)
-	// Moving this costs fewer operations than making a new one for every tile.
-	local square = square_x(0, 0)
-	for (local y = ay; y <= bottom; y++) {
-		square.y = y
-		for (local x = ax; x <= right; x++) {
-			square.x = x
-			if (!square.get_ground_tile().has_way(wt_road) || is_foreign(others, known, x, y)) {
-				continue
+	// Only the tiles outside of these can be in another block.
+	local left = ax / GRID_STEP * GRID_STEP
+	local top = ay / GRID_STEP * GRID_STEP
+	local right = left + GRID_STEP
+	local bottom = top + GRID_STEP
+	// For each row, from the one above the area to the one below it, the columns with a road tile beside or on
+	// them: bit 0 is the column to the left of the area.
+	local rows = array(AREA_STEP + 3, 0)
+	local tile = tile_x(0, 0, NO_HEIGHT)
+	local road = wt_road
+	local last_x = min(ax + AREA_STEP, size.x - 1)
+	local last_y = min(ay + AREA_STEP, size.y - 1)
+	for (local y = ay; y <= last_y; y++) {
+		tile.y = y
+		local inside = others.len() == 0 && y > top && y < bottom
+		local columns = 0
+		for (local x = ax; x <= last_x; x++) {
+			tile.x = x
+			if (tile.has_way(road) && (inside && x > left && x < right || !is_foreign(others, known, x, y))) {
+				if (sides.road == null) sides.road = { x = x, y = y }
+				columns = columns | 7 << x - ax
 			}
-			if (sides.road == null) sides.road = { x = x, y = y }
-			for (local sy = y - 1; sy <= y + 1; sy++) {
-				for (local sx = x - 1; sx <= x + 1; sx++) {
-					local key = map_key(sx, sy)
-					if (key in seen) {
-						continue
-					}
-					seen[key] <- true
-					if (!is_foreign(others, known, sx, sy)) add_free_tile(sides.free, sx, sy)
+		}
+		local row = y - ay
+		rows[row] = rows[row] | columns
+		rows[row + 1] = rows[row + 1] | columns
+		rows[row + 2] = rows[row + 2] | columns
+	}
+	foreach (row, columns in rows) {
+		local y = ay - 1 + row
+		if (columns == 0 || y < 0 || y >= size.y) {
+			continue
+		}
+		local inside = others.len() == 0 && y > top && y < bottom
+		local line = null
+		for (local x = ax - 1; columns != 0; x++) {
+			if ((columns & 1) != 0 && x >= 0 && x < size.x
+				&& (inside && x > left && x < right || !is_foreign(others, known, x, y))) {
+				if (line == null) {
+					line = { x = x, y = y, dx = 1, dy = 0, count = 0 }
+					sides.lines.append(line)
 				}
+				line.count++
 			}
+			else {
+				line = null
+			}
+			columns = columns >> 1
 		}
 	}
 	return sides
@@ -177,7 +195,7 @@ function plan_posts(player, pos)
 	local sides = null
 	local is_outside = @(x, y) true
 	if (is_grid_block(ox, oy)) {
-		sides = { free = block_ring(ox, oy), road = block_road(ox, oy) }
+		sides = { lines = ring_lines(ox, oy), road = block_road(ox, oy) }
 	}
 	else {
 		local ax = pos.x / AREA_STEP * AREA_STEP
@@ -193,6 +211,7 @@ function plan_posts(player, pos)
 	if (typeof posts == "string") {
 		return posts
 	}
-	drop_lonely(player, sides.free, is_outside)
-	return finish_plan(player, posts, sides.free, sides.road)
+	local free = find_free(sides.lines)
+	drop_lonely(player, free, is_outside)
+	return finish_plan(player, posts, free, sides.road)
 }

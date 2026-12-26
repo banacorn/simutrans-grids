@@ -2,7 +2,7 @@
 // grids.md describes it. tool/grid_clear_posts/tool.nut includes this file after block_posts.nut.
 
 // The tiles whose posts a click on the tile (x,y) removes: those with border posts of the player and
-// nothing built on them, inside the block and where ring_spots puts its posts. If the block has no
+// nothing built on them, inside the block and where ring_lines puts its posts. If the block has no
 // roads, they are in the area of the click and one tile around it, where block_posts.nut puts them.
 // Those that touch a block stay there, because they are on the ring of its grid.
 function piece_posts(player, x, y)
@@ -30,7 +30,9 @@ function piece_posts(player, x, y)
 		for (local ty = oy; ty <= oy + GRID_STEP; ty++) {
 			for (local tx = ox; tx <= ox + GRID_STEP; tx++) add(tx, ty, null)
 		}
-		foreach (spot in ring_spots(ox, oy)) add(spot[0], spot[1], null)
+		foreach (line in ring_lines(ox, oy)) {
+			for (local i = 0; i < line.count; i++) add(line.x + i * line.dx, line.y + i * line.dy, null)
+		}
 		return tiles
 	}
 

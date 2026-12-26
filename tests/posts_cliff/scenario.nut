@@ -40,7 +40,7 @@ function post_tile(x, y)
 function test_cliffs()
 {
 	make_cliffs()
-	load_tool("grid_posts")
+	load_tool("grid_block_posts")
 	news.clear()
 	assert_equal(work(pl, ground(13, 13)), null, "result")
 	assert_equal(post_tile(25, 25), "1/" + dir.to_slope(dir.west) + " true", "the corner with a ramp")

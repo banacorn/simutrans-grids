@@ -28,7 +28,7 @@ function test_uneven_ring()
 	foreach (p in ring_tiles()) {
 		if ((p.x + p.y) % 2 == 0) raise(p.x, p.y, 1)
 	}
-	load_tool("grid_posts")
+	load_tool("grid_block_posts")
 	assert_equal(work(pl, ground(13, 13)), null, "result")
 	foreach (p in ring_tiles()) {
 		assert_equal(ground(p.x, p.y).has_way(wt_rail), true, "posts on (" + p.x + "," + p.y + ")")

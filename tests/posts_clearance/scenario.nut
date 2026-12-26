@@ -82,6 +82,6 @@ function start()
 	// in 1/100 credits: enough for the test
 	pl.book_cash(100000000000)
 	found_town(12, 12)
-	load_tool("grid_posts")
+	load_tool("grid_block_posts")
 	run_tests([test_elevated_ways, test_tunnel])
 }

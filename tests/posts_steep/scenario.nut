@@ -44,7 +44,7 @@ function make_land()
 	assert_equal(command_x.set_slope(player_x(1), ground(25, 15), dir.to_slope(dir.south)), null, "first ramp")
 	assert_equal(command_x.set_slope(player_x(1), ground(25, 18), dir.to_slope(dir.north)), null, "second ramp")
 	assert_ramps("before")
-	load_tool("grid_posts")
+	load_tool("grid_block_posts")
 }
 
 // A click with Ctrl marks the ring and shows the price, and builds nothing.
@@ -74,7 +74,7 @@ function test_preview()
 
 	news.clear()
 	assert_equal(work(pl, ground(1, 1), ctrl_pressed), null, "preview without roads, result")
-	assert_equal(shown_news(), "[Click a block of a city's grid (6,6)]", "preview without roads, news")
+	assert_equal(shown_news(), "[Click a block of the grid or an area with a road outside it (6,6)]", "preview without roads, news")
 	step()
 	assert_equal(marked_tiles(), "", "preview without roads, marked tiles")
 	assert_map_unchanged(before, money, "preview without roads")

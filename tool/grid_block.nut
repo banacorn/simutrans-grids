@@ -1305,6 +1305,22 @@ function lay_cost(current, key, road, keep_faster)
 // The price of the dearest stone in the pakset, in 1/100 credits.
 const STONE_COST = 100000
 
+// The price of removing the trees and stones on the tile, in 1/100 credits.
+function clearing_cost(tile)
+{
+	local cost = 0
+	foreach (object in tile.get_objects()) {
+		local type = object.get_type()
+		if (type == mo_tree) {
+			cost += tree_desc_x.get_price()
+		}
+		else if (type == mo_groundobj || type == mo_moving_object) {
+			cost += STONE_COST
+		}
+	}
+	return cost
+}
+
 // The price of removing a stop, in 1/100 credits, which scripts cannot read. It is
 // cost_multiply_remove_haus in the pakset's simuconf.tab.
 const REMOVE_STOP_COST = 100000

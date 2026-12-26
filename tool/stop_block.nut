@@ -1111,13 +1111,59 @@ function plan_click(player, ox, oy, last = null)
 	return { block = block, chosen = chosen, pieces = join_stops(block, chosen.stops) }
 }
 
+// About what building the plan of plan_click costs, in 1/100 credits. A temporary piece costs
+// its price and its removal, and on land also the trees and stones there.
+function stops_cost(plan)
+{
+	local block = plan.block
+	local cost = 0
+	foreach (key in plan.pieces) {
+		if (plan.chosen.stops.find(key) != null) {
+			cost += block.stop.get_cost()
+		}
+		else if (block.kinds[key] == ON_ROAD) {
+			cost += block.road_piece.get_cost() + REMOVE_STOP_COST
+		}
+		else {
+			cost += block.extension.get_cost() + REMOVE_STOP_COST + clearing_cost(block.tiles[key])
+		}
+	}
+	return cost
+}
+
+// Mark the places of the stops that a click on the block at (ox,oy) adds, and build nothing.
+// Returns a message for show_refusal: about what the click costs, or why it cannot build.
+function preview_stops(player, ox, oy)
+{
+	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
+		return SILENT
+	}
+	if (get_ops_remaining() < SAVED_OPS) {
+		wait_for_operations()
+	}
+	local plan = plan_click(player, ox, oy)
+	if (typeof plan == "string") {
+		return plan
+	}
+	local cost = 0
+	if (plan != null) {
+		cost = stops_cost(plan)
+		outline = []
+		foreach (key in plan.chosen.stops) outline.append(plan.block.tiles[key])
+		mark_outline()
+	}
+	return "Stops: about " + credits_text(cost)
+}
+
 // The game calls this for a click on the tile at pos. There is no second click, see
-// is_valid_pos.
+// is_valid_pos. With Ctrl, or Command on a Mac, it only shows a preview.
 function do_work(player, pos, end, keys)
 {
 	local ox = pos.x / GRID_STEP * GRID_STEP
 	local oy = pos.y / GRID_STEP * GRID_STEP
-	show_refusal(player, click_stop_block(player, ox, oy), ox, oy)
+	outline = null
+	local text = keys & ctrl_pressed ? preview_stops(player, ox, oy) : click_stop_block(player, ox, oy)
+	show_refusal(player, text, ox, oy)
 	return null
 }
 

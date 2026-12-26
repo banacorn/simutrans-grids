@@ -22,8 +22,6 @@ FROM_REPO = {
         "tool/grid_block_posts/tool.nut",
         "tool/grid_clear_posts/description.tab",
         "tool/grid_clear_posts/tool.nut",
-        "tool/grid_posts/description.tab",
-        "tool/grid_posts/tool.nut",
         "tool/grid_roads/description.tab",
         "tool/grid_roads/tool.nut",
         "tool/grid_station/description.tab",

@@ -235,6 +235,24 @@ function test_lower_tile()
 	assert_second_click(13, 13, 0, "lower tile")
 }
 
+// Two tiles between two railways slope across the ring and are three levels apart, so no single change
+// of one of them lets the other one join it with a single change.
+function test_slopes_apart()
+{
+	assert_equal(command_x(tool_remove_way).work(pl, ground(11, 16), ground(11, 20), "" + wt_rail), null, "open the ring")
+	local rail = way_desc_x.get_available_ways(wt_rail, st_flat)[0]
+	assert_equal(command_x.build_way(pl, ground(10, 18), ground(11, 18), rail, true), null, "railway")
+	raise(11, 17, 3)
+	foreach (y in [16, 17]) {
+		assert_equal(command_x.set_slope(player_x(1), ground(11, y), dir.to_slope(dir.west)), null, "slope")
+	}
+	news.clear()
+	assert_equal(work(pl, ground(13, 13)), null, "slopes apart, result")
+	assert_equal(shown_news(), "", "slopes apart, news")
+	assert_equal(ground(11, 16).has_way(wt_rail) + " " + ground(11, 17).has_way(wt_rail), "true true", "slopes apart, posts")
+	assert_second_click(13, 13, 0, "slopes apart")
+}
+
 // Open the closed ring at (18,11), and raise that tile under its marker.
 function raise_marked_tile(levels = 1)
 {
@@ -288,6 +306,39 @@ function test_marker_with_part_of_money()
 	assert_equal(ground(18, 11).z + " " + ground(18, 11).has_way(wt_rail), "0 true", "all of the money, the high tile")
 }
 
+// Two tiles side by side with markers are three levels higher than the ring and slope across it, and the
+// money is enough for one change of the land, or for two but not for the markers. Neither closes the ring, so
+// the click pays for no change.
+function test_two_markers_with_part_of_money()
+{
+	assert_equal(command_x(tool_remove_way).work(pl, ground(25, 20), ground(25, 23), "" + wt_rail), null, "open the ring")
+	foreach (y in [21, 22]) {
+		raise(25, y, 3)
+		assert_equal(command_x.set_slope(player_x(1), ground(25, y), dir.to_slope(dir.east)), null, "slope")
+		assert_equal(label_x.create(ground(25, y), pl, "east " + y), null, "marker")
+	}
+	foreach (money in [300000, 400000]) {
+		local what = "two markers and " + money
+		local wealth = pl.get_current_net_wealth()
+		pl.book_cash(money - wealth)
+		news.clear()
+		assert_equal(work(pl, ground(13, 13)), null, what + ", result")
+		local left = pl.get_current_net_wealth()
+		pl.book_cash(wealth - money)
+		assert_equal(left, money, what + ", net wealth")
+		assert_equal(shown_news(), "[Tiles where the city can still get out: 2 (18,18)]", what + ", news")
+	}
+
+	news.clear()
+	assert_equal(work(pl, ground(13, 13)), null, "two markers with money, result")
+	assert_equal(shown_news(), "", "two markers with money, news")
+	foreach (y in [21, 22]) {
+		assert_equal(ground(25, y).has_way(wt_rail), true, "two markers with money, posts on (25," + y + ")")
+		assert_equal(ground(25, y).find_object(mo_label).get_text(), "east " + y, "two markers with money, text")
+		assert_equal(command_x(tool_remover).work(pl, ground(25, y)), null, "take the marker away")
+	}
+}
+
 // The preview counts the marker that is placed again: 1 credit for the posts, 2000 for the
 // change and 1000 for the marker.
 function test_marker_price()
@@ -319,6 +370,52 @@ function test_foreign_marker()
 	assert_equal(labels(), "(14,11)@" + pl.nr + "(18,11)@1", "foreign marker, all markers")
 }
 
+// Two tiles side by side are one level higher than the ring and slope across it. (11,22) has a marker of
+// the public player and keeps its land, so (11,23) goes down to the posts on its other side. (18,11) is
+// still open from the test before.
+function test_slope_beside_marker()
+{
+	assert_equal(command_x(tool_remove_way).work(pl, ground(11, 22), ground(11, 24), "" + wt_rail), null, "open the ring")
+	foreach (y in [22, 23]) {
+		raise(11, y, 1)
+		assert_equal(command_x.set_slope(player_x(1), ground(11, y), dir.to_slope(dir.west)), null, "slope")
+	}
+	assert_equal(label_x.create(ground(11, 22), player_x(1), "public"), null, "marker of the public player")
+	local wealth = pl.get_current_net_wealth()
+	news.clear()
+	assert_equal(work(pl, ground(13, 13)), null, "slope beside a marker, result")
+	// in 1/100 credits: two changes for 200000 each and one tile with posts for 100
+	assert_equal(wealth - pl.get_current_net_wealth(), 400100, "slope beside a marker, cost")
+	assert_equal(shown_news(), "[Tiles where the city can still get out: 2 (18,18)]", "slope beside a marker, news")
+	assert_equal(ground(11, 22).has_way(wt_rail) + " " + ground(11, 23).has_way(wt_rail), "false true", "slope beside a marker, posts")
+	assert_equal(ground(11, 23).z + "/" + ground(11, 23).get_slope(), "0/0", "slope beside a marker, land")
+}
+
+// (11,22) is flat, has a marker of the public player, and has a railway on its other side. (11,23) could
+// join (11,24) for less, which is as high, but then (11,22) would stay open. So both go down to it.
+function test_slopes_beside_marker()
+{
+	local public = player_x(1)
+	assert_equal(command_x(tool_remove_way).work(pl, ground(11, 23), ground(11, 25), "" + wt_rail), null, "open the ring")
+	assert_equal(command_x(tool_remover).work(public, ground(11, 22)), null, "take the marker away")
+	for (local i = 0; i < 2; i++) {
+		assert_equal(command_x.set_slope(public, ground(11, 22), slope.all_down_slope), null, "lower the marked tile")
+	}
+	assert_equal(label_x.create(ground(11, 22), public, "public"), null, "marker of the public player")
+	foreach (y in [23, 24]) {
+		raise(11, y, 1)
+		assert_equal(command_x.set_slope(public, ground(11, y), dir.to_slope(dir.west)), null, "slope")
+	}
+	news.clear()
+	assert_equal(work(pl, ground(13, 13)), null, "slopes beside a marker, result")
+	assert_equal(shown_news(), "[Tiles where the city can still get out: 1 (18,18)]", "slopes beside a marker, news")
+	local tiles = ""
+	for (local y = 22; y <= 24; y++) {
+		tiles += ground(11, y).z + "/" + ground(11, y).get_slope() + " " + ground(11, y).has_way(wt_rail) + ", "
+	}
+	assert_equal(tiles, "0/0 true, 0/0 true, 0/0 true, ", "slopes beside a marker, tiles")
+}
+
 function start()
 {
 	load_tool("grid_roads")
@@ -326,6 +423,6 @@ function start()
 	pl.book_cash(100000000000)
 	make_land()
 	run_tests([test_preview, test_steep, test_open_tiles, test_marker, test_run_of_slopes,
-		test_double_ramps, test_low_tile, test_lower_tile, test_marker_without_money, test_marker_with_part_of_money,
-		test_marker_price, test_foreign_marker])
+		test_double_ramps, test_low_tile, test_lower_tile, test_slopes_apart, test_marker_without_money, test_marker_with_part_of_money, test_two_markers_with_part_of_money,
+		test_marker_price, test_foreign_marker, test_slope_beside_marker, test_slopes_beside_marker])
 }

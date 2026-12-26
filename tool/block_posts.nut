@@ -168,8 +168,7 @@ function drop_lonely(player, free, is_outside)
 }
 
 // Work out where a click on the tile at pos needs posts, without changing the map: around its block,
-// or if that has no roads, along the roads of its area. This replaces the function of post_ring.nut,
-// whose do_work calls it.
+// or if that has no roads, along the roads of its area. The do_work of post_ring.nut calls it.
 // Returns a message, or the table of finish_plan.
 function plan_posts(player, pos)
 {

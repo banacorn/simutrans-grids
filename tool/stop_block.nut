@@ -1084,7 +1084,8 @@ function is_same_block(a, b)
 
 // Work out what a click on the block at (ox,oy) builds, without changing anything.
 // last is the plan from before a pause, or null. It is used again if the block is the same.
-// Returns an error message, null if there is no land or no place for another stop, or a table:
+// Returns an error message, SILENT if there is no place for another stop, null if there is no
+// open land, or a table:
 //   block   what read_tiles returned
 //   chosen  the stops, as plan_stops returned them
 //   pieces  the pieces that join them, as join_stops returned them
@@ -1106,7 +1107,7 @@ function plan_click(player, ox, oy, last = null)
 	// One plan only: another one could give a quarter a third stop.
 	local chosen = plan_stops(block)
 	if (chosen.stops.len() == 0) {
-		return null
+		return SILENT
 	}
 	return { block = block, chosen = chosen, pieces = join_stops(block, chosen.stops) }
 }

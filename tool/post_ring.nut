@@ -13,6 +13,10 @@ function map_key(x, y)
 	return y * KEY_STEP + x
 }
 
+// A height that no tile has. The game takes a tile object with this height for the ground, so one
+// object can move over the map. That costs fewer operations than a new one for every tile.
+const NO_HEIGHT = -128
+
 // Whether the block at (ox,oy) has its roads. One other road through it passes at most 2 of
 // its 4 marks, and something in the way of the grid can take one.
 function is_grid_block(ox, oy)
@@ -20,11 +24,18 @@ function is_grid_block(ox, oy)
 	if (ox < 0 || oy < 0 || !square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
 		return false
 	}
-	local count = 0
+	local tile = tile_x(0, 0, NO_HEIGHT)
+	local missing = false
 	foreach (mark in block_marks) {
-		if (square_x(ox + mark[0], oy + mark[1]).get_ground_tile().has_way(wt_road)) count++
+		tile.x = ox + mark[0]
+		tile.y = oy + mark[1]
+		if (tile.has_way(wt_road)) {
+			continue
+		}
+		if (missing) return false
+		missing = true
 	}
-	return count >= 3
+	return true
 }
 
 // The first of the places for the stops of the block at (ox,oy) that has a road, as { x, y }.
@@ -47,8 +58,17 @@ function city_limits(city)
 	return { left = min(a.x, b.x), top = min(a.y, b.y), right = max(a.x, b.x), bottom = max(a.y, b.y) }
 }
 
+// Whether the block at the place (bx,by) in the grid has its roads. known keeps this for each block that
+// was asked for, by its map_key.
+function is_known_block(known, bx, by)
+{
+	local key = by * KEY_STEP + bx
+	if (!(key in known)) known[key] <- is_grid_block(bx * GRID_STEP, by * GRID_STEP)
+	return known[key]
+}
+
 // Whether the tile (x,y) is in a block of a grid, or inside one of the limits in others, a list of
-// city_limits. known keeps for each block whether it has its roads, by the map_key of its place.
+// city_limits. known is that of is_known_block.
 function is_foreign(others, known, x, y)
 {
 	foreach (limits in others) {
@@ -56,15 +76,14 @@ function is_foreign(others, known, x, y)
 	}
 	local bx = x / GRID_STEP
 	local by = y / GRID_STEP
+	// asking known here saves a call for nearly every tile
+	local key = by * KEY_STEP + bx
+	if (key in known ? known[key] : is_known_block(known, bx, by)) return true
 	// a tile on an outer road is in the blocks on both sides of it
-	for (local j = y % GRID_STEP == 0 ? by - 1 : by; j <= by; j++) {
-		for (local i = x % GRID_STEP == 0 ? bx - 1 : bx; i <= bx; i++) {
-			local key = map_key(i, j)
-			if (!(key in known)) known[key] <- is_grid_block(i * GRID_STEP, j * GRID_STEP)
-			if (known[key]) return true
-		}
-	}
-	return false
+	local on_x = x % GRID_STEP == 0
+	if (on_x && is_known_block(known, bx - 1, by)) return true
+	if (y % GRID_STEP != 0) return false
+	return is_known_block(known, bx, by - 1) || (on_x && is_known_block(known, bx - 1, by - 1))
 }
 
 // The border posts of pak192.comic, which the game treats as a kind of track that nothing
@@ -343,23 +362,43 @@ function plan_changes(player, plan)
 	}
 }
 
-// Add the tile (x,y) to the table free, by its map_key, if it is on the map and can get posts:
-// { x, y, tile, z, slope }. z and slope are the land as planned.
-function add_free_tile(free, x, y)
+// The tiles of lines that can get posts and have none, as { x, y, tile, z, slope } by map_key.
+// z and slope are the land as planned. lines is a list of
+// { x, y, dx, dy, count }: count tiles from (x,y) in steps of (dx,dy). All of them are on the map.
+function find_free(lines)
 {
-	local key = map_key(x, y)
-	if (key in free || x < 0 || y < 0) {
-		return
+	local free = {}
+	// These move from tile to tile.
+	local tile = tile_x(0, 0, NO_HEIGHT)
+	local square = square_x(0, 0)
+	local objects = tile_object_list_x(0, 0, NO_HEIGHT)
+	foreach (line in lines) {
+		local x = line.x
+		local y = line.y
+		local dx = line.dx
+		local dy = line.dy
+		for (local i = line.count; i > 0; i--) {
+			tile.x = x
+			tile.y = y
+			// land without a way or a station
+			if (tile.is_empty()) {
+				objects.x = x
+				objects.y = y
+				if (objects.get_count() == 0 || is_free(tile)) {
+					square.x = x
+					square.y = y
+					local ground = square.get_ground_tile()
+					free[y * KEY_STEP + x] <- { x = x, y = y, tile = ground, z = ground.z, slope = ground.get_slope() }
+				}
+			}
+			x += dx
+			y += dy
+		}
 	}
-	local square = square_x(x, y)
-	if (!square.is_valid()) {
-		return
-	}
-	local tile = square.get_ground_tile()
-	if (is_free(tile)) free[key] <- { x = x, y = y, tile = tile, z = tile.z, slope = tile.get_slope() }
+	return free
 }
 
-// Work out how to put posts on the tiles of free, which add_free_tile added, without changing the
+// Work out how to put posts on the tiles of free, which find_free found, without changing the
 // map. road is a tile { x, y } with a road, for can_pay. Returns a table:
 //   posts    the kind of posts
 //   free     the tiles that need posts and have none, by map_key

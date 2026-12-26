@@ -737,6 +737,27 @@ function finish_plan(player, posts, free, road, is_outside)
 	return plan
 }
 
+// The straight lines of posts that join all tiles of the plan, as [first, last].
+function find_lines(plan)
+{
+	local lines = []
+	foreach (spots in [plan.free, plan.posted]) {
+		foreach (spot in spots) {
+			if (spot.east && !spot.west) {
+				local last = spot.east
+				while (last.east) last = last.east
+				lines.append([spot, last])
+			}
+			if (spot.south && !spot.north) {
+				local last = spot.south
+				while (last.south) last = last.south
+				lines.append([spot, last])
+			}
+		}
+	}
+	return lines
+}
+
 // The marker of the player on the tile, or null.
 function own_marker(player, tile)
 {
@@ -772,6 +793,7 @@ function build_posts(player, plan)
 {
 	// A tile object keeps its height when the land changes, so look the tiles up each time.
 	local tile_at = @(spot) square_x(spot.x, spot.y).get_ground_tile()
+	local complete = true
 	// the last change of each tile, because the plan can change a tile twice
 	local last_changes = {}
 	local marked = false
@@ -785,6 +807,7 @@ function build_posts(player, plan)
 	// price on every click. So then the land changes only if there is money for the whole click.
 	if (marked && !can_pay(player, posts_cost(player, plan), plan.road)) {
 		changes = []
+		complete = false
 	}
 	// the texts of the player's markers that are taken away
 	local texts = {}
@@ -798,15 +821,32 @@ function build_posts(player, plan)
 			command_x(tool_remover).work(player, tile_at(spot))
 		}
 		foreach (s in change.calls) {
-			if (command_x.set_slope(player, tile_at(spot), s) != null) break
+			if (command_x.set_slope(player, tile_at(spot), s) != null) {
+				complete = false
+				break
+			}
 		}
 		if (spot in texts && last_changes[spot] == change) label_x.create(tile_at(spot), player, texts[spot])
 	}
-	foreach (spots in [plan.free, plan.posted]) {
-		foreach (spot in spots) {
-			if (spot.east) command_x.build_way(player, tile_at(spot), tile_at(spot.east), plan.posts, true)
-			if (spot.south) command_x.build_way(player, tile_at(spot), tile_at(spot.south), plan.posts, true)
+	local build_way = command_x.build_way
+	foreach (line in find_lines(plan)) {
+		local first = line[0]
+		local last = line[1]
+		local start = coord3d(first.x, first.y, first.z)
+		if (build_way(player, start, coord3d(last.x, last.y, last.z), plan.posts, true) == null) {
+			continue
 		}
+		// Something is in the way of a part of the line, so build what is possible.
+		complete = false
+		local east = first.y == last.y
+		while (first != last) {
+			local next = east ? first.east : first.south
+			build_way(player, tile_at(first), tile_at(next), plan.posts, true)
+			first = next
+		}
+	}
+	if (complete) {
+		return plan.open
 	}
 	local open = 0
 	foreach (spot in plan.free) {

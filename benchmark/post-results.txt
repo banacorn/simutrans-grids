@@ -10,3 +10,9 @@ hills area beside the grid: 8012 credits, 30537 operations, posts: +12
 hills area with the most road: 12017 credits, 52427 operations, posts: +17
 hills remove from an area: 23 credits, 18690 operations, posts: -23
 hills remove from a block: 40 credits, 16521 operations, posts: -40
+rough block by itself: 72055 credits, 235407 operations, posts: +55
+rough block beside it: 16022 credits, 46251 operations, posts: +22
+rough area beside the grid: 26015 credits, 54929 operations, posts: +15
+rough area with the most road: 46024 credits, 115084 operations, posts: +24
+rough remove from an area: 24 credits, 19403 operations, posts: -24
+rough remove from a block: 40 credits, 16520 operations, posts: -40

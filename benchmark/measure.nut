@@ -137,12 +137,27 @@ function busiest_area()
 	return best
 }
 
+// Short waves up to 5 levels high, and flat land at the edge of a 40x40 map. Many neighbouring tiles slope in
+// different directions.
+function raise_waves()
+{
+	for (local level = 1; level <= 5; level++) {
+		for (local y = 3; y <= 37; y++) {
+			for (local x = 3; x <= 37; x++) {
+				local height = 2.5 + 1.8 * sin(x * 0.4) * cos(y * 0.45) + sin((x + 2 * y) * 0.3)
+				if (height >= level) command_x.grid_raise(player_x(1), ground(x, y))
+			}
+		}
+	}
+}
+
 // Click with the border post tool of a block on a block by itself, on a second one beside it, and
 // on two areas with a road out of the grid: where it leaves the grid, and where it is longest. Then click with the removing tool on an area and on a
 // block. Print what each click costs.
 function measure_post_tool(terrain)
 {
 	if (terrain == "hills") raise_hills()
+	if (terrain == "rough") raise_waves()
 	load_tool("grid_roads")
 	local click = function(name, x, y) {
 		local before = count_posts()

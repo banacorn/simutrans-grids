@@ -9,8 +9,8 @@ scenario.short_description = "Grid tool tests: border posts and other cities"
 scenario.author = "grids"
 scenario.version = "1"
 
-// A town with a grid, a second town without one, whose street is in reach of the first, and a
-// block without a town, which a road joins to the first grid.
+// A town with a grid, a second town without one, and a block without a town, which a road joins to
+// the first grid.
 function test_other_cities()
 {
 	found_town(0, 0)
@@ -23,9 +23,12 @@ function test_other_cities()
 	local road = way_desc_x.get_available_ways(wt_road, st_flat)[0]
 	assert_equal(command_x.build_road(pl, ground(12, 6), ground(24, 6), road, true, true), null, "road between the grids")
 
-	load_tool("grid_posts")
-	assert_equal(work(pl, ground(1, 1)), null, "result")
-	assert_equal(posts_in_town(other), "", "posts in the second town")
+	load_tool("grid_block_posts")
+	// the first grid, and the two areas of the road
+	local clicks = [[1, 1], [13, 3], [19, 3]]
+	foreach (pos in clicks) {
+		assert_equal(work(pl, ground(pos[0], pos[1])), null, "result at (" + pos[0] + "," + pos[1] + ")")
+	}
 
 	// the ring of the first grid, and both sides of the road to the second one
 	local rows = empty_rows()
@@ -37,12 +40,14 @@ function test_other_cities()
 	put(rows, 13, 5, "3AAAAAAAAA8")
 	put(rows, 13, 7, "6AAAAAAAAA8")
 	assert_posts(rows, "other cities")
-	assert_second_click(1, 1, 0, "other cities")
+	foreach (pos in clicks) {
+		assert_second_click(pos[0], pos[1], 0, "other cities, (" + pos[0] + "," + pos[1] + ")")
+	}
 }
 
 // After the player rotates the map, the first corner of a town's limits can be the larger one
 // on either axis. Scripts cannot rotate the map, so stand-ins with swapped corners take the
-// place of the towns. Another click still puts no posts around the second town.
+// place of the towns. A click on the street of the second town still puts no posts there.
 function test_rotated_limits()
 {
 	local real = city_list_x
@@ -59,7 +64,13 @@ function test_rotated_limits()
 			list.append({ x = town.x, y = town.y, get_pos_nw = @() first, get_pos_se = @() second })
 		}
 		::city_list_x <- @() list
-		assert_second_click(1, 1, 0, "corners swapped on" + (swap.x ? " x" : "") + (swap.y ? " y" : ""))
+		local what = "corners swapped on" + (swap.x ? " x" : "") + (swap.y ? " y" : "")
+		local before = map_state()
+		local money = pl.get_current_net_wealth()
+		news.clear()
+		assert_equal(work(pl, ground(7, 30)), null, what + ", result")
+		assert_equal(shown_news(), "[Click a block of the grid or an area with a road outside it (6,30)]", what + ", news")
+		assert_map_unchanged(before, money, what)
 	}
 	::city_list_x <- real
 }

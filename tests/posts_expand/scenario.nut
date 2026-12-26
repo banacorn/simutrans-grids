@@ -24,7 +24,7 @@ function make_land()
 	raise(25, 19, 1)
 	assert_equal(command_x.set_slope(player_x(1), ground(25, 18), dir.to_slope(dir.south)), null, "first ramp")
 	assert_equal(command_x.set_slope(player_x(1), ground(25, 20), dir.to_slope(dir.north)), null, "second ramp")
-	load_tool("grid_posts")
+	load_tool("grid_block_posts")
 	assert_equal(work(pl, ground(13, 13)), null, "posts of the town")
 }
 
@@ -63,7 +63,7 @@ function test_new_block()
 	put(rows, 11, 25, "3AAAAAAAAAAAAA8")
 	assert_posts(rows, "new block")
 
-	load_tool("grid_posts")
+	load_tool("grid_block_posts")
 	news.clear()
 	assert_equal(work(pl, ground(25, 13)), null, "two blocks, result")
 	assert_equal(shown_news(), "", "two blocks, news")

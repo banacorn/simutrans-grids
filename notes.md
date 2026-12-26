@@ -163,6 +163,19 @@ All of the saved credits come from the height of the station. Neighbouring stati
 
 The tool was also compared with a search through all heights on 120 rounds of random land. It built 428 stations and refused 276 blocks, always with the fewest ends left out and the fewest slope changes, and at the price that it had worked out. The script for that is not in the repository.
 
+The `cheaper-block-posts` branch made a click of the border post tool of a block cost **16,528 credits and 17,859 operations** on average, down from 17,861 credits and 63,664 operations. `make benchmark` measures it on 12 clicks, 4 on each kind of land, and `benchmark/post-results.txt` has every click. A slope change costs 2,000 credits on this map.
+
+| Clicks | Credits before | Credits after | Change | Operations before | Operations after | Change |
+|---|---|---|---|---|---|---|
+| Flat | 28 | 28 | 0.0% | 22,886 | 7,814 | −65.9% |
+| Hills | 13,526 | 13,526 | 0.0% | 55,188 | 14,637 | −73.5% |
+| Rough land | 40,029 | 36,029 | −10.0% | 112,918 | 31,126 | −72.4% |
+| All 12 | 17,861 | 16,528 | −7.5% | 63,664 | 17,859 | −71.9% |
+
+The credits fall because the tool starts with the tiles that need only one change of the land. On 18 random maps with 144 clicks, it changed no more tiles than those on which no posts could lead to a neighbour, but for one click. So fewer changes are possible only if the tool also changes tiles that get no posts: moving a corner of the land costs 10,000 credits in place of 25,000 in a new game, but it changes four tiles, also some on the roads or outside the ring.
+
+On 360 rings on random broken land, with cliffs, railways, elevated tracks and markers of another player, 2,599 tiles stayed open in place of 2,743, for 19% less. In 140 of them fewer tiles stayed open than before, and in 31 more. The scripts for these maps are not in the repository.
+
 ## Keeping it fast
 
 After the first click, which also works out the grid, a click is instant if two things hold: at least 40,000 operations are left when `save_operations` looks, a few operations after the click, which is normal while the tool is selected, and the planning leaves enough of them for the building. Fewer operations than now do not make such a click faster. Before building, `has_operations` reserves 300 operations for the check and setup, 80 for each road command (including removals) and 35 for each slope change. The plan lists the commands, so the reserve also covers lines split by gaps or by roads of another type.

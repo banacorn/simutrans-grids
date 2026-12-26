@@ -711,7 +711,8 @@ function change_station_land(player, plan)
 	return null
 }
 
-// Work out what building the station in the block at (ox,oy) needs, without changing the map.
+// Work out what building the station in the block at (ox,oy) needs, without changing the map
+// and without looking at the player's money.
 // Returns null if the station cannot be built and the tool stays silent, a message for the
 // news line, or a table for build_station:
 //   lines      the lines of track to lay
@@ -719,7 +720,7 @@ function change_station_land(player, plan)
 //   temporary  the places of the temporary platforms, or none if no platform is missing
 //   signals    the signals to build, as { spot, kind }, with their number of calls in
 //              signal_calls and their price in signal_cost
-function plan_station(player, ox, oy, turned)
+function design_station(player, ox, oy, turned)
 {
 	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
 		return null
@@ -784,15 +785,22 @@ function plan_station(player, ox, oy, turned)
 		// only the first call costs money
 		signal_cost += kind.get_cost()
 	}
-	local plan = {
+	return {
 		ox = ox, oy = oy, rail = rail, platform = platform, layout = layout, lines = lines,
 		platforms = land.platforms ? 0 : 18, temporary = land.platforms ? [] : layout.temporary, signals = signals,
 		signal_calls = signal_calls, signal_cost = signal_cost,
 		height = shape.height, spots = shape.spots, level_ends = shape.level_ends, changes = shape.changes, change_count = shape.count,
 		zs = land.zs, slopes = land.slopes, rails = rails, clearing = land.clearing
 	}
+}
+
+// The plan of design_station for a click that builds, or null if the player does not have the
+// money for it.
+function plan_station(player, ox, oy, turned)
+{
+	local plan = design_station(player, ox, oy, turned)
 	// Player 1 is public, and the game does not limit its money.
-	if (player.nr == 1) {
+	if (typeof plan != "table" || player.nr == 1) {
 		return plan
 	}
 	// a finished station costs nothing, also for a player in debt
@@ -954,22 +962,45 @@ function click_station(player, ox, oy, turned)
 	}
 }
 
+// Mark the track tiles of the station in the block at (ox,oy), and build nothing.
+// Returns a message for the news line: about what the station costs, or why it cannot be built.
+// The result is null if the tool stays silent about that.
+function preview_station(player, ox, oy, turned)
+{
+	save_operations()
+	local plan = design_station(player, ox, oy, turned)
+	if (typeof plan != "table") {
+		return plan
+	}
+	outline = []
+	foreach (key, d in plan.layout.dirs) {
+		outline.append(square_x(ox + key % ROW - 1, oy + key / ROW - 1).get_ground_tile())
+	}
+	mark_outline()
+	return "Train station: about " + credits_text(station_cost(plan))
+}
+
 // The game calls this for a click on the tile at pos. There is no second click, see
-// is_valid_pos. With Shift, the station is turned by 90 degrees.
+// is_valid_pos. With Shift, the station is turned by 90 degrees. With Ctrl, or Command on a
+// Mac, it only shows a preview.
 // This always returns null, because the game shows any other result in a window. Messages
 // go to the news line.
 function do_work(player, pos, end, keys)
 {
 	local ox = pos.x / GRID_STEP * GRID_STEP
 	local oy = pos.y / GRID_STEP * GRID_STEP
-	show_refusal(player, click_station(player, ox, oy, (keys & shift_pressed) != 0), ox, oy)
+	outline = null
+	local turned = (keys & shift_pressed) != 0
+	local text = keys & ctrl_pressed ? preview_station(player, ox, oy, turned) : click_station(player, ox, oy, turned)
+	show_refusal(player, text, ox, oy)
 	return null
 }
 
 // The game calls this all the time while the tool is selected. Works the layouts out before the
-// first click needs them.
+// first click needs them. This replaces the function of grid_block.nut.
 function step()
 {
+	restore_outline()
 	prepare_station(false)
 	prepare_station(true)
 }

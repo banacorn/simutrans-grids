@@ -1305,6 +1305,22 @@ function lay_cost(current, key, road, keep_faster)
 // The price of the dearest stone in the pakset, in 1/100 credits.
 const STONE_COST = 100000
 
+// The price of removing the trees and stones on the tile, in 1/100 credits.
+function clearing_cost(tile)
+{
+	local cost = 0
+	foreach (object in tile.get_objects()) {
+		local type = object.get_type()
+		if (type == mo_tree) {
+			cost += tree_desc_x.get_price()
+		}
+		else if (type == mo_groundobj || type == mo_moving_object) {
+			cost += STONE_COST
+		}
+	}
+	return cost
+}
+
 // The price of removing a stop, in 1/100 credits, which scripts cannot read. It is
 // cost_multiply_remove_haus in the pakset's simuconf.tab.
 const REMOVE_STOP_COST = 100000
@@ -1642,20 +1658,19 @@ function choose_road(ox, oy)
 	return slowest != null ? slowest : "No road can be built on the ground now"
 }
 
-// The block that the last preview marked, as { x, y } of its tile (0,0), or null.
+// The tiles that the last preview marked, or null.
 outline <- null
 
 // Whether the game may have removed the markers of the outline.
 outline_lost <- false
 
-// Put a marker on the road tiles of the block of the last preview. Only tools with
+// Put a marker on the tiles of the last preview. Only tools with
 // type=two_click have mark_tile. The game removes the markers at the next click, or when
 // the player chooses another tool.
 function mark_outline()
 {
-	foreach (key in grid_road_keys) {
-		local kind = grid_kinds[key]
-		mark_tile(square_x(outline.x + kind.x, outline.y + kind.y).get_ground_tile())
+	foreach (tile in outline) {
+		mark_tile(tile)
 	}
 }
 
@@ -1668,8 +1683,8 @@ function init(player)
 	return true
 }
 
-// The game calls this all the time while the tool is selected.
-function step()
+// Put the markers of the last preview back if the game has removed them.
+function restore_outline()
 {
 	if (outline_lost) {
 		outline_lost = false
@@ -1677,6 +1692,12 @@ function step()
 			mark_outline()
 		}
 	}
+}
+
+// The game calls this all the time while the tool is selected.
+function step()
+{
+	restore_outline()
 }
 
 // The game asks this for every click. 1 means that one click is enough.
@@ -1705,7 +1726,12 @@ function preview_block(player, ox, oy)
 	if (typeof plan == "string") {
 		return plan
 	}
-	outline = { x = ox, y = oy }
+	// The game cannot pause a script inside map(), so this is a loop.
+	outline = []
+	foreach (key in grid_road_keys) {
+		local kind = grid_kinds[key]
+		outline.append(square_x(ox + kind.x, oy + kind.y).get_ground_tile())
+	}
 	mark_outline()
 	local middle = square_x(ox + GRID_STEP / 2, oy + GRID_STEP / 2).get_ground_tile()
 	show_news(player, "Grid block: about " + credits_text(estimate_cost(plan)), middle)

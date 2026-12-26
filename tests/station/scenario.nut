@@ -944,11 +944,60 @@ function test_tree_on_left_out_end()
 	for (local y = 3; y <= 6; y++) assert_equal(command_x.set_slope(player_x(1), ground(5, y), slope.all_down_slope), null, "level again")
 }
 
+// A click with Ctrl marks the track tiles of the station and shows its price, also without the
+// money for it, and builds nothing. The price is what the click without Ctrl costs.
+function test_preview()
+{
+	foreach (turned in [false, true]) {
+		raise(LEFT + 4, TOP + 5, 1)
+		plant_tree(LEFT + 5, TOP + 6)
+		local what = turned ? "turned preview" : "preview"
+		local keys = turned ? shift_pressed : 0
+		local wealth = pl.get_current_net_wealth()
+		pl.book_cash(10000 - wealth)
+		local before = map_state()
+		local money = pl.get_current_net_wealth()
+		local text = preview(LEFT + 1, TOP + 1, keys)
+		assert_map_unchanged(before, money, what)
+		pl.book_cash(wealth - 10000)
+		local tiles = track_tiles().map(@(p) place(p[0], p[1], turned))
+		sleep()
+		tiles.sort(@(a, b) a[1] != b[1] ? a[1] <=> b[1] : a[0] <=> b[0])
+		local expected = tiles.reduce(@(list, p) list + "(" + (LEFT + p[0]) + "," + (TOP + p[1]) + ")", "")
+		assert_equal(marked_tiles(), expected, what + ", marked tiles")
+
+		// The game removes the markers and calls init, and later step.
+		markers.clear()
+		init(pl)
+		assert_equal(marked_tiles(), "", what + ", marked tiles after init")
+		step()
+		assert_equal(marked_tiles(), expected, what + ", marked tiles after step")
+
+		money = pl.get_current_net_wealth()
+		assert_equal(station_at(1, 1, keys, what), null, what + ", result of the click")
+		assert_equal(text, "null: Train station: about " + credits_text(money - pl.get_current_net_wealth()) + " (18,18)", what + ", text")
+		init(pl)
+		step()
+		assert_equal(marked_tiles(), "", what + ", marked tiles after the click")
+		assert_equal(preview(LEFT + 1, TOP + 1, keys), "null: Train station: about 0 credits (18,18)", what + ", finished station")
+		remove_station(turned)
+		level_block()
+	}
+
+	// what keeps a click from building
+	local pick = pick_platform
+	::pick_platform <- @() "No platform for a train station can be built now"
+	assert_equal(preview(LEFT + 1, TOP + 1), "null: No platform for a train station can be built now (18,18)", "no platform, preview")
+	::pick_platform <- pick
+	assert_equal(marked_tiles(), "", "no platform, marked tiles")
+	assert_equal(preview(37, 37), "null: ", "off the map, preview")
+}
+
 function start()
 {
 	// in 1/100 credits: enough for the stations of all tests
 	pl.book_cash(100000000000)
 	load_tool("grid_station")
 	run_tests([test_station, test_turned, test_slopes, test_ends, test_other_heights, test_left_out, test_steep, test_track, test_pauses, test_money, test_messages, test_in_the_way, test_below_zero, test_water,
-		test_public_player, test_signals, test_pre_signals, test_cheapest_height, test_cliff_at_end, test_tree_on_left_out_end])
+		test_public_player, test_signals, test_pre_signals, test_cheapest_height, test_cliff_at_end, test_tree_on_left_out_end, test_preview])
 }

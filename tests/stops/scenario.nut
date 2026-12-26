@@ -15,6 +15,15 @@ flat <- "0.0.0.0.0.0.0.0.0.0.0.0.0."
 
 const MEDIUM = "road_busstop1845medium_post"
 
+// A block without roads has open land, but no stop has a place there. So a preview stays silent, as
+// a click does.
+function test_no_place()
+{
+	load_tool("grid_stops")
+	assert_equal(preview(1, 1), "null: ", "no place, preview")
+	assert_equal(marked_tiles(), "", "no place, marked tiles")
+}
+
 // A block without stops gets one in the middle of each quarter, as one station.
 function test_empty_block()
 {
@@ -326,12 +335,44 @@ function test_no_usual_stop()
 	::building_desc_x <- descs
 }
 
+// A click with Ctrl marks the places of the new stops and shows their price, and builds nothing.
+// The price is what the click without Ctrl costs.
+function test_preview()
+{
+	build_block_with(0, 0, MEDIUM)
+	local before = map_state()
+	local money = pl.get_current_net_wealth()
+	assert_equal(preview(1, 1), "null: Stops: about 19,800 credits (6,6)", "preview, text")
+	assert_map_unchanged(before, money, "preview")
+	assert_equal(marked_tiles(), "(9,3)(3,9)(9,9)", "preview, marked tiles")
+
+	// The game removes the markers and calls init, and later step.
+	markers.clear()
+	init(pl)
+	assert_equal(marked_tiles(), "", "preview, marked tiles after init")
+	step()
+	assert_equal(marked_tiles(), "(9,3)(3,9)(9,9)", "preview, marked tiles after step")
+
+	assert_equal(stop_at(1, 1, "preview"), null, "preview, result of the click")
+	assert_equal((money - pl.get_current_net_wealth()) / 100, 19800, "preview, credits")
+	init(pl)
+	step()
+	assert_equal(marked_tiles(), "", "preview, marked tiles after the click")
+	assert_equal(preview(1, 1), "null: Stops: about 0 credits (6,6)", "full block, preview")
+	assert_equal(marked_tiles(), "", "full block, marked tiles")
+
+	// what keeps a click from building: test_two_stations left this block
+	assert_equal(preview(13, 25), "null: There are two different stations in this block (18,30)", "two stations, preview")
+	assert_equal(marked_tiles(), "", "two stations, marked tiles")
+	assert_equal(preview(37, 37), "null: ", "off the map, preview")
+}
+
 function start()
 {
 	load_tool("grid_roads")
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
-	run_tests([test_empty_block, test_missing_stops, test_refused_piece, test_no_extension, test_two_stations, test_no_pause,
+	run_tests([test_no_place, test_empty_block, test_missing_stops, test_refused_piece, test_no_extension, test_two_stations, test_no_pause,
 		test_city_car, test_cost, test_changed_map, test_pause, test_too_much, test_refused_removal,
-		test_no_usual_stop])
+		test_no_usual_stop, test_preview])
 }

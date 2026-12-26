@@ -872,7 +872,6 @@ function new_posts(plan)
 // About what building the plan costs, in 1/100 credits.
 function posts_cost(player, plan)
 {
-	local tree_cost = tree_desc_x.get_price()
 	local cost = 0
 	local markers = {}
 	foreach (change in plan.changes) {
@@ -884,16 +883,7 @@ function posts_cost(player, plan)
 	}
 	cost += markers.len() * MARKER_COST
 	foreach (tile in new_posts(plan)) {
-		cost += plan.posts.get_cost()
-		foreach (object in tile.get_objects()) {
-			local type = object.get_type()
-			if (type == mo_tree) {
-				cost += tree_cost
-			}
-			else if (type == mo_groundobj || type == mo_moving_object) {
-				cost += STONE_COST
-			}
-		}
+		cost += plan.posts.get_cost() + clearing_cost(tile)
 	}
 	return cost
 }
@@ -902,15 +892,6 @@ function posts_cost(player, plan)
 function open_text(count)
 {
 	return "Tiles where the city can still get out: " + count
-}
-
-// Put a marker on the tiles of the last preview, which this tool keeps in outline. This
-// replaces the function of grid_block.nut, whose step calls it after a pause.
-function mark_outline()
-{
-	foreach (tile in outline) {
-		mark_tile(tile)
-	}
 }
 
 // The game calls this for a click on the tile at pos. There is no second click, see

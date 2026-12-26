@@ -47,7 +47,12 @@ function test_stops_on_hills()
 	::stop_reach <- @() 2
 	foreach (block in blocks) {
 		local what = "block (" + block.left + "," + block.top + ")"
+		local text = preview(block.left + 1, block.top + 1)
+		assert_equal(block_stations(block.left, block.top), "", what + ", stations after the preview")
+		local money = pl.get_current_net_wealth()
 		assert_equal(stop_at(block.left + 1, block.top + 1, what), null, what + ", result")
+		assert_equal(text, "null: Stops: about " + credits_text(money - pl.get_current_net_wealth())
+			+ " (" + (block.left + 6) + "," + (block.top + 6) + ")", what + ", preview")
 		assert_equal(block_stations(block.left, block.top), block.stations, what + ", stations")
 	}
 }

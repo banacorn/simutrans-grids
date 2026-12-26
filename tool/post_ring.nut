@@ -1,5 +1,6 @@
-// Puts border posts around the grid of a city, so that the city cannot grow out of it.
-// grids.md describes it. tool/grid_posts/tool.nut includes this file after grid_block.nut.
+// The logic that the border post tools share: where posts can stand, how the land changes for them,
+// what they cost, and how they are built. grids.md describes it. The tools include this file after
+// grid_block.nut, and block_posts.nut after it.
 
 // The places for the stops of a block, in block coordinates. They are roads in a block of
 // either direction and beside a train station, and no other block has them.

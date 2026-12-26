@@ -103,6 +103,8 @@ function test_tunnel()
 	raise(25, 11, 1)
 	foreach (y in [12, 13]) raise(25, y, 1)
 	settings.get_way_height_clearance <- @() 2
+	// the game goes by the setting of the map, so do not ask it
+	::find_call <- @(plan, key, spot, z, s) null
 	// 2 tiles with posts for 1 credit each: (25,12) and (25,13)
 	assert_open_tiles(2, "2", "tunnel")
 	assert_equal(post_tile(25, 11), "2/0 false", "tunnel, the corner")

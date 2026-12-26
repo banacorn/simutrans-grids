@@ -96,88 +96,214 @@ function choose_posts()
 	return "No border posts can be built now"
 }
 
-// The four neighbours of a tile, as [x, y, direction].
-post_sides <- [[0, -1, dir.north], [1, 0, dir.east], [0, 1, dir.south], [-1, 0, dir.west]]
+// The four neighbours of a tile, as [x, y, step of the map_key, slope that climbs towards it]. The
+// one at the place i is opposite to the one at i ^ 2.
+post_sides <- [[0, -1, -KEY_STEP, dir.to_slope(dir.north)], [1, 0, 1, dir.to_slope(dir.east)],
+	[0, 1, KEY_STEP, dir.to_slope(dir.south)], [-1, 0, -1, dir.to_slope(dir.west)]]
+const NORTH = 0
+const EAST = 1
+const SOUTH = 2
+const WEST = 3
 
-// The height of the edge of a tile on its side d, one of the four directions. land has the
-// height z and the slope of the tile. Returns null if posts cannot leave the tile there: it
-// has to be flat, or slope straight towards d or away from it.
-function edge_height(land, d)
-{
-	local s = land.slope
-	local up = dir.to_slope(d)
-	local down = dir.to_slope(dir.backward(d))
+// The slopes on which posts can stand: flat land, and ramps of one or two levels. For each of the
+// post_sides, how many levels the edge of the tile there is above its height, or null if posts cannot
+// leave the tile there.
+post_edges <- { [slope.flat] = [0, 0, 0, 0] }
+foreach (i, side in post_sides) {
 	// a ramp of two levels has twice the slope of a ramp of one level
-	if (s == slope.flat || s == down || s == 2 * down) {
-		return land.z
+	foreach (levels in [1, 2]) {
+		local edges = [null, null, null, null]
+		edges[i] = levels
+		edges[i ^ 2] = 0
+		post_edges[levels * side[3]] <- edges
 	}
-	if (s == 2 * up) {
-		return land.z + 2
-	}
-	return s == up ? land.z + 1 : null
 }
 
-// Whether the game can lay posts from the tile a to the tile b beside it, on its side d.
-function can_join(a, b, d)
+// A tile for posts, or one beside it with posts of the player. Making an instance costs fewer
+// operations than making a table.
+class post_spot
 {
-	local height = edge_height(a, d)
-	return height != null && height == edge_height(b, dir.backward(d))
+	x = 0
+	y = 0
+	z = 0             // the land as planned
+	slope = 0
+	things = false    // whether something is on it, such as a tree or a marker
+	fixed = false     // whether it has to keep its land
+	east = null       // the neighbour in the east that it is joined to
+	south = null      // and the one in the south
+	west = false      // whether it is joined to its neighbour in the west
+	north = false     // and to the one in the north
+	alone = null      // see is_alone
+	ground = 0        // the height of the land now
+	changed = false   // whether the plan changes the land
+
+	constructor(_x, _y, _z, _slope)
+	{
+		x = _x
+		y = _y
+		z = _z
+		slope = _slope
+		ground = _z
+	}
 }
 
-// The neighbour of a tile on one of the post_sides, as { x, y, z, slope }, if posts can join it:
-// a free tile of the plan, with its planned land, or a tile with posts of the player. Otherwise
-// null.
-function post_neighbour(player, plan, spot, side)
+// Whether the game can lay posts from the tile a to the tile b beside it, on its side i.
+function can_join(a, b, i)
 {
+	if (!(a.slope in post_edges) || !(b.slope in post_edges)) {
+		return false
+	}
+	local from = post_edges[a.slope][i]
+	local to = post_edges[b.slope][i ^ 2]
+	return from != null && to != null && a.z + from == b.z + to
+}
+
+// Whether posts can lead from the tile to a neighbour as planned.
+function is_joined(spot)
+{
+	return spot.east || spot.west || spot.south || spot.north
+}
+
+// Join the tile spot to its neighbour other on the side i.
+function join_spots(spot, other, i)
+{
+	if (i == EAST) {
+		spot.east = other
+		other.west = true
+	}
+	else if (i == SOUTH) {
+		spot.south = other
+		other.north = true
+	}
+	else if (i == WEST) {
+		other.east = spot
+		spot.west = true
+	}
+	else {
+		other.south = spot
+		spot.north = true
+	}
+}
+
+// Take the tile with this map_key apart from all its neighbours.
+function part_spot(plan, key, spot)
+{
+	if (spot.east) spot.east.west = false
+	if (spot.south) spot.south.north = false
+	if (spot.west) (key - 1 in plan.free ? plan.free : plan.posted)[key - 1].east = null
+	if (spot.north) (key - KEY_STEP in plan.free ? plan.free : plan.posted)[key - KEY_STEP].south = null
+	spot.east = null
+	spot.south = null
+	spot.west = false
+	spot.north = false
+}
+
+// If the neighbour on the side i of the tile has posts of the player, add it to plan.posted, and
+// join the two if posts can lead there. The neighbour is not in plan.free.
+function join_posted(player, plan, key, spot, i)
+{
+	local side = post_sides[i]
 	local x = spot.x + side[0]
 	local y = spot.y + side[1]
-	local key = map_key(x, y)
-	if (key in plan.free) {
-		return plan.free[key]
+	key += side[2]
+	if (!(key in plan.posted)) {
+		local tile = square_x(x, y).get_ground_tile()
+		if (!has_own_posts(player, tile)) {
+			return
+		}
+		plan.posted[key] <- post_spot(x, y, tile.z, tile.get_slope())
 	}
-	local square = square_x(x, y)
-	if (x < 0 || y < 0 || !square.is_valid()) {
-		return null
-	}
-	local tile = square.get_ground_tile()
-	return has_own_posts(player, tile) ? { x = x, y = y, z = tile.z, slope = tile.get_slope() } : null
+	local other = plan.posted[key]
+	if (can_join(spot, other, i)) join_spots(spot, other, i)
 }
 
-// Whether the tile can be joined to one of its neighbours as planned.
-function is_joined(player, plan, spot)
+// Join all tiles of plan.free to the tiles beside them that posts can reach as the land is: other
+// tiles of plan.free, and those with posts of the player. Every click does this for all tiles, so it
+// is written for few script operations.
+function join_free(player, plan)
 {
-	foreach (side in post_sides) {
-		local other = post_neighbour(player, plan, spot, side)
-		if (other != null && can_join(spot, other, side[2])) return true
+	local free = plan.free
+	local size = world.get_size()
+	local last_x = size.x - 1
+	local last_y = size.y - 1
+	local flat = slope.flat
+	local rail = wt_rail
+	local tile = tile_x(0, 0, NO_HEIGHT)
+	foreach (key, spot in free) {
+		local x = spot.x
+		local y = spot.y
+		local level = spot.slope == flat
+		tile.y = y
+		if (key + 1 in free) {
+			local other = free[key + 1]
+			if (level && other.slope == flat ? spot.z == other.z : can_join(spot, other, EAST)) {
+				spot.east = other
+				other.west = true
+			}
+		}
+		else if (x < last_x) {
+			tile.x = x + 1
+			if (tile.has_way(rail)) join_posted(player, plan, key, spot, EAST)
+		}
+		// two free tiles are joined from the west or the north
+		if (!(key - 1 in free) && x > 0) {
+			tile.x = x - 1
+			if (tile.has_way(rail)) join_posted(player, plan, key, spot, WEST)
+		}
+		tile.x = x
+		if (key + KEY_STEP in free) {
+			local other = free[key + KEY_STEP]
+			if (level && other.slope == flat ? spot.z == other.z : can_join(spot, other, SOUTH)) {
+				spot.south = other
+				other.north = true
+			}
+		}
+		else if (y < last_y) {
+			tile.y = y + 1
+			if (tile.has_way(rail)) join_posted(player, plan, key, spot, SOUTH)
+		}
+		if (!(key - KEY_STEP in free) && y > 0) {
+			tile.y = y - 1
+			if (tile.has_way(rail)) join_posted(player, plan, key, spot, NORTH)
+		}
 	}
-	return false
 }
 
 // Whether a flat tile at (x,y), which is not at the edge of the map, would become water at the
 // height z.
 function would_flood(x, y, z)
 {
-	for (local dy = -1; dy <= 1; dy++) {
-		for (local dx = -1; dx <= 1; dx++) {
-			local tile = square_x(x + dx, y + dy).get_ground_tile()
-			if (tile.is_water() && tile.z >= z) return true
+	local tile = tile_x(x, y, NO_HEIGHT)
+	for (local i = y - 1; i <= y + 1; i++) {
+		tile.y = i
+		tile.x = x - 1
+		local wet = tile.is_water()
+		tile.x = x
+		if (tile.is_water()) wet = true
+		tile.x = x + 1
+		if (tile.is_water()) wet = true
+		// water is rare, so look at its height only now
+		for (local j = x - 1; wet && j <= x + 1; j++) {
+			local other = square_x(j, i).get_ground_tile()
+			if (other.is_water() && other.z >= z) return true
 		}
 	}
 	return false
 }
 
-// The least and the most height that the top of the tile (x,y) can have, as [least, most]: the
+// The least and the most height that the top of the tile can have, as [least, most]: the
 // game allows at most MAX_CLIFF levels to each of the four neighbours. These count with their
 // planned land. The tile is not at the edge of the map.
-function height_limits(plan, x, y)
+function height_limits(plan, key, spot)
 {
 	local lowest = NO_LIMIT
 	local highest = -NO_LIMIT
 	foreach (side in post_sides) {
-		local key = map_key(x + side[0], y + side[1])
-		local z = key in plan.free ? plan.free[key].z : square_x(x + side[0], y + side[1]).get_ground_tile().z
-		lowest = min(lowest, z)
-		highest = max(highest, z)
+		local beside = key + side[2]
+		local z = beside in plan.free ? plan.free[beside].z
+			: square_x(spot.x + side[0], spot.y + side[1]).get_ground_tile().z
+		if (z < lowest) lowest = z
+		if (z > highest) highest = z
 	}
 	return [highest - MAX_CLIFF, lowest + MAX_CLIFF]
 }
@@ -194,14 +320,37 @@ function least_gap(high, low)
 	return gap
 }
 
+// How many levels above and below a tile is_alone looks.
+const ALONE_LEVELS = 3
+
+// Whether no other way is up to ALONE_LEVELS above or below the tile, which is true for most.
+function is_alone(spot)
+{
+	if (spot.alone == null) {
+		local square = square_x(spot.x, spot.y)
+		local z = spot.ground
+		spot.alone = true
+		for (local i = 1; i <= ALONE_LEVELS; i++) {
+			if (square.get_tile_at_height(z + i) || square.get_tile_at_height(z - i)) {
+				spot.alone = false
+				break
+			}
+		}
+	}
+	return spot.alone
+}
+
 // Whether the ground can have the height z and the slope s with the ways above and below it, such as
 // an elevated one or a tunnel. This is the check that the game makes for each call of set_slope.
 function has_clearance(spot, z, s)
 {
-	local square = square_x(spot.x, spot.y)
 	local clearance = settings.get_way_height_clearance()
+	if (is_alone(spot) && z + 2 <= spot.ground + ALONE_LEVELS && z - clearance - 1 >= spot.ground - ALONE_LEVELS) {
+		return true
+	}
+	local square = square_x(spot.x, spot.y)
 	// the tile at a height, without the ground itself
-	local other_at = @(height) height != spot.tile.z ? square.get_tile_at_height(height) : null
+	local other_at = @(height) height != spot.ground ? square.get_tile_at_height(height) : null
 	if (other_at(z)) {
 		return false
 	}
@@ -221,149 +370,305 @@ function has_clearance(spot, z, s)
 	return true
 }
 
-// The change that gives the tile the height z and the slope s: { spot, calls, land }. calls has the
-// slope for each call of set_slope, and land is what the tile is like afterwards. A ramp cannot be
+// The slopes for the calls of set_slope that give the tile the height z and the slope s. A ramp cannot be
 // lower than the tile is now. A higher one needs the tile to be raised first. limits are those of
 // height_limits.
 // Returns null if one of the calls breaks the limits or comes too close to another way, or if the
 // tile would become water.
-function make_change(spot, z, s, limits)
+function find_calls(spot, z, s, limits)
 {
 	// a ramp counts as one level higher
 	local fits = function(z, s) {
 		local top = s != slope.flat ? z + 1 : z
 		return top >= limits[0] && top <= limits[1] && has_clearance(spot, z, s)
 	}
-	local change = { spot = spot, calls = [], land = { z = z, slope = s } }
+	local calls = []
 	for (local top = spot.z + 1; top <= z; top++) {
 		if (!fits(top, slope.flat)) return null
-		change.calls.append(slope.all_up_slope)
+		calls.append(slope.all_up_slope)
 	}
 	if (s != slope.flat) {
-		change.calls.append(s)
-		return fits(z, s) ? change : null
+		calls.append(s)
+		return fits(z, s) ? calls : null
 	}
 	if (z > spot.z) {
-		return change
+		return calls
 	}
 	// the first call makes a sloped tile flat at its own height
 	for (local top = spot.slope != slope.flat ? spot.z : spot.z - 1; top >= z; top--) {
 		if (!fits(top, slope.flat)) return null
-		change.calls.append(slope.all_down_slope)
+		calls.append(slope.all_down_slope)
 	}
-	return would_flood(spot.x, spot.y, z) ? null : change
+	return would_flood(spot.x, spot.y, z) ? null : calls
 }
 
-// The change that makes the tile fit one of its neighbours with the fewest calls of set_slope,
-// or null if there is none.
-function find_change(player, plan, spot)
+// The same as find_calls for a shape that needs one call, if the game allows that call as the land is now.
+// Otherwise null: then find_calls knows if it is possible in the end. Asking the game costs fewer operations.
+function find_call(plan, key, spot, z, s)
 {
-	local limits = height_limits(plan, spot.x, spot.y)
-	local best = null
+	local free = plan.free
+	local top = s != slope.flat ? z + 1 : z
 	foreach (side in post_sides) {
-		local other = post_neighbour(player, plan, spot, side)
-		local height = other != null ? edge_height(other, dir.backward(side[2])) : null
-		if (height == null) {
-			continue
-		}
-		local shapes = [{ z = height, slope = slope.flat }]
-		// A ramp that climbs one or two levels to the neighbour, or one level away from it. A tile
-		// more than two levels lower is raised first, which takes one call less than raising it
-		// all the way.
-		if (height == spot.z + 1) shapes.insert(0, { z = spot.z, slope = dir.to_slope(side[2]) })
-		if (height >= spot.z + 2) shapes.append({ z = height - 2, slope = 2 * dir.to_slope(side[2]) })
-		if (height == spot.z) shapes.append({ z = spot.z, slope = dir.to_slope(dir.backward(side[2])) })
-		foreach (shape in shapes) {
-			local change = make_change(spot, shape.z, shape.slope, limits)
-			if (change != null && (best == null || change.calls.len() < best.calls.len())) best = change
-		}
+		// the game does not know the planned land
+		if (key + side[2] in free && abs(free[key + side[2]].z - top) > MAX_CLIFF) return null
 	}
-	return best
-}
-
-// The change that makes a sloped tile flat, at its own height or one level higher, so that a
-// free neighbour can join it. Returns null if there is none.
-function find_start(plan, spot)
-{
-	if (spot.slope == slope.flat) {
+	local raise = z > spot.z
+	// Never ask about all_down_slope: the game would change the height of the water on the tile, also if it is
+	// only asked. For a sloped tile that becomes flat at its height, slope.flat asks the same.
+	if (z < spot.z) {
 		return null
 	}
-	foreach (side in post_sides) {
-		local x = spot.x + side[0]
-		local y = spot.y + side[1]
-		if (map_key(x, y) in plan.free && !is_map_edge(x, y)) {
-			local limits = height_limits(plan, spot.x, spot.y)
-			local change = make_change(spot, spot.z, slope.flat, limits)
-			return change != null ? change : make_change(spot, spot.z + 1, slope.flat, limits)
-		}
+	local pos = coord3d(spot.x, spot.y, spot.z)
+	if (command_x.can_set_slope(plan.player, pos, raise ? slope.all_up_slope : s) != null) {
+		return null
 	}
-	return null
+	if (raise || s != slope.flat) {
+		return [raise ? slope.all_up_slope : s]
+	}
+	return would_flood(spot.x, spot.y, z) ? null : [slope.all_down_slope]
 }
 
-// Plan new land for the free tiles that cannot be joined to any neighbour. This fills
-// plan.changes, and gives these tiles their planned land. A tile without a usable neighbour
-// can get one when that tile changes. If no tile has one, such as in a run of tiles that all
-// slope across the line of posts, one of them becomes flat for the others.
-// The game does not reshape a tile with a marker of another player, so such a tile keeps its
-// land. Its neighbours can still change to fit it.
-function plan_changes(player, plan)
+// Give the tile the land that joins it to a neighbour with the fewest calls of set_slope, and at most so many
+// as most. Of these shapes, the best one joins the most tiles that are not joined yet. With start, a tile
+// without a usable neighbour becomes flat, so that the ones beside it can join it with one call. With
+// only, the tile has to join the neighbour on that side.
+// Returns whether there is a way.
+function reshape(plan, key, spot, start, most, only = null)
 {
-	local open = []
-	foreach (spot in plan.free) {
-		if (!is_map_edge(spot.x, spot.y) && !has_foreign_marker(player, spot.tile) && !is_joined(player, plan, spot)) {
-			open.append(spot)
-		}
-	}
-	local apply = function(change) {
-		local spot = change.spot
-		change.before <- { z = spot.z, slope = spot.slope }
-		spot.z = change.land.z
-		spot.slope = change.land.slope
-		plan.changes.append(change)
-	}
-	local progress = true
-	while (progress) {
-		progress = false
-		local rest = []
-		foreach (spot in open) {
-			// the change of another tile can have joined it
-			if (is_joined(player, plan, spot)) {
-				continue
-			}
-			local change = find_change(player, plan, spot)
-			if (change == null) {
-				rest.append(spot)
-				continue
-			}
-			apply(change)
-			progress = true
-		}
-		open = rest
-		if (progress) {
+	// the sides with a neighbour that posts can join now or later: a tile of the plan, or one with
+	// posts of the player
+	local sides = []
+	local others = [null, null, null, null]
+	// the height that the edge there has to have, and what it is worth to have it
+	local heights = [null, null, null, null]
+	local worth = [0, 0, 0, 0]
+	// The heights of the neighbours to which posts cannot lead yet. One call can move the edge of such
+	// a tile up to two levels up.
+	local later = [null, null, null, null]
+	local free = plan.free
+	local posted = plan.posted
+	foreach (i, side in post_sides) {
+		local beside = key + side[2]
+		local has_posts = !(beside in free)
+		if (has_posts && !(beside in posted)) {
 			continue
 		}
-		foreach (spot in open) {
-			local change = find_start(plan, spot)
-			if (change != null) {
-				apply(change)
-				progress = true
-				break
+		local other = has_posts ? posted[beside] : free[beside]
+		local edge = other.slope in post_edges ? post_edges[other.slope][i ^ 2] : null
+		if (edge != null) {
+			heights[i] = other.z + edge
+			if (!has_posts && !is_joined(other)) worth[i] = 12
+		}
+		else if (!has_posts && !other.fixed && !is_joined(other)) {
+			later[i] = other.z
+		}
+		else {
+			continue
+		}
+		others[i] = other
+		sides.append(i)
+	}
+	if (sides.len() == 0) {
+		return false
+	}
+	local z = spot.z
+	local to_flat = spot.slope != slope.flat ? 1 : 0
+	// the shapes that the game refuses
+	local refused = {}
+	local limits = null
+	while (true) {
+		local least = most
+		local best_value = 0
+		local best_z = 0
+		local best_slope = 0
+		// Compare the land with the height to and the slope s with the best one so far. It takes at least
+		// 1 call and at most as many as least.
+		local consider = function(to, s, calls) {
+			local edges = post_edges[s]
+			local value = 0
+			local joins = start
+			foreach (i in sides) {
+				local edge = edges[i]
+				if (edge == null) {
+					continue
+				}
+				edge += to
+				if (heights[i] == edge) {
+					value += worth[i]
+					if (only == null || only == i) joins = true
+				}
+				else if (later[i] != null && edge >= later[i] && edge <= later[i] + 2) {
+					value++
+				}
+			}
+			// With only one call, one of the neighbours has to be able to join the start with one call too.
+			if (!joins || (start && most == 1 && value == 0)) {
+				return
+			}
+			// a tile that is joined already is worth nothing, but one is enough
+			value++
+			if ((calls < least || value > best_value) && !(to * 1000 + s in refused)) {
+				least = calls
+				best_value = value
+				best_z = to
+				best_slope = s
 			}
 		}
+		if (start) {
+			if (to_flat == 1) consider(z, 0, 1)
+			consider(z + 1, 0, 1)
+		}
+		foreach (i in sides) {
+			local height = heights[i]
+			if (height == null) {
+				continue
+			}
+			local towards = post_sides[i][3]
+			local up = height - z
+			if (up >= 2 && up - 1 <= least) consider(height - 2, 2 * towards, up - 1)
+			if (up >= 1 && up <= least) {
+				consider(height - 1, towards, up)
+				consider(height, 0, up)
+			}
+			else if (up <= 0 && to_flat - up > 0 && to_flat - up <= least) {
+				consider(height, 0, to_flat - up)
+			}
+			// a ramp that climbs away from the neighbour
+			if (up >= 0 && up < least) consider(height, post_sides[i ^ 2][3], up + 1)
+		}
+		if (best_value == 0) {
+			return false
+		}
+		local calls = least == 1 && !spot.changed ? find_call(plan, key, spot, best_z, best_slope) : null
+		if (calls == null) {
+			if (limits == null) limits = height_limits(plan, key, spot)
+			calls = find_calls(spot, best_z, best_slope, limits)
+		}
+		if (calls != null) {
+			plan.changes.append({ spot = spot, calls = calls, z = z, slope = spot.slope })
+			spot.changed = true
+			spot.z = best_z
+			spot.slope = best_slope
+			local edges = post_edges[best_slope]
+			foreach (i in sides) {
+				if (edges[i] != null && heights[i] == best_z + edges[i]) join_spots(spot, others[i], i)
+			}
+			return true
+		}
+		refused[best_z * 1000 + best_slope] <- true
 	}
-	// Take back the changes of tiles that still get no posts.
+}
+
+// Take back the changes of tiles that get no posts. Returns these tiles.
+function take_back(plan)
+{
+	local spots = []
 	for (local i = plan.changes.len() - 1; i >= 0; i--) {
 		local change = plan.changes[i]
-		if (!is_joined(player, plan, change.spot)) {
-			change.spot.z = change.before.z
-			change.spot.slope = change.before.slope
+		local spot = change.spot
+		if (!is_joined(spot)) {
+			spot.z = change.z
+			spot.slope = change.slope
 			plan.changes.remove(i)
+			// the plan can change a tile twice
+			if (spot.changed) spots.append(spot)
+			spot.changed = false
+		}
+	}
+	return spots
+}
+
+// Join a tile for which plan_changes found no way: change a neighbour that the plan changes anyway once
+// more. Another tile that was joined to it then has to join again, but the plan never gets more open tiles.
+function join_open(plan, key, spot)
+{
+	if (!(spot.slope in post_edges)) {
+		return
+	}
+	local free = plan.free
+	foreach (i, edge in post_edges[spot.slope]) {
+		local beside = key + post_sides[i][2]
+		if (edge == null || !(beside in free) || !free[beside].changed) {
+			continue
+		}
+		local other = free[beside]
+		local joined = []
+		foreach (side in post_sides) {
+			if (beside + side[2] in free && is_joined(free[beside + side[2]])) joined.append(beside + side[2])
+		}
+		part_spot(plan, beside, other)
+		local parted = joined.filter(@(j, near) !is_joined(free[near]))
+		if (parted.len() <= 1 && reshape(plan, beside, other, false, NO_LIMIT, i ^ 2)) {
+			foreach (near in parted) {
+				if (!is_joined(free[near]) && !free[near].fixed) reshape(plan, near, free[near], false, NO_LIMIT)
+			}
+			return
+		}
+		// put it back
+		foreach (j, side in post_sides) {
+			local near = beside + side[2]
+			local neighbour = near in free ? free[near] : (near in plan.posted ? plan.posted[near] : null)
+			if (neighbour && can_join(other, neighbour, j)) join_spots(other, neighbour, j)
 		}
 	}
 }
 
-// The tiles of lines that can get posts and have none, as { x, y, tile, z, slope } by map_key.
-// z and slope are the land as planned. lines is a list of
+// Plan new land for the tiles in loose, a list of [map_key, tile] from plan.free that cannot be joined to any
+// neighbour. This fills plan.changes, and gives these tiles their planned land. A tile without a usable
+// neighbour can get one when that tile changes. If no tile has one, such as in a run of tiles that all
+// slope across the line of posts, one of them becomes flat for the others.
+// The game does not reshape a tile at the edge of the map or with a marker of another player, so such
+// a tile keeps its land. Its neighbours can still change to fit it.
+function plan_changes(player, plan, loose)
+{
+	// The tiles on which no posts can stand come first: they have to change, and that can join others.
+	local open = []
+	local rest = []
+	foreach (place in loose) {
+		local spot = place[1]
+		if (is_map_edge(spot.x, spot.y)
+			|| (spot.things && has_foreign_marker(player, square_x(spot.x, spot.y).get_ground_tile()))) {
+			spot.fixed = true
+		}
+		else {
+			(spot.slope in post_edges ? rest : open).append(place)
+		}
+	}
+	open.extend(rest)
+	// Reshape the open tiles with at most so many calls each. Returns whether one changed.
+	local try_all = function(start, most) {
+		local rest = []
+		local found = false
+		foreach (place in open) {
+			// the change of another tile can have joined it
+			if (is_joined(place[1])) {
+				continue
+			}
+			if (!(found && (start || most > 1)) && reshape(plan, place[0], place[1], start, most)) {
+				found = true
+			}
+			else {
+				rest.append(place)
+			}
+		}
+		open = rest
+		return found
+	}
+	// A tile that is dear to reshape now can be cheap after another one beside it has changed.
+	while (open.len() > 0 && (try_all(false, 1) || try_all(true, 1) || try_all(false, 2)
+		|| try_all(false, NO_LIMIT) || try_all(true, NO_LIMIT))) {}
+	// No neighbour could join the tiles that take_back returns. They can still join a neighbour themselves,
+	// for a higher price.
+	foreach (spot in take_back(plan)) {
+		if (!is_joined(spot)) reshape(plan, map_key(spot.x, spot.y), spot, false, NO_LIMIT)
+	}
+	foreach (place in loose) {
+		if (!is_joined(place[1]) && !is_map_edge(place[1].x, place[1].y)) join_open(plan, place[0], place[1])
+	}
+	take_back(plan)
+}
+
+// The tiles of lines that can get posts and have none, as post_spots by map_key. lines is a list of
 // { x, y, dx, dy, count }: count tiles from (x,y) in steps of (dx,dy). All of them are on the map.
 function find_free(lines)
 {
@@ -384,11 +689,13 @@ function find_free(lines)
 			if (tile.is_empty()) {
 				objects.x = x
 				objects.y = y
-				if (objects.get_count() == 0 || is_free(tile)) {
+				local things = objects.get_count() > 0
+				if (!things || is_free(tile)) {
 					square.x = x
 					square.y = y
-					local ground = square.get_ground_tile()
-					free[y * KEY_STEP + x] <- { x = x, y = y, tile = ground, z = ground.z, slope = ground.get_slope() }
+					local spot = post_spot(x, y, square.get_ground_tile().z, tile.get_slope())
+					if (things) spot.things = true
+					free[y * KEY_STEP + x] <- spot
 				}
 			}
 			x += dx
@@ -399,57 +706,35 @@ function find_free(lines)
 }
 
 // Work out how to put posts on the tiles of free, which find_free found, without changing the
-// map. road is a tile { x, y } with a road, for can_pay. Returns a table:
+// map. road is a tile { x, y } with a road, for can_pay, and is_outside is for drop_lonely. Returns a
+// table:
+//   player   the player
 //   posts    the kind of posts
 //   free     the tiles that need posts and have none, by map_key
-//   changes  the changes of the land, see find_change
-//   pairs    the pairs of tiles to join, see find_pairs
-//   joined   the tiles of free that are in a pair, by map_key
-//   open     the number of the other tiles of free, without those at the edge of the map
+//   posted   the tiles beside them with posts of the player, by map_key
+//   changes  the changes of the land in their order, as { spot, calls, z, slope }. calls is that of
+//            find_calls, and z and slope are the land before
+//   open     the number of tiles of free that get no posts, without those at the edge of the map
 //   road     the tile road
-function finish_plan(player, posts, free, road)
+function finish_plan(player, posts, free, road, is_outside)
 {
-	local plan = { posts = posts, free = free, changes = [], pairs = [], joined = {}, open = 0, road = road }
-	local count_open = function() {
-		local count = 0
-		foreach (key, spot in free) {
-			if (!(key in plan.joined) && !is_map_edge(spot.x, spot.y)) count++
-		}
-		return count
+	local plan = { player = player, posts = posts, free = free, posted = {}, changes = [], open = 0, road = road }
+	join_free(player, plan)
+	local loose = []
+	foreach (key, spot in free) {
+		if (!is_joined(spot)) loose.append([key, spot])
 	}
-	find_pairs(player, plan)
-	plan.open = count_open()
 	// Most tiles can be joined as they are, and planning the land takes many operations.
-	if (plan.open > 0) {
-		plan_changes(player, plan)
-		if (plan.changes.len() > 0) {
-			plan.pairs = []
-			plan.joined = {}
-			find_pairs(player, plan)
-			plan.open = count_open()
+	if (loose.len() > 0) {
+		drop_lonely(player, plan, loose, is_outside)
+		loose = loose.filter(@(i, place) place[0] in free)
+		plan_changes(player, plan, loose)
+		foreach (place in loose) {
+			local spot = place[1]
+			if (!is_joined(spot) && !is_map_edge(spot.x, spot.y)) plan.open++
 		}
 	}
 	return plan
-}
-
-// Fill plan.pairs with the tiles side by side to join with posts, as { a, b }: at least one of
-// them is free, and the other one is free too or has posts of the player. The game lays no posts
-// on a single tile. The free tiles of the pairs go into plan.joined.
-function find_pairs(player, plan)
-{
-	foreach (key, spot in plan.free) {
-		foreach (side in post_sides) {
-			local other = post_neighbour(player, plan, spot, side)
-			if (other == null || !can_join(spot, other, side[2])) {
-				continue
-			}
-			plan.joined[key] <- spot
-			// once for two free tiles
-			if (side[0] + side[1] > 0 || !(map_key(other.x, other.y) in plan.free)) {
-				plan.pairs.append({ a = spot, b = other })
-			}
-		}
-	}
 }
 
 // The marker of the player on the tile, or null.
@@ -487,30 +772,41 @@ function build_posts(player, plan)
 {
 	// A tile object keeps its height when the land changes, so look the tiles up each time.
 	local tile_at = @(spot) square_x(spot.x, spot.y).get_ground_tile()
-	local changes = plan.changes
+	// the last change of each tile, because the plan can change a tile twice
+	local last_changes = {}
 	local marked = false
-	foreach (change in changes) {
-		if (own_marker(player, tile_at(change.spot)) != null) marked = true
+	foreach (change in plan.changes) {
+		local spot = change.spot
+		last_changes[spot] <- change
+		if (spot.things && own_marker(player, tile_at(spot)) != null) marked = true
 	}
+	local changes = plan.changes
 	// If the money runs out halfway, a tile with a marker could stay open, and the new marker would cost its
 	// price on every click. So then the land changes only if there is money for the whole click.
-	if (marked && !can_pay(player, posts_cost(player, plan), plan.road)) changes = []
+	if (marked && !can_pay(player, posts_cost(player, plan), plan.road)) {
+		changes = []
+	}
+	// the texts of the player's markers that are taken away
+	local texts = {}
 	foreach (change in changes) {
+		local spot = change.spot
 		// The game does not reshape a tile with a marker. Take the player's own one away, and
 		// put it back afterwards. The remover takes a marker before anything else on a tile.
-		local label = own_marker(player, tile_at(change.spot))
-		local text = null
+		local label = spot.things ? own_marker(player, tile_at(spot)) : null
 		if (label != null) {
-			text = label.get_text()
-			command_x(tool_remover).work(player, tile_at(change.spot))
+			texts[spot] <- label.get_text()
+			command_x(tool_remover).work(player, tile_at(spot))
 		}
 		foreach (s in change.calls) {
-			if (command_x.set_slope(player, tile_at(change.spot), s) != null) break
+			if (command_x.set_slope(player, tile_at(spot), s) != null) break
 		}
-		if (text != null) label_x.create(tile_at(change.spot), player, text)
+		if (spot in texts && last_changes[spot] == change) label_x.create(tile_at(spot), player, texts[spot])
 	}
-	foreach (pair in plan.pairs) {
-		command_x.build_way(player, tile_at(pair.a), tile_at(pair.b), plan.posts, true)
+	foreach (spots in [plan.free, plan.posted]) {
+		foreach (spot in spots) {
+			if (spot.east) command_x.build_way(player, tile_at(spot), tile_at(spot.east), plan.posts, true)
+			if (spot.south) command_x.build_way(player, tile_at(spot), tile_at(spot.south), plan.posts, true)
+		}
 	}
 	local open = 0
 	foreach (spot in plan.free) {
@@ -523,18 +819,33 @@ function build_posts(player, plan)
 // the pakset's simuconf.tab.
 const MARKER_COST = 100000
 
+// The tiles of the plan that get posts.
+function new_posts(plan)
+{
+	local tiles = []
+	foreach (spot in plan.free) {
+		if (is_joined(spot)) tiles.append(square_x(spot.x, spot.y).get_ground_tile())
+	}
+	return tiles
+}
+
 // About what building the plan costs, in 1/100 credits.
 function posts_cost(player, plan)
 {
 	local tree_cost = tree_desc_x.get_price()
-	local cost = plan.joined.len() * plan.posts.get_cost()
+	local cost = 0
+	local markers = {}
 	foreach (change in plan.changes) {
 		cost += change.calls.len() * command_x.slope_get_price(slope.flat)
 		// build_posts puts the marker back
-		if (own_marker(player, change.spot.tile) != null) cost += MARKER_COST
+		local spot = change.spot
+		local tile = square_x(spot.x, spot.y).get_ground_tile()
+		if (own_marker(player, tile) != null) markers[map_key(spot.x, spot.y)] <- true
 	}
-	foreach (spot in plan.joined) {
-		foreach (object in spot.tile.get_objects()) {
+	cost += markers.len() * MARKER_COST
+	foreach (tile in new_posts(plan)) {
+		cost += plan.posts.get_cost()
+		foreach (object in tile.get_objects()) {
 			local type = object.get_type()
 			if (type == mo_tree) {
 				cost += tree_cost
@@ -557,8 +868,8 @@ function open_text(count)
 // replaces the function of grid_block.nut, whose step calls it after a pause.
 function mark_outline()
 {
-	foreach (spot in outline) {
-		mark_tile(spot.tile)
+	foreach (tile in outline) {
+		mark_tile(tile)
 	}
 }
 
@@ -577,7 +888,7 @@ function do_work(player, pos, end, keys)
 		text = plan
 	}
 	else if (keys & ctrl_pressed) {
-		outline = plan.joined
+		outline = new_posts(plan)
 		mark_outline()
 		text = "Border posts: about " + credits_text(posts_cost(player, plan))
 		if (plan.open > 0) text += ". " + open_text(plan.open)

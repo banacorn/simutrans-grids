@@ -1,18 +1,18 @@
-flat block by itself: 55 credits, 33861 operations, posts: +55
-flat block beside it: 22 credits, 14172 operations, posts: +22
-flat area beside the grid: 12 credits, 10588 operations, posts: +12
-flat area with the most road: 24 credits, 20202 operations, posts: +24
+flat block by itself: 55 credits, 17238 operations, posts: +55
+flat block beside it: 22 credits, 7732 operations, posts: +22
+flat area beside the grid: 12 credits, 7204 operations, posts: +12
+flat area with the most road: 24 credits, 13134 operations, posts: +24
 flat remove from an area: 30 credits, 20211 operations, posts: -30
 flat remove from a block: 40 credits, 15900 operations, posts: -40
-hills block by itself: 30055 credits, 101042 operations, posts: +55
-hills block beside it: 4022 credits, 30828 operations, posts: +22
-hills area beside the grid: 8012 credits, 27807 operations, posts: +12
-hills area with the most road: 12017 credits, 48294 operations, posts: +17
+hills block by itself: 30055 credits, 32404 operations, posts: +55
+hills block beside it: 4022 credits, 10097 operations, posts: +22
+hills area beside the grid: 8012 credits, 10883 operations, posts: +12
+hills area with the most road: 12017 credits, 17889 operations, posts: +17
 hills remove from an area: 23 credits, 15921 operations, posts: -23
 hills remove from a block: 40 credits, 15932 operations, posts: -40
-rough block by itself: 72055 credits, 193962 operations, posts: +55
-rough block beside it: 16022 credits, 43834 operations, posts: +22
-rough area beside the grid: 26015 credits, 51783 operations, posts: +15
-rough area with the most road: 42024 credits, 102657 operations, posts: +24
+rough block by itself: 68055 credits, 64308 operations, posts: +55
+rough block beside it: 16022 credits, 15810 operations, posts: +22
+rough area beside the grid: 22015 credits, 20585 operations, posts: +15
+rough area with the most road: 38024 credits, 37350 operations, posts: +24
 rough remove from an area: 24 credits, 16387 operations, posts: -24
 rough remove from a block: 40 credits, 15900 operations, posts: -40

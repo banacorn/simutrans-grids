@@ -487,17 +487,20 @@ function build_posts(player, plan)
 {
 	// A tile object keeps its height when the land changes, so look the tiles up each time.
 	local tile_at = @(spot) square_x(spot.x, spot.y).get_ground_tile()
-	foreach (change in plan.changes) {
+	local changes = plan.changes
+	local marked = false
+	foreach (change in changes) {
+		if (own_marker(player, tile_at(change.spot)) != null) marked = true
+	}
+	// If the money runs out halfway, a tile with a marker could stay open, and the new marker would cost its
+	// price on every click. So then the land changes only if there is money for the whole click.
+	if (marked && !can_pay(player, posts_cost(player, plan), plan.road)) changes = []
+	foreach (change in changes) {
 		// The game does not reshape a tile with a marker. Take the player's own one away, and
 		// put it back afterwards. The remover takes a marker before anything else on a tile.
 		local label = own_marker(player, tile_at(change.spot))
 		local text = null
 		if (label != null) {
-			// Without the money for the whole change, the tile would stay open, and the new
-			// marker would cost its price on every click.
-			if (!can_pay(player, change.calls.len() * command_x.slope_get_price(slope.flat), plan.road)) {
-				continue
-			}
 			text = label.get_text()
 			command_x(tool_remover).work(player, tile_at(change.spot))
 		}

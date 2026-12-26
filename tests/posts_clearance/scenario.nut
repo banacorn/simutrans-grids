@@ -55,6 +55,39 @@ function test_elevated_ways()
 	assert_equal(post_tile(18, 25), "0/" + dir.to_slope(dir.east) + " true", "elevated ways, the tile with room")
 }
 
+// Three tiles between two railways: (11,16) is under an elevated track one level above it, so it keeps its
+// land. (11,17) and (11,18) are one level higher and slope across the ring. They could join each other with
+// one change each, but then (11,16) would stay open. (18,11) is still open from the test before.
+function test_slopes_beside_elevated_way()
+{
+	assert_equal(command_x(tool_remove_way).work(pl, ground(11, 14), ground(11, 20), "" + wt_rail), null, "open the ring")
+	local rail = way_desc_x.get_available_ways(wt_rail, st_flat)[0]
+	foreach (y in [15, 19]) {
+		assert_equal(command_x.build_way(pl, ground(10, y), ground(11, y), rail, true), null, "railway")
+	}
+	local track = way_desc_x.get_available_ways(wt_monorail, st_elevated)[0]
+	assert_equal(command_x.build_way(pl, ground(9, 16), ground(11, 16), track, true), null, "elevated track")
+	foreach (y in [17, 18]) {
+		raise(11, y, 1)
+		assert_equal(command_x.set_slope(player_x(1), ground(11, y), dir.to_slope(dir.west)), null, "slope")
+	}
+	assert_equal(label_x.create(ground(11, 17), pl, "west"), null, "marker of the player")
+	// 3 tiles with posts for 1 credit each, 4 changes of the land for 2000, and the marker once for 1000
+	news.clear()
+	assert_equal(work(pl, ground(13, 13), ctrl_pressed), null, "slopes beside an elevated way, preview, result")
+	assert_equal(shown_news(), "[Border posts: about 9,003 credits. Tiles where the city can still get out: 1 (18,18)]",
+		"slopes beside an elevated way, preview, news")
+	local wealth = pl.get_current_net_wealth()
+	news.clear()
+	assert_equal(work(pl, ground(13, 13)), null, "slopes beside an elevated way, result")
+	// in 1/100 credits: the same, but a marker costs only 10000 on this map
+	assert_equal(wealth - pl.get_current_net_wealth(), 810300, "slopes beside an elevated way, cost")
+	assert_equal(ground(11, 17).find_object(mo_label).get_text(), "west", "slopes beside an elevated way, marker")
+	assert_equal(shown_news(), "[Tiles where the city can still get out: 1 (18,18)]", "slopes beside an elevated way, news")
+	assert_equal(post_tile(11, 16) + ", " + post_tile(11, 17) + ", " + post_tile(11, 18), "0/0 true, 0/0 true, 0/0 true",
+		"slopes beside an elevated way, tiles")
+}
+
 // The corner (25,11) of the ring is one level higher than its neighbour (25,12), and two levels
 // above a tunnel. If the map needs two levels between ways, the tile cannot go down. (18,11) is
 // still open from the test before.
@@ -83,5 +116,5 @@ function start()
 	pl.book_cash(100000000000)
 	found_town(12, 12)
 	load_tool("grid_block_posts")
-	run_tests([test_elevated_ways, test_tunnel])
+	run_tests([test_elevated_ways, test_slopes_beside_elevated_way, test_tunnel])
 }

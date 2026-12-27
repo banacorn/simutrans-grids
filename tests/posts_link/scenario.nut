@@ -13,7 +13,7 @@ scenario.version = "1"
 function click_tile(x, y, text, what)
 {
 	news.clear()
-	assert_equal(work(pl, ground(x, y)), null, what + ", result")
+	assert_equal(click_posts(x, y, what), null, what + ", result")
 	assert_equal(shown_news(), text, what + ", news")
 }
 

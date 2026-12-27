@@ -13,7 +13,7 @@ scenario.version = "1"
 function click_block(left, top, what)
 {
 	news.clear()
-	assert_equal(work(pl, ground(left + 1, top + 1)), null, what + ", result")
+	assert_equal(click_posts(left + 1, top + 1, what), null, what + ", result")
 	assert_equal(shown_news(), "", what + ", news")
 }
 

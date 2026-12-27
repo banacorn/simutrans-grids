@@ -42,7 +42,7 @@ function test_cliffs()
 	make_cliffs()
 	load_tool("grid_block_posts")
 	news.clear()
-	assert_equal(work(pl, ground(13, 13)), null, "result")
+	assert_equal(click_posts(13, 13, "click"), null, "result")
 	assert_equal(post_tile(25, 25), "1/" + dir.to_slope(dir.west) + " true", "the corner with a ramp")
 	assert_equal(post_tile(11, 11), "2/0 false", "the corner that stays open")
 	local open = "[Tiles where the city can still get out: 1 (18,18)]"

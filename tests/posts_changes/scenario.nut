@@ -21,7 +21,7 @@ function test_high_slopes()
 	load_tool("grid_block_posts")
 	local wealth = pl.get_current_net_wealth()
 	news.clear()
-	assert_equal(work(pl, ground(13, 13)), null, "result")
+	assert_equal(click_posts(13, 13, "click"), null, "result")
 	// in 1/100 credits: two changes for 200000 each and 56 tiles with posts for 100 each
 	assert_equal(wealth - pl.get_current_net_wealth(), 405600, "cost")
 	assert_equal(shown_news(), "", "news")

@@ -22,7 +22,7 @@ function click_roads(x, y, post_x, post_y, expected, what)
 	assert_equal(ground(post_x, post_y).has_way(wt_rail), true, what + ", posts before the click")
 	load_tool("grid_roads")
 	news.clear()
-	assert_equal(work(pl, ground(x, y)), null, what + ", result")
+	assert_equal(click_in_reach(x, y, block_reach(x, y), what), null, what + ", result")
 	assert_equal(ground(post_x, post_y).has_way(wt_rail), false, what + ", posts after the click")
 	assert_equal(shown_news(), expected, what + ", news")
 }

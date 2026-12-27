@@ -40,7 +40,7 @@ function remove_at(x, y, text, price, what)
 	assert_equal(shown_news(), text, what + ", preview, news")
 	assert_map_unchanged(before, money, what + ", preview")
 	news.clear()
-	assert_equal(work(pl, ground(x, y)), null, what + ", result")
+	assert_equal(click_posts(x, y, what), null, what + ", result")
 	assert_equal(shown_news(), "", what + ", news")
 	assert_equal(money - pl.get_current_net_wealth(), price, what + ", cost")
 }
@@ -79,10 +79,30 @@ function test_remove()
 	assert_second_click(37, 1, 0, "map edge")
 }
 
+// Three areas in a row have posts along one road. A click on the middle one takes only its posts,
+// and those that its neighbours share with it.
+function test_beside()
+{
+	local road = way_desc_x.get_available_ways(wt_road, st_flat)[0]
+	assert_equal(command_x.build_road(pl, ground(8, 3), ground(34, 3), road, true, true), null, "road")
+	load_tool("grid_block_posts")
+	foreach (x in [13, 19, 25]) {
+		assert_equal(click_posts(x, 3, "posts at " + x), null, "posts at " + x + ", result")
+	}
+	foreach (y in [2, 4]) {
+		assert_equal(rail_row(y), "...........2AAAAAAAAAAAAAAAAAAA8........", "posts, row " + y)
+	}
+	load_tool("grid_clear_posts")
+	assert_equal(click_posts(19, 3, "middle area"), null, "middle area, result")
+	foreach (y in [2, 4]) {
+		assert_equal(rail_row(y), "...........2AAAA8.........2AAAA8........", "middle area, row " + y)
+	}
+}
+
 function start()
 {
 	load_tool("grid_roads")
 	// in 1/100 credits: enough for the test
 	pl.book_cash(100000000000)
-	run_tests([test_remove])
+	run_tests([test_remove, test_beside])
 }

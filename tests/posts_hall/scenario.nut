@@ -25,7 +25,8 @@ function test_hall_on_line()
 
 	load_tool("grid_block_posts")
 	foreach (pos in [[13, 13], [26, 21]]) {
-		assert_equal(work(pl, ground(pos[0], pos[1])), null, "result at (" + pos[0] + "," + pos[1] + ")")
+		local what = "at (" + pos[0] + "," + pos[1] + ")"
+		assert_equal(click_posts(pos[0], pos[1], what), null, "result " + what)
 	}
 	foreach (y in [20, 22]) {
 		for (local x = 26; x <= 28; x++) {

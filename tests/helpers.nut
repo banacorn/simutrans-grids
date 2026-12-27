@@ -340,8 +340,9 @@ function assert_block(left, top, land, what, turned = false, stations = "")
 moving_objects <- [mo_pointer, mo_cloud, mo_pedestrian, mo_city_car, mo_car, mo_train, mo_monorail,
 	mo_maglev, mo_narrowgauge, mo_ship, mo_airplane, mo_moving_object]
 
-// The height of a tile and every object on it that does not move by itself, as text.
-function tile_state(tile)
+// The height of a tile and every object on it that does not move by itself, as text. The
+// directions of border posts are without those in hidden.
+function tile_state(tile, hidden = 0)
 {
 	local text = "" + tile.z
 	foreach (object in tile.get_objects()) {
@@ -352,22 +353,57 @@ function tile_state(tile)
 		local owner = object.get_owner()
 		text += " " + type + ":" + object.get_name() + "@" + (owner != null && owner.is_valid() ? owner.nr : "-")
 		if (type == mo_way) {
-			text += "#" + tile.get_way_dirs(object.get_waytype())
+			local dirs = tile.get_way_dirs(object.get_waytype())
+			if (object.get_name() == "posts") dirs = dirs & ~hidden
+			text += "#" + dirs
 		}
 	}
 	return text
 }
 
+// The part of the map that a click may change, as { left, top, last }: the tile at its top left
+// corner, and how far its last column and row are from that. This is the block of the tile at (x,y).
+function block_reach(x, y)
+{
+	return { left = x / 12 * 12, top = y / 12 * 12, last = 12 }
+}
+
+// The reach of a click on the tile at (x,y) with a border post tool: the block, or without
+// its roads the area of 7x7 tiles, and one tile around it.
+function post_reach(x, y)
+{
+	local step = is_grid_block(x / 12 * 12, y / 12 * 12) ? 12 : 6
+	return { left = x / step * step - 1, top = y / step * step - 1, last = step + 2 }
+}
+
+// The direction from the tile at (x,y) into the reach if the tile is right beside it, otherwise 0.
+function dir_into(reach, x, y)
+{
+	local dx = x - reach.left
+	local dy = y - reach.top
+	if (dx >= 0 && dx <= reach.last) {
+		if (dy == -1) return dir.south
+		if (dy == reach.last + 1) return dir.north
+	}
+	if (dy >= 0 && dy <= reach.last) {
+		if (dx == -1) return dir.east
+		if (dx == reach.last + 1) return dir.west
+	}
+	return 0
+}
+
 // Every square of the map, row by row: the slope and state of its ground tile, and
-// the state of the tiles up to 4 levels above and below it, such as a bridge.
-function map_state()
+// the state of the tiles up to 4 levels above and below it, such as a bridge. With a reach,
+// border posts right beside it are without the direction into it, because the game joins them
+// with the posts inside.
+function map_state(reach = null)
 {
 	local state = []
 	for (local y = 0; y < world.get_size().y; y++) {
 		for (local x = 0; x < world.get_size().x; x++) {
 			local square = square_x(x, y)
 			local tile = square.get_ground_tile()
-			local text = tile.get_slope() + "/" + tile_state(tile)
+			local text = tile.get_slope() + "/" + tile_state(tile, reach != null ? dir_into(reach, x, y) : 0)
 			for (local z = tile.z - 4; z <= tile.z + 4; z++) {
 				local other = z != tile.z ? square.get_tile_at_height(z) : null
 				if (other) {
@@ -381,20 +417,38 @@ function map_state()
 }
 
 // The squares that differ between two map_states, as text. With left, only the squares
-// outside the block at (left,top).
-function map_changes(before, after, left = null, top = null)
+// outside the block at (left,top), or outside the reach whose last column and row are last
+// tiles further.
+function map_changes(before, after, left = null, top = null, last = 12)
 {
 	local width = world.get_size().x
 	local changes = ""
 	foreach (i, text in before) {
 		local x = i % width
 		local y = i / width
-		local inside = left != null && x >= left && x <= left + 12 && y >= top && y <= top + 12
+		local inside = left != null && x >= left && x <= left + last && y >= top && y <= top + last
 		if (text != after[i] && !inside) {
 			changes += (changes == "" ? "" : ", ") + "(" + x + "," + y + ") [" + text + "] -> [" + after[i] + "]"
 		}
 	}
 	return changes
+}
+
+// Click on the tile at (x,y) with the tool, and check that nothing outside the reach
+// changes. Returns the result of the click.
+function click_in_reach(x, y, reach, what)
+{
+	local before = map_state(reach)
+	local result = work(pl, ground(x, y))
+	local changes = map_changes(before, map_state(reach), reach.left, reach.top, reach.last)
+	assert_equal(changes, "", what + ", changes outside the reach")
+	return result
+}
+
+// The same with a border post tool.
+function click_posts(x, y, what)
+{
+	return click_in_reach(x, y, post_reach(x, y), what)
 }
 
 // The roads in the block at (left,top), as "<name>@<owner>" by place: "(x,y)" on the

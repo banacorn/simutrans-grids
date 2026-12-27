@@ -27,7 +27,8 @@ function test_other_cities()
 	// the first grid, and the two areas of the road
 	local clicks = [[1, 1], [13, 3], [19, 3]]
 	foreach (pos in clicks) {
-		assert_equal(work(pl, ground(pos[0], pos[1])), null, "result at (" + pos[0] + "," + pos[1] + ")")
+		local what = "at (" + pos[0] + "," + pos[1] + ")"
+		assert_equal(click_posts(pos[0], pos[1], what), null, "result " + what)
 	}
 
 	// the ring of the first grid, and both sides of the road to the second one

@@ -271,7 +271,7 @@ function test_station()
 // The ring goes around posts, a railway and a power line of the other player. A tile that has to
 // be reshaped stays open under a marker of the other player, but not under one of the player's.
 // The tool that removes posts leaves those of the other player, and those of the player with a
-// marker of another one.
+// marker or signal of another one.
 function test_posts()
 {
 	foreach (pair in pairs) {
@@ -304,6 +304,10 @@ function test_posts()
 		put(rows, 25, 17, "4")
 		assert_rails(rows, what)
 
+		if (player.nr == public_player.nr) {
+			// The game lets the public player remove the signal of a company with its own posts.
+			build_sign(owner, wt_rail, 14, 11)
+		}
 		assert_equal(click_among_others("grid_clear_posts", player, what), "", what + ", removed")
 		rows = empty_rows()
 		put(rows, 16, 9, "4")

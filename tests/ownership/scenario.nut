@@ -136,8 +136,8 @@ function pair_text(what, player, owner)
 }
 
 // The roads tool joins a road with a sign, leaves out the roads where a railway with a signal and
-// a marker are in the way, and takes only posts of the player off the block that have no marker of
-// another player.
+// a marker are in the way, and takes only posts of the player off the block that have no marker or
+// signal of another player.
 function test_roads()
 {
 	foreach (pair in pairs) {
@@ -154,6 +154,11 @@ function test_roads()
 		build_marker(owner, 24, 20)
 		build_marker(owner, 14, 22)
 		build(player, posts(), 13, 22, 16, 22)
+		if (player.nr == public_player.nr) {
+			// The game lets the public player remove the signal of a company with its own posts.
+			build(player, posts(), 13, 19, 16, 19)
+			build_sign(owner, wt_rail, 14, 19)
+		}
 		build(owner, power_line(), 15, 21, 15, 23)
 		assert_equal(click_among_others("grid_roads", player, what), "", what)
 		assert_block_roads(["6AAAAAEAAAAAC", "5.....5.....5", "5.....5.....5", "7AAAAAFAAAAA9", "5.....5......", "5.....5......",

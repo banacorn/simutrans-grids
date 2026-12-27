@@ -263,11 +263,62 @@ function test_station()
 	}
 }
 
+// The ring goes around posts, a railway and a power line of the other player. A tile that has to
+// be reshaped stays open under a marker of the other player, but not under one of the player's.
+// The tool that removes posts leaves those of the other player, and those of the player with a
+// marker of another one.
+function test_posts()
+{
+	foreach (pair in pairs) {
+		local player = pair[0]
+		local owner = pair[1]
+		local what = pair_text("posts", player, owner)
+		clear_map()
+		assert_equal(click_among_others("grid_roads", player, what), "", what + ", roads")
+		raise(11, 16, 1)
+		build_marker(owner, 11, 16)
+		raise(25, 20, 1)
+		build_marker(player, 25, 20)
+		build_marker(owner, 11, 20)
+		build(owner, posts(), 25, 14, 25, 16)
+		build(owner, rail(), 16, 9, 16, 11)
+		build(owner, power_line(), 20, 9, 20, 11)
+		build(owner, posts(), 13, 13, 16, 13)
+		assert_equal(click_among_others("grid_block_posts", player, what), "", what)
+		local rows = ring_rows(11, 11, 25, 25)
+		put(rows, 16, 9, "4")
+		put(rows, 16, 10, "5")
+		put(rows, 11, 11, "6AAA812A8.2AAAC")
+		put(rows, 13, 13, "2AA8")
+		put(rows, 25, 13, "1")
+		put(rows, 25, 14, "4")
+		put(rows, 11, 15, "1")
+		put(rows, 11, 16, ".")
+		put(rows, 25, 16, "1")
+		put(rows, 11, 17, "4")
+		put(rows, 25, 17, "4")
+		assert_rails(rows, what)
+
+		assert_equal(click_among_others("grid_clear_posts", player, what), "", what + ", removed")
+		rows = empty_rows()
+		put(rows, 16, 9, "4")
+		put(rows, 16, 10, "5")
+		put(rows, 16, 11, "1")
+		put(rows, 13, 13, "2AA8")
+		put(rows, 25, 14, "4")
+		put(rows, 25, 15, "5")
+		put(rows, 25, 16, "1")
+		assert_rails(rows, what + ", removed")
+		// The public player may take the posts under every marker.
+		assert_equal(has_own_posts(player, ground(11, 20)), player.nr != public_player.nr, what + ", posts under the marker")
+	}
+}
+
 function start()
 {
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
 	world.create_player(2, 1)
 	company.book_cash(100000000000)
-	run_tests([test_roads, test_shared_road, test_stops, test_station])
+	run_tests([test_roads, test_shared_road, test_stops, test_station, test_posts])
 }

@@ -197,11 +197,35 @@ function test_shared_road()
 	}
 }
 
+// The road with a sign keeps the chain of temporary pieces off the road, and a marker and a power
+// line are on the land beside it. The stop of the other player is next to the block.
+function test_stops()
+{
+	foreach (pair in pairs) {
+		local player = pair[0]
+		local owner = pair[1]
+		local what = pair_text("stops", player, owner)
+		clear_map()
+		build(owner, road(), 17, 15, 18, 15)
+		build_sign(owner, wt_road, 17, 15)
+		assert_equal(click_among_others("grid_roads", player, what), "", what + ", roads")
+		build(owner, power_line(), 17, 13, 17, 14)
+		build_marker(owner, 17, 16)
+		build(owner, road(), 9, 21, 11, 21)
+		local stop = building_desc_x("road_busstop1845medium")
+		assert_equal(command_x.build_station(owner, ground(10, 21), stop), null, what + ", stop of the other player")
+		assert_equal(click_among_others("grid_stops", player, what), "", what)
+		local kind = " road_busstop1845medium"
+		assert_equal(buildings(), "(15,15)" + kind + "_post (21,15)" + kind + "_post (10,21)" + kind + " (15,21)" + kind
+			+ "_post (21,21)" + kind + "_post ", what + ", stops")
+	}
+}
+
 function start()
 {
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
 	world.create_player(2, 1)
 	company.book_cash(100000000000)
-	run_tests([test_roads, test_shared_road])
+	run_tests([test_roads, test_shared_road, test_stops])
 }

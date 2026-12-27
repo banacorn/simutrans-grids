@@ -221,11 +221,53 @@ function test_stops()
 	}
 }
 
+// The train station goes between the things of the other player, but not on them.
+function test_station()
+{
+	foreach (pair in pairs) {
+		local player = pair[0]
+		local owner = pair[1]
+		local what = pair_text("station", player, owner)
+		clear_map()
+		build(owner, rail(), 14, 14, 14, 18)
+		build_sign(owner, wt_rail, 14, 16)
+		build(owner, posts(), 15, 14, 15, 18)
+		build_marker(owner, 18, 18)
+		build(owner, power_line(), 21, 14, 21, 16)
+		build(owner, road(), 22, 14, 22, 18)
+		build(owner, rail(), 17, 10, 17, 11)
+		assert_equal(click_among_others("grid_station", player, what), "", what)
+		local rows = empty_rows()
+		put(rows, 17, 10, "4")
+		put(rows, 17, 11, "1")
+		put(rows, 17, 12, "4.4")
+		put(rows, 16, 13, "6FAFC")
+		put(rows, 14, 14, "4455.55")
+		put(rows, 14, 15, "5555.55")
+		put(rows, 14, 16, "5555.55")
+		put(rows, 14, 17, "5555.55")
+		put(rows, 14, 18, "1155.55")
+		for (local y = 19; y <= 22; y++) put(rows, 16, y, "55.55")
+		put(rows, 16, 23, "3FAF9")
+		put(rows, 17, 24, "1.1")
+		assert_rails(rows, what)
+
+		// on a track tile
+		clear_map()
+		build(owner, rail(), 17, 15, 17, 16)
+		assert_equal(click_among_others("grid_station", player, what), "", what + ", in the way")
+		rows = empty_rows()
+		put(rows, 17, 15, "4")
+		put(rows, 17, 16, "1")
+		assert_rails(rows, what + ", in the way")
+	}
+}
+
 function start()
 {
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
 	world.create_player(2, 1)
 	company.book_cash(100000000000)
-	run_tests([test_roads, test_shared_road, test_stops])
+	run_tests([test_roads, test_shared_road, test_stops, test_station])
 }

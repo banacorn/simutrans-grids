@@ -54,24 +54,127 @@ function bus_stops(player, block)
 	return stops
 }
 
+// How many blocks the block b is away from the block a, along the grid.
+function block_distance(a, b)
+{
+	return abs(a.x - b.x) + abs(a.y - b.y)
+}
+
+// The length of the loop through the blocks in this order and back to the first one.
+function loop_length(blocks)
+{
+	local length = 0
+	local last = blocks.top()
+	foreach (block in blocks) {
+		length += block_distance(last, block)
+		last = block
+	}
+	return length
+}
+
+// The blocks in the order of a path that starts at the top left of the rectangle around them, goes
+// through the other columns row by row, back and forth, and returns up the first column:
+//   1 2 3     With an odd number of rows, it goes through     1 2 3
+//   6 5 4     the last two of them up and down instead:       9 7 4
+//                                                             8 6 5
+// If the blocks fill the rectangle, no loop is shorter. With turned, the rows and columns change
+// places.
+function snake_order(blocks, turned)
+{
+	local across = turned ? "y" : "x"
+	local down = turned ? "x" : "y"
+	local places = {}
+	local left = NO_LIMIT * NO_LIMIT, top = left, right = 0, bottom = 0
+	foreach (block in blocks) {
+		local x = block[across], y = block[down]
+		places[map_key(x, y)] <- block
+		left = min(left, x)
+		top = min(top, y)
+		right = max(right, x)
+		bottom = max(bottom, y)
+	}
+	local order = []
+	local add = function(x, y) {
+		local key = map_key(x, y)
+		if (key in places) order.append(places[key])
+	}
+	add(left, top)
+	local rows = bottom - top + 1
+	local pairs = rows >= 3 && rows % 2 == 1
+	local last = pairs ? bottom - 2 : bottom
+	for (local y = top; y <= last; y++) {
+		local back = (y - top) % 2 == 1
+		for (local i = 1; i <= right - left; i++) add(back ? right + 1 - i : left + i, y)
+	}
+	if (pairs) {
+		for (local x = right; x > left; x--) {
+			local up = (right - x) % 2
+			add(x, bottom - 1 + up)
+			add(x, bottom - up)
+		}
+	}
+	for (local y = bottom; y > top; y--) add(left, y)
+	return order
+}
+
+// Turn pieces of the loop around as long as that makes it shorter. This changes the list.
+function shorten_loop(blocks)
+{
+	local count = blocks.len()
+	local changed = true
+	while (changed) {
+		changed = false
+		for (local i = 0; i < count - 2; i++) {
+			for (local j = i + 2; j < count; j++) {
+				local a = blocks[i], b = blocks[i + 1], c = blocks[j], d = blocks[(j + 1) % count]
+				if (block_distance(a, c) + block_distance(b, d) >= block_distance(a, b) + block_distance(c, d)) {
+					continue
+				}
+				for (local from = i + 1, to = j; from < to; from++, to--) {
+					local block = blocks[from]
+					blocks[from] = blocks[to]
+					blocks[to] = block
+				}
+				changed = true
+			}
+		}
+	}
+	return blocks
+}
+
+// The blocks in the order of a short loop. If they do not fill a rectangle, there can be a shorter one.
+function loop_order(blocks)
+{
+	local loop = shorten_loop(snake_order(blocks, false))
+	local turned = shorten_loop(snake_order(blocks, true))
+	return loop_length(turned) < loop_length(loop) ? turned : loop
+}
+
 // Work out the bus line of the city at the tile pos, without changing anything.
 // Returns a message, or a table:
 //   name   the name of the line
-//   stops  the tiles of its stops, in their order
+//   stops  the tiles of its stops, in the order of the loop
 function plan_line(player, pos)
 {
 	local city = city_at(pos.x, pos.y)
 	if (city == null) {
 		return "Click inside the limits of a city"
 	}
-	local stops = []
+	local blocks = []
+	// the stop of each of these blocks
+	local stop_of = {}
 	foreach (block in city_blocks(city)) {
 		local choices = bus_stops(player, block)
-		if (choices.len() > 0) stops.append(choices[0])
+		if (choices.len() > 0) {
+			blocks.append(block)
+			stop_of[block] <- choices[0]
+		}
 	}
-	if (stops.len() < 2) {
+	if (blocks.len() < 2) {
 		return "A bus line needs stations in at least 2 blocks of the city that roads join"
 	}
+	local stops = []
+	foreach (block in loop_order(blocks)) stops.append(stop_of[block])
 	return { name = city.get_name() + " Bus", stops = stops }
 }
 

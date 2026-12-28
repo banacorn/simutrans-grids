@@ -84,14 +84,24 @@ function place_key(place)
 	return (place.z - NO_HEIGHT) * KEY_STEP * KEY_STEP + map_key(place.x, place.y)
 }
 
-// Give all road tiles that a bus can reach from the tile start this number in nets, by their place_key.
-// Follow the roads only inside the box, a table like city_limits.
-function follow_roads(start, box, nets, number)
+// Whether buses of the player may drive on the road tile. A private road is closed to other players.
+function is_open_road(player, tile)
+{
+	local sign = tile.find_object(mo_roadsign)
+	return sign == null || sign.can_pass(player)
+}
+
+// Give all road tiles that a bus of the player can reach from the tile start this number in nets, by
+// their place_key. Follow the roads only inside the box, a table like city_limits.
+function follow_roads(player, start, box, nets, number)
 {
 	local road = wt_road
 	// each direction, and the one back
 	local ways = [[dir.north, dir.south], [dir.east, dir.west], [dir.south, dir.north], [dir.west, dir.east]]
 	nets[place_key(start)] <- number
+	if (!is_open_road(player, start)) {
+		return
+	}
 	// the tiles to go on from, each with the direction that the search came from
 	local open = [[start, 0]]
 	while (open.len() > 0) {
@@ -107,7 +117,7 @@ function follow_roads(start, box, nets, number)
 				continue
 			}
 			local key = place_key(next)
-			if (!(key in nets)) {
+			if (!(key in nets) && is_open_road(player, next)) {
 				nets[key] <- number
 				open.append([next, way[1]])
 			}
@@ -122,7 +132,7 @@ function follow_roads(start, box, nets, number)
 // If the roads fall apart into several nets, take the one with stops in the most blocks, and leave
 // out the other blocks. Only the roads in the rectangle around the blocks count.
 // Returns a list of { block, stop }.
-function joined_stops(choices)
+function joined_stops(player, choices)
 {
 	local box = { left = NO_LIMIT * NO_LIMIT, top = NO_LIMIT * NO_LIMIT, right = 0, bottom = 0 }
 	foreach (choice in choices) {
@@ -141,7 +151,7 @@ function joined_stops(choices)
 		foreach (stop in choice.stops) {
 			local key = place_key(stop)
 			if (!(key in nets)) {
-				follow_roads(stop, box, nets, joined.len())
+				follow_roads(player, stop, box, nets, joined.len())
 				joined.append([])
 			}
 			local number = nets[key]
@@ -282,7 +292,7 @@ function plan_line(player, pos)
 	local blocks = []
 	// the stop of each of these blocks
 	local stop_of = {}
-	foreach (joined in joined_stops(choices)) {
+	foreach (joined in joined_stops(player, choices)) {
 		blocks.append(joined.block)
 		stop_of[joined.block] <- joined.stop
 	}

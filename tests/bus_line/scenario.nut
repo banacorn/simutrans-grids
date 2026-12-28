@@ -150,6 +150,24 @@ function test_update()
 	remove_lines()
 }
 
+// A click with Ctrl marks the stops, and neither makes nor changes a line.
+function test_preview()
+{
+	local name = town.get_name() + " Bus"
+	set_limits(1, 1, 13, 11)
+	assert_equal(preview(5, 5), "null: " + name + ": 2 stops (6,6)", "preview, news")
+	assert_equal(marked_tiles(), "(3,3)(15,3)", "preview, marked tiles")
+	assert_equal(lines(), "", "preview, lines")
+
+	line_click(5, 5, "click after the preview")
+	assert_equal(marked_tiles(), "", "click after the preview, marked tiles")
+	set_limits(1, 1, 23, 23)
+	assert_equal(preview(5, 5), "null: " + name + ": 4 stops (6,6)", "preview of a larger city, news")
+	assert_equal(marked_tiles(), "(3,3)(15,3)(3,15)(15,15)", "preview of a larger city, marked tiles")
+	assert_equal(lines(), name + ": (3,3) (15,3)", "preview of a larger city, lines")
+	remove_lines()
+}
+
 // Take the road off a tile.
 function remove_road(x, y)
 {
@@ -207,5 +225,5 @@ function start()
 		}
 	}
 	load_tool("grid_bus_line")
-	run_tests([test_new_line, test_loop, test_update, test_cut_off])
+	run_tests([test_new_line, test_loop, test_update, test_preview, test_cut_off])
 }

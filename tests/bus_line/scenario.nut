@@ -210,7 +210,7 @@ function test_bridge()
 	assert_equal(!!deck.get_halt(), false, "no stop on the bridge")
 }
 
-// The line leaves out what no road joins to its other stops. Only test_detour comes after this test,
+// The line leaves out what no road joins to its other stops. The tests after this one need its map,
 // because it takes roads away.
 function test_cut_off()
 {
@@ -237,6 +237,23 @@ function test_cut_off()
 	assert_equal(lines(), "", "only two blocks, lines")
 }
 
+// The only road between two blocks is private: only the public player's vehicles may use it.
+function test_private_road()
+{
+	foreach (y in [0, 6, 9, 12]) remove_road(11, y)
+	local signs = sign_desc_x.get_available_signs(wt_road).filter(@(i, sign) sign.is_private_way())
+	assert_equal(command_x.build_sign_at(player_x(1), ground(11, 3), signs[0]), null, "build the sign")
+	set_limits(1, 1, 13, 11)
+	assert_equal(line_click(5, 5, "private road"), "[" + TOO_FEW + " (6,6)]", "private road, news")
+	assert_equal(lines(), "", "private road, lines")
+
+	assert_equal(command_x(tool_remover).work(player_x(1), ground(11, 3)), null, "remove the sign")
+	local name = town.get_name() + " Bus"
+	assert_equal(line_click(5, 5, "open road"), "[" + name + ": 2 stops (6,6)]", "open road, news")
+	assert_equal(lines(), name + ": (3,3) (21,3)", "open road, lines")
+	remove_lines()
+}
+
 // Roads through a block without stops can join the others. This test needs the map of test_cut_off,
 // where (21,3) is the first stop on the roads of its block.
 function test_detour()
@@ -244,8 +261,8 @@ function test_detour()
 	foreach (stop in [[3, 15], [9, 15], [3, 21], [9, 21], [15, 15], [21, 15], [15, 21], [21, 21]]) {
 		assert_equal(command_x(tool_remover).work(pl, ground(stop[0], stop[1])), null, "remove a stop")
 	}
-	// all roads that go from the block at (0,0) to the one at (12,0)
-	foreach (y in [0, 3, 6, 9, 12]) remove_road(11, y)
+	// the last road that goes from the block at (0,0) to the one at (12,0), see test_private_road
+	remove_road(11, 3)
 	set_limits(1, 1, 23, 23)
 	local name = town.get_name() + " Bus"
 	assert_equal(line_click(5, 5, "detour"), "[" + name + ": 2 stops (6,6)]", "detour, news")
@@ -306,6 +323,6 @@ function start()
 		}
 	}
 	load_tool("grid_bus_line")
-	run_tests([test_new_line, test_loop, test_update, test_preview, test_bridge, test_cut_off, test_detour,
+	run_tests([test_new_line, test_loop, test_update, test_preview, test_bridge, test_cut_off, test_private_road, test_detour,
 		test_many_stops])
 }

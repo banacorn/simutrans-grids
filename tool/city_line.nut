@@ -49,13 +49,17 @@ function bus_stops(player, block)
 {
 	local left = block.x * GRID_STEP
 	local top = block.y * GRID_STEP
-	// the stations that reach a tile of the block, by their id
+	// The game keeps a list of the stations that reach a tile, so a station with a tile in a square is in
+	// the list of the tile in its middle. Squares of this width cover the land inside the outer roads.
+	local reach = settings.get_station_coverage()
+	local width = 2 * reach + 1
+	// the stations with a tile in one of the squares, by their id
 	local halts = {}
 	local square = square_x(0, 0)
-	for (local y = 1; y < GRID_STEP; y++) {
-		square.y = top + y
-		for (local x = 1; x < GRID_STEP; x++) {
-			square.x = left + x
+	for (local y = 1 + reach; y - reach < GRID_STEP; y += width) {
+		square.y = top + (y < GRID_STEP ? y : GRID_STEP - 1)
+		for (local x = 1 + reach; x - reach < GRID_STEP; x += width) {
+			square.x = left + (x < GRID_STEP ? x : GRID_STEP - 1)
 			foreach (halt in square.get_halt_list()) halts[halt.id] <- halt
 		}
 	}

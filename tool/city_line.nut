@@ -328,21 +328,38 @@ function make_line(player)
 	return null
 }
 
+// The line of the player with this name, or a new one, with enough operations left to change it without
+// a pause. Returns null if there is none.
+function ready_line(player, name)
+{
+	while (true) {
+		local line = find_line(player, name)
+		local current = name
+		if (line == null) {
+			line = make_line(player)
+			if (line == null) {
+				return null
+			}
+			line.set_name(name)
+			current = line.get_name()
+		}
+		// The game can pause here, and the player can rename or delete the line. Then look again.
+		save_operations()
+		if (line.is_valid() && line.get_name() == current) {
+			return line
+		}
+	}
+}
+
 // Give the line of the plan its stops. If the player has no line with its name, make one. A stop that
 // the line has already keeps its settings for loading and waiting. Returns a message for the news line.
 function build_line(player, plan)
 {
-	local line = find_line(player, plan.name)
+	local line = ready_line(player, plan.name)
 	if (line == null) {
-		line = make_line(player)
-		if (line == null) {
-			return "The game made no bus line"
-		}
-		line.set_name(plan.name)
+		return "The game made no bus line"
 	}
 	local old = {}
-	// the game cannot pause this list either
-	save_operations()
 	foreach (entry in line.get_schedule().entries) old[place_key(entry)] <- entry
 	local entries = []
 	foreach (stop in plan.stops) {

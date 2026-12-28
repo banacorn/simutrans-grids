@@ -165,6 +165,37 @@ function test_update()
 	remove_lines()
 }
 
+// The next time the tool saves up operations, run the action after that. The player can do this too,
+// because the game goes on in this pause.
+function change_in_pause(action)
+{
+	local real = save_operations
+	::save_operations <- function() {
+		::save_operations <- real
+		real()
+		action()
+	}
+}
+
+// The player renames or deletes the line while the tool is about to change it.
+function test_changed_line()
+{
+	local name = town.get_name() + " Bus"
+	local first = [ground(3, 3), ground(15, 3)]
+	local plan = { name = name, stops = [ground(15, 3), ground(21, 3)] }
+	build_line(pl, { name = name, stops = first })
+	change_in_pause(@() pl.get_line_list()[0].set_name("Custom"))
+	assert_equal(build_line(pl, plan), name + ": 2 stops", "renamed line, result")
+	assert_equal(lines(), name + ": (15,3) (21,3), Custom: (3,3) (15,3)", "renamed line, lines")
+	remove_lines()
+
+	build_line(pl, { name = name, stops = first })
+	change_in_pause(@() pl.get_line_list()[0].destroy(pl))
+	assert_equal(build_line(pl, plan), name + ": 2 stops", "deleted line, result")
+	assert_equal(lines(), name + ": (15,3) (21,3)", "deleted line, lines")
+	remove_lines()
+}
+
 // A click with Ctrl marks the stops, and neither makes nor changes a line.
 function test_preview()
 {
@@ -387,6 +418,6 @@ function start()
 		}
 	}
 	load_tool("grid_bus_line")
-	run_tests([test_new_line, test_loop, test_update, test_preview, test_tram_platform, test_bridge, test_cut_off,
+	run_tests([test_new_line, test_loop, test_update, test_changed_line, test_preview, test_tram_platform, test_bridge, test_cut_off,
 		test_private_road, test_detour, test_many_stops, test_large_station, test_long_line])
 }

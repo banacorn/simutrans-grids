@@ -1,7 +1,7 @@
-2 blocks, new line: 0 credits, 4145 operations, stops: 2
-4 blocks, new line: 0 credits, 8894 operations, stops: 4
-9 blocks, preview: 0 credits, 20036 operations, stops: 9
-9 blocks, new line: 0 credits, 20179 operations, stops: 9
-9 blocks, same line again: 0 credits, 20329 operations, stops: 9
-9 blocks, no stops in the middle: 0 credits, 17638 operations, stops: 8
-9 blocks, one without a road to the others: 0 credits, 66349 operations, stops: 7
+2 blocks, new line: 0 credits, 3800 operations, stops: 2
+4 blocks, new line: 0 credits, 8270 operations, stops: 4
+9 blocks, preview: 0 credits, 17251 operations, stops: 9
+9 blocks, new line: 0 credits, 17394 operations, stops: 9
+9 blocks, same line again: 0 credits, 17544 operations, stops: 9
+9 blocks, no stops in the middle: 0 credits, 16458 operations, stops: 8
+9 blocks, one without a road to the others: 0 credits, 64169 operations, stops: 7

@@ -375,7 +375,12 @@ function shorten_loop(blocks)
 // The blocks in the order of a short loop. If they do not fill a rectangle, there can be a shorter one.
 function loop_order(blocks)
 {
-	local loop = shorten_loop(snake_order(blocks, false))
+	// Each step is at least 1 long, and a loop on a grid has an even length.
+	local shortest = blocks.len() + blocks.len() % 2
+	local loop = snake_order(blocks, false)
+	if (loop_length(loop) == shortest || loop_length(shorten_loop(loop)) == shortest) {
+		return loop
+	}
 	local turned = shorten_loop(snake_order(blocks, true))
 	return loop_length(turned) < loop_length(loop) ? turned : loop
 }

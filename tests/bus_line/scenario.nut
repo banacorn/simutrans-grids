@@ -196,6 +196,34 @@ function test_changed_line()
 	remove_lines()
 }
 
+// The player removes a station while the tool saves up operations before it lists the station's tiles.
+function test_removed_station()
+{
+	set_limits(1, 1, 13, 11)
+	change_in_pause(function() {
+		foreach (stop in [[3, 3], [9, 3], [3, 9], [9, 9]]) {
+			assert_equal(command_x(tool_remover).work(pl, ground(stop[0], stop[1])), null, "remove a stop")
+		}
+	})
+	local failure = null
+	news.clear()
+	try {
+		work(pl, ground(5, 5))
+	}
+	catch (error) {
+		failure = error
+	}
+	assert_equal(failure, null, "removed station, error")
+	assert_equal(shown_news(), "[Something changed during the click. Click again (6,6)]", "removed station, news")
+	assert_equal(lines(), "", "removed station, lines")
+
+	load_tool("grid_stops")
+	::stop_reach <- @() 2
+	assert_equal(work(pl, ground(1, 1)), null, "stops of the block at (0,0) again")
+	load_tool("grid_bus_line")
+	assert_equal(block_stations(0, 0), " (3,3)(9,3)(3,9)(9,9)", "stops of the block at (0,0)")
+}
+
 // A click with Ctrl marks the stops, and neither makes nor changes a line.
 function test_preview()
 {
@@ -418,6 +446,6 @@ function start()
 		}
 	}
 	load_tool("grid_bus_line")
-	run_tests([test_new_line, test_loop, test_update, test_changed_line, test_preview, test_tram_platform, test_bridge, test_cut_off,
-		test_private_road, test_detour, test_many_stops, test_large_station, test_long_line])
+	run_tests([test_new_line, test_loop, test_update, test_changed_line, test_removed_station, test_preview,
+		test_tram_platform, test_bridge, test_cut_off, test_private_road, test_detour, test_many_stops, test_large_station, test_long_line])
 }

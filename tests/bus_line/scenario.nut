@@ -326,6 +326,23 @@ function test_large_station()
 	assert_equal(count_failures(@() bus_stops(pl, { x = 0, y = 2 })), 0, "large station, searches that failed")
 }
 
+// The longest line that the game allows: twice through 127 tiles of road.
+function test_long_line()
+{
+	local stops = []
+	for (local i = 0; stops.len() < 127; i++) {
+		local tile = ground(i % 37, i / 37)
+		if (tile.has_way(wt_road)) stops.append(tile)
+	}
+	for (local i = 0; i < 127; i++) stops.append(stops[i])
+	local plan = { name = "Long Bus", stops = stops }
+	build_line(pl, plan)
+	assert_equal(pl.get_line_list()[0].get_schedule().entries.len(), 254, "long line, stops")
+	assert_equal(count_failures(@() build_line(pl, plan)), 0, "long line, updates that failed")
+	assert_equal(pl.get_line_list().get_count(), 1, "long line, lines")
+	remove_lines()
+}
+
 function start()
 {
 	// in 1/100 credits: enough for the tests
@@ -350,5 +367,5 @@ function start()
 	}
 	load_tool("grid_bus_line")
 	run_tests([test_new_line, test_loop, test_update, test_preview, test_bridge, test_cut_off, test_private_road, test_detour,
-		test_many_stops, test_large_station])
+		test_many_stops, test_large_station, test_long_line])
 }

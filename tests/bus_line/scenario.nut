@@ -281,6 +281,21 @@ function test_few_operations_roads()
 	assert_equal(used < 100 * 649, true, "roads of 9 blocks, fewer than 100 operations for each tile and not " + used)
 }
 
+// No loop through a square of 9 blocks is shorter than the first one that the tool tries, so it tries no other.
+function test_one_loop()
+{
+	local real = snake_order
+	local tried = 0
+	::snake_order <- function(blocks, turned) {
+		tried++
+		return real(blocks, turned)
+	}
+	local loop = loop_order(square_of_blocks(3))
+	::snake_order <- real
+	assert_equal(loop_length(loop), 10, "3x3 blocks, length")
+	assert_equal(tried, 1, "3x3 blocks, loops")
+}
+
 // Take the road off a tile.
 function remove_road(x, y)
 {
@@ -485,6 +500,6 @@ function start()
 		}
 	}
 	load_tool("grid_bus_line")
-	run_tests([test_new_line, test_loop, test_update, test_changed_line, test_removed_station, test_preview, test_few_operations_stops, test_few_operations_click, test_few_operations_roads,
+	run_tests([test_new_line, test_loop, test_update, test_changed_line, test_removed_station, test_preview, test_few_operations_stops, test_few_operations_click, test_few_operations_roads, test_one_loop,
 		test_tram_platform, test_bridge, test_cut_off, test_private_road, test_detour, test_many_stops, test_large_station, test_long_line])
 }

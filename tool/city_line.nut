@@ -310,13 +310,25 @@ function line_text(plan)
 	return plan.name + ": " + plan.stops.len() + " stops"
 }
 
-// The game calls this for a click on the tile at pos. This replaces the function of post_ring.nut.
+// The game calls this for a click on the tile at pos. With Ctrl, or Command on a Mac, it only marks the
+// stops of the line. This replaces the function of post_ring.nut.
 // This always returns null, because the game shows any other result in a window. The text goes to
 // the news line.
 function do_work(player, pos, end, keys)
 {
+	outline = null
 	local plan = plan_line(player, pos)
-	local text = typeof plan == "string" ? plan : build_line(player, plan)
+	local text = plan
+	if (typeof plan == "table") {
+		if (keys & ctrl_pressed) {
+			outline = plan.stops
+			mark_outline()
+			text = line_text(plan)
+		}
+		else {
+			text = build_line(player, plan)
+		}
+	}
 	show_refusal(player, text, pos.x / GRID_STEP * GRID_STEP, pos.y / GRID_STEP * GRID_STEP)
 	return null
 }

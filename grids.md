@@ -188,6 +188,7 @@ The stops of a block become one station, the same way as by hand: a new stop tha
 - **The loop:** from the last stop, the buses drive to the first one again. The tool looks for a short loop, counted in blocks. If the blocks fill a rectangle, no loop is shorter. In other shapes, the loop can be a bit longer than needed. The game chooses the roads between two stops.
 - **Again:** if you have a line for buses with this name already, a click gives that line the new stops, for example after the city has grown. Its buses stay on it. The stops that it keeps also keep their settings for loading and waiting. A line that you rename is no longer found, so the next click makes a new one.
 - **Too few stations:** with stations in fewer than 2 blocks that roads join, the tool makes no line and says so in the news line. A line that is there stays as it is.
+- **Preview:** a click with Ctrl, or with Command on a Mac, makes and changes no line. It puts red and white posts on the stops of the line. The news line says the same as for a click. The red and white posts go away at the next click.
 - **No windows:** the tool never opens a window. The news line says how many stops the line has, or why there is none.
 
 ## Preview

@@ -199,19 +199,30 @@ function snake_order(blocks, turned)
 }
 
 // Turn pieces of the loop around as long as that makes it shorter. This changes the list.
+// Turning a piece around replaces the step before it and the one after it. No step is shorter than 1,
+// so this helps only if one of the two is longer.
 function shorten_loop(blocks)
 {
 	local count = blocks.len()
 	local changed = true
 	while (changed) {
 		changed = false
-		for (local i = 0; i < count - 2; i++) {
-			for (local j = i + 2; j < count; j++) {
-				local a = blocks[i], b = blocks[i + 1], c = blocks[j], d = blocks[(j + 1) % count]
+		for (local i = 0; i < count; i++) {
+			if (block_distance(blocks[i], blocks[(i + 1) % count]) == 1) {
+				continue
+			}
+			for (local j = 0; j < count; j++) {
+				if (j == i) {
+					continue
+				}
+				local first = min(i, j)
+				local last = max(i, j)
+				local a = blocks[first], b = blocks[(first + 1) % count]
+				local c = blocks[last], d = blocks[(last + 1) % count]
 				if (block_distance(a, c) + block_distance(b, d) >= block_distance(a, b) + block_distance(c, d)) {
 					continue
 				}
-				for (local from = i + 1, to = j; from < to; from++, to--) {
+				for (local from = first + 1, to = last; from < to; from++, to--) {
 					local block = blocks[from]
 					blocks[from] = blocks[to]
 					blocks[to] = block

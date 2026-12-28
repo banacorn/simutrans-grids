@@ -1,5 +1,5 @@
 // Makes the bus line of a city, with one stop in each of its blocks.
-// grids.md describes it. tool/grid_bus_line/tool.nut includes this file after post_ring.nut.
+// grids.md describes it. tool/grid_bus_line/tool.nut includes this file after grid_map.nut.
 
 // The city whose limits hold the tile (x,y), or null. If there are several, it is the one with the
 // nearest town hall.

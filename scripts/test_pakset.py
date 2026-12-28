@@ -16,6 +16,7 @@ FROM_REPO = {
         "tool/city_line.nut",
         "tool/clear_posts.nut",
         "tool/grid_block.nut",
+        "tool/grid_map.nut",
         "tool/post_ring.nut",
         "tool/station_block.nut",
         "tool/stop_block.nut",

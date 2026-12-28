@@ -175,8 +175,8 @@ function remove_road(x, y)
 	assert_equal(ground(x, y).has_way(wt_road), false, "no road on (" + x + "," + y + ")")
 }
 
-// The line leaves out what no road joins to its other stops. This test comes last, because it takes
-// roads away.
+// The line leaves out what no road joins to its other stops. Only test_detour comes after this test,
+// because it takes roads away.
 function test_cut_off()
 {
 	local name = town.get_name() + " Bus"
@@ -202,6 +202,22 @@ function test_cut_off()
 	assert_equal(lines(), "", "only two blocks, lines")
 }
 
+// Roads through a block without stops can join the others. This test needs the map of test_cut_off,
+// where (21,3) is the first stop on the roads of its block.
+function test_detour()
+{
+	foreach (stop in [[3, 15], [9, 15], [3, 21], [9, 21], [15, 15], [21, 15], [15, 21], [21, 21]]) {
+		assert_equal(command_x(tool_remover).work(pl, ground(stop[0], stop[1])), null, "remove a stop")
+	}
+	// all roads that go from the block at (0,0) to the one at (12,0)
+	foreach (y in [0, 3, 6, 9, 12]) remove_road(11, y)
+	set_limits(1, 1, 23, 23)
+	local name = town.get_name() + " Bus"
+	assert_equal(line_click(5, 5, "detour"), "[" + name + ": 2 stops (6,6)]", "detour, news")
+	assert_equal(lines(), name + ": (3,3) (21,3)", "detour, lines")
+	remove_lines()
+}
+
 function start()
 {
 	// in 1/100 credits: enough for the tests
@@ -225,5 +241,5 @@ function start()
 		}
 	}
 	load_tool("grid_bus_line")
-	run_tests([test_new_line, test_loop, test_update, test_preview, test_cut_off])
+	run_tests([test_new_line, test_loop, test_update, test_preview, test_cut_off, test_detour])
 }

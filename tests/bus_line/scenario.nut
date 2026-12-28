@@ -88,6 +88,41 @@ function test_new_line()
 	remove_lines()
 }
 
+// The line goes from each block to a neighbour where it can, and does not go row by row.
+function test_loop()
+{
+	local assert_loop = function(stops, what) {
+		line_click(18, 30, what)
+		assert_equal(lines(), town.get_name() + " Bus: " + stops, what + ", lines")
+		remove_lines()
+	}
+	set_limits(13, 13, 35, 35)
+	assert_loop("(15,15) (27,15) (27,27) (15,27)", "square")
+	set_limits(1, 13, 35, 35)
+	assert_loop("(3,15) (15,15) (27,15) (27,27) (15,27) (3,27)", "3x2 blocks")
+	set_limits(1, 1, 35, 35)
+	assert_loop("(3,3) (3,15) (3,27) (15,27) (27,27) (27,15) (15,15) (15,3)", "no corner")
+
+	// a hole in the middle
+	foreach (stop in [[15, 15], [21, 15], [15, 21], [21, 21]]) {
+		assert_equal(command_x(tool_remover).work(pl, ground(stop[0], stop[1])), null, "remove a stop")
+	}
+	assert_loop("(3,3) (15,3) (27,15) (27,27) (15,27) (3,27) (3,15)", "ring")
+	load_tool("grid_stops")
+	::stop_reach <- @() 2
+	assert_equal(work(pl, ground(13, 13)), null, "stops in the middle again")
+	load_tool("grid_bus_line")
+
+	// Too large for the map. With 25 blocks, one step has to be 2 blocks long.
+	local blocks = []
+	for (local y = 0; y < 5; y++) {
+		for (local x = 0; x < 5; x++) blocks.append({ x = x, y = y })
+	}
+	local loop = loop_order(blocks)
+	assert_equal(loop.len(), 25, "5x5 blocks")
+	assert_equal(loop_length(loop), 26, "5x5 blocks, length")
+}
+
 function start()
 {
 	// in 1/100 credits: enough for the tests
@@ -111,5 +146,5 @@ function start()
 		}
 	}
 	load_tool("grid_bus_line")
-	run_tests([test_new_line])
+	run_tests([test_new_line, test_loop])
 }

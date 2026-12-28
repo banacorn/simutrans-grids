@@ -271,7 +271,25 @@ function test_detour()
 }
 
 // The game cannot pause every function, and one that runs out of operations then fails with a window.
-// So look for the stops of a block with many of them, with any number of operations left.
+// Returns how often the action fails, for many numbers of operations that are left.
+function count_failures(action)
+{
+	local failed = 0
+	for (local left = 500; left <= 10500; left += 500) {
+		sleep()
+		while (get_ops_remaining() > left) {
+		}
+		try {
+			action()
+		}
+		catch (error) {
+			failed++
+		}
+	}
+	return failed
+}
+
+// Look for the stops of a block with many of them, with any number of operations left.
 function test_many_stops()
 {
 	local stop = ground(3, 3).find_object(mo_building).get_desc()
@@ -285,19 +303,27 @@ function test_many_stops()
 	local found = bus_stops(pl, block).reduce(@(text, tile) text + "(" + tile.x + "," + tile.y + ")", "")
 	assert_equal(found, row(3) + row(9), "many stops")
 
-	local failed = 0
-	for (local left = 500; left <= 10500; left += 500) {
-		sleep()
-		while (get_ops_remaining() > left) {
-		}
-		try {
-			bus_stops(pl, block)
-		}
-		catch (error) {
-			failed++
+	assert_equal(count_failures(@() bus_stops(pl, block)), 0, "many stops, searches that failed")
+}
+
+// The station of the block at (0,24) has 121 tiles, most of them on the land below its outer road.
+function test_large_station()
+{
+	load_tool("grid_stops")
+	local extension = pick_extension()
+	load_tool("grid_bus_line")
+	local stop = ground(3, 27).find_object(mo_building).get_desc()
+	assert_equal(command_x.build_station(pl, ground(3, 36), stop), null, "build a stop on the outer road")
+	local station = ground(3, 36).get_halt()
+	foreach (y in [37, 38, 39]) {
+		for (local i = 0; i < 40; i++) {
+			// from the stop to the right, and then to the left
+			local x = i < 37 ? 3 + i : 39 - i
+			assert_equal(command_x.build_station(pl, ground(x, y), extension), null, "extend to (" + x + "," + y + ")")
 		}
 	}
-	assert_equal(failed, 0, "many stops, searches that failed")
+	assert_equal(station.get_tile_list().len(), 121, "large station, tiles")
+	assert_equal(count_failures(@() bus_stops(pl, { x = 0, y = 2 })), 0, "large station, searches that failed")
 }
 
 function start()
@@ -324,5 +350,5 @@ function start()
 	}
 	load_tool("grid_bus_line")
 	run_tests([test_new_line, test_loop, test_update, test_preview, test_bridge, test_cut_off, test_private_road, test_detour,
-		test_many_stops])
+		test_many_stops, test_large_station])
 }

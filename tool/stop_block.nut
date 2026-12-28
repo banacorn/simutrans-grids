@@ -1178,23 +1178,9 @@ function click_stop_block(player, ox, oy)
 	if (get_ops_remaining() < SAVED_OPS) {
 		wait_for_operations()
 	}
-	local plan = null
-	local waited = false
-	while (true) {
-		// Nothing can change on the map while the script is not paused. So the plan is
-		// good if there was no pause since here.
-		local received = received_operations()
-		plan = plan_click(player, ox, oy, plan)
-		// Look for a pause last, as build_grid_block does.
-		local ready = typeof plan != "table" || get_ops_remaining() >= PIECE_OPS * (plan.pieces.len() + 1)
-		// After waiting once, build in any case: the game then pauses the script while it builds.
-		if ((ready && received_operations() == received) || waited) {
-			break
-		}
-		// Read the block again with as many operations as possible, and plan again if it changed.
-		wait_for_operations()
-		waited = true
-	}
+	// After a pause, this reads the block again, and plans again only if it changed.
+	local plan = plan_in_one_go(@(last) plan_click(player, ox, oy, last),
+		@(plan) get_ops_remaining() >= PIECE_OPS * (plan.pieces.len() + 1))
 	if (typeof plan != "table") {
 		return plan
 	}

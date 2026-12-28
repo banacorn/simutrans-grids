@@ -945,21 +945,8 @@ function build_station(player, plan)
 function click_station(player, ox, oy, turned)
 {
 	save_operations()
-	local waited = false
-	while (true) {
-		// Nothing can change on the map while the script is not paused. So the plan is
-		// good if there was no pause since here.
-		local received = received_operations()
-		local plan = plan_station(player, ox, oy, turned)
-		local refused = typeof plan != "table"
-		// Look for a pause last, as build_grid_block does. After waiting once, build in any
-		// case: the game then pauses the script while it builds.
-		if (((refused || has_station_operations(plan)) && received_operations() == received) || waited) {
-			return refused ? plan : build_station(player, plan)
-		}
-		wait_for_operations()
-		waited = true
-	}
+	local plan = plan_in_one_go(@(last) plan_station(player, ox, oy, turned), has_station_operations)
+	return typeof plan == "table" ? build_station(player, plan) : plan
 }
 
 // Mark the track tiles of the station in the block at (ox,oy), and build nothing.

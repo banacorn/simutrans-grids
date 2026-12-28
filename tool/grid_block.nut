@@ -1536,6 +1536,32 @@ function received_operations()
 	return get_ops_total() + get_ops_remaining()
 }
 
+// Plan a click so that it can be built without a pause after the planning.
+// make_plan(last) returns the plan, a table, or anything else if the click builds nothing. last is
+// what it returned before a pause, or null. has_operations_for(plan) says whether enough operations
+// are left to build the plan.
+// Returns what make_plan returned last. Build it at once.
+function plan_in_one_go(make_plan, has_operations_for)
+{
+	local plan = null
+	local waited = false
+	while (true) {
+		// Nothing can change on the map while the script is not paused. So the plan
+		// is good if there was no pause since here.
+		local received = received_operations()
+		plan = make_plan(plan)
+		// Look for a pause last: one could come before has_operations_for, but not after
+		// it, because then enough operations are left.
+		// After waiting once, build in any case: the game then pauses the script while it builds.
+		if (((typeof plan != "table" || has_operations_for(plan)) && received_operations() == received) || waited) {
+			return plan
+		}
+		// Plan again with as many operations as possible.
+		wait_for_operations()
+		waited = true
+	}
+}
+
 // The road last built with the normal road tool.
 function default_road()
 {
@@ -1841,33 +1867,17 @@ const OPEN_BORDER = "The border is open at this block. Close it with \"Grid bloc
 function build_grid_block(player, ox, oy, keys)
 {
 	save_operations()
-	local waited = false
-	while (true) {
-		// Nothing can change on the map while the script is not paused. So the plan
-		// is good if there was no pause since here.
-		local received = received_operations()
+	local plan = plan_in_one_go(function(last) {
 		prepare_direction(ox, oy, keys)
 		local road = choose_road(ox, oy)
-		if (typeof road == "string") {
-			return road
-		}
-		local plan = plan_block(player, ox, oy, road)
-		local refused = typeof plan == "string"
-		// Look for a pause last: one could come before has_operations, but not after
-		// it, because then enough operations are left.
-		// After waiting once, build in any case: the game then pauses the script while it builds.
-		if (((refused || has_operations(plan)) && received_operations() == received) || waited) {
-			if (refused) {
-				return plan
-			}
-			local err = build_block(player, plan)
-			if (err != null) {
-				return err
-			}
-			return plan.posts.len() > 0 && is_border_open(player, ox, oy) ? OPEN_BORDER : null
-		}
-		// Plan again with as many operations as possible.
-		wait_for_operations()
-		waited = true
+		return typeof road == "string" ? road : plan_block(player, ox, oy, road)
+	}, has_operations)
+	if (typeof plan == "string") {
+		return plan
 	}
+	local err = build_block(player, plan)
+	if (err != null) {
+		return err
+	}
+	return plan.posts.len() > 0 && is_border_open(player, ox, oy) ? OPEN_BORDER : null
 }

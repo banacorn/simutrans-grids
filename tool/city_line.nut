@@ -375,24 +375,37 @@ function line_text(plan)
 	return plan.name + ": " + plan.stops.len() + " stops"
 }
 
-// The game calls this for a click on the tile at pos. With Ctrl, or Command on a Mac, it only marks the
-// stops of the line. This replaces the function of post_ring.nut.
+// Make or change the line of the city at the tile pos, or only mark its stops with Ctrl, or Command on
+// a Mac. Returns the text for the news line.
+function click_city(player, pos, keys)
+{
+	local plan = plan_line(player, pos)
+	if (typeof plan == "string") {
+		return plan
+	}
+	if (keys & ctrl_pressed) {
+		outline = plan.stops
+		mark_outline()
+		return line_text(plan)
+	}
+	return build_line(player, plan)
+}
+
+// The game calls this for a click on the tile at pos. This replaces the function of post_ring.nut.
 // This always returns null, because the game shows any other result in a window. The text goes to
 // the news line.
 function do_work(player, pos, end, keys)
 {
 	outline = null
-	local plan = plan_line(player, pos)
-	local text = plan
-	if (typeof plan == "table") {
-		if (keys & ctrl_pressed) {
-			outline = plan.stops
-			mark_outline()
-			text = line_text(plan)
-		}
-		else {
-			text = build_line(player, plan)
-		}
+	local text
+	try {
+		text = click_city(player, pos, keys)
+	}
+	catch (error) {
+		// The game goes on while it pauses the script, so a station or a road can be gone by now. Without
+		// this, the game would open a window with the error.
+		print("bus line: " + error)
+		text = "Something changed during the click. Click again"
 	}
 	show_refusal(player, text, pos.x / GRID_STEP * GRID_STEP, pos.y / GRID_STEP * GRID_STEP)
 	return null

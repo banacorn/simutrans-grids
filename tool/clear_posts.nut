@@ -54,7 +54,7 @@ function piece_posts(player, x, y)
 }
 
 // The game calls this for a click on the tile at pos. With Ctrl, or Command on a Mac, it only
-// shows a preview. This replaces the function of post_ring.nut.
+// shows a preview. This replaces the function of block_posts.nut.
 // This always returns null, because the game shows any other result in a window. The price of the
 // preview goes to the news line.
 function do_work(player, pos, end, keys)

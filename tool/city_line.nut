@@ -499,7 +499,7 @@ function click_city(player, pos, keys)
 	return build_line(player, plan)
 }
 
-// The game calls this for a click on the tile at pos. This replaces the function of post_ring.nut.
+// The game calls this for a click on the tile at pos.
 // This always returns null, because the game shows any other result in a window. The text goes to
 // the news line.
 function do_work(player, pos, end, keys)

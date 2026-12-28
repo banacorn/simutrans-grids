@@ -893,31 +893,3 @@ function open_text(count)
 {
 	return "Tiles where the city can still get out: " + count
 }
-
-// The game calls this for a click on the tile at pos. There is no second click, see
-// is_valid_pos. With Ctrl, or Command on a Mac, it only shows a preview.
-// This always returns null, because the game shows any other result in a window. Messages
-// go to the news line.
-function do_work(player, pos, end, keys)
-{
-	local ox = pos.x / GRID_STEP * GRID_STEP
-	local oy = pos.y / GRID_STEP * GRID_STEP
-	outline = null
-	local plan = plan_posts(player, pos)
-	local text = null
-	if (typeof plan == "string") {
-		text = plan
-	}
-	else if (keys & ctrl_pressed) {
-		outline = new_posts(plan)
-		mark_outline()
-		text = "Border posts: about " + credits_text(posts_cost(player, plan))
-		if (plan.open > 0) text += ". " + open_text(plan.open)
-	}
-	else {
-		local open = build_posts(player, plan)
-		if (open > 0) text = open_text(open)
-	}
-	show_refusal(player, text, ox, oy)
-	return null
-}

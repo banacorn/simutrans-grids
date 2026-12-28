@@ -54,6 +54,86 @@ function bus_stops(player, block)
 	return stops
 }
 
+// The key of a tile or of a schedule entry. Unlike a map_key, it has the height too, because a tile can
+// be on a bridge.
+function place_key(place)
+{
+	return (place.z - NO_HEIGHT) * KEY_STEP * KEY_STEP + map_key(place.x, place.y)
+}
+
+// Give all road tiles that a bus can reach from the tile start this number in nets, by their place_key.
+// Follow the roads only inside the box, a table like city_limits.
+function follow_roads(start, box, nets, number)
+{
+	local road = wt_road
+	// each direction, and the one back
+	local ways = [[dir.north, dir.south], [dir.east, dir.west], [dir.south, dir.north], [dir.west, dir.east]]
+	nets[place_key(start)] <- number
+	// the tiles to go on from, each with the direction that the search came from
+	local open = [[start, 0]]
+	while (open.len() > 0) {
+		local place = open.pop()
+		local tile = place[0]
+		local dirs = tile.get_way_dirs(road) & ~place[1]
+		foreach (way in ways) {
+			if ((dirs & way[0]) == 0) {
+				continue
+			}
+			local next = tile.get_neighbour(road, way[0])
+			if (!next || next.x < box.left || next.x > box.right || next.y < box.top || next.y > box.bottom) {
+				continue
+			}
+			local key = place_key(next)
+			if (!(key in nets)) {
+				nets[key] <- number
+				open.append([next, way[1]])
+			}
+		}
+	}
+}
+
+// Choose one stop for each block, so that roads join them all. choices has a table for each block:
+//   block  its place in the grid
+//   stops  the tiles of its stops
+// If the roads fall apart into several nets, take the one with stops in the most blocks, and leave
+// out the other blocks. Only the roads in the rectangle around the blocks count.
+// Returns a list of { block, stop }.
+function joined_stops(choices)
+{
+	local box = { left = NO_LIMIT * NO_LIMIT, top = NO_LIMIT * NO_LIMIT, right = 0, bottom = 0 }
+	foreach (choice in choices) {
+		local x = choice.block.x * GRID_STEP
+		local y = choice.block.y * GRID_STEP
+		box.left = min(box.left, x)
+		box.top = min(box.top, y)
+		box.right = max(box.right, x + GRID_STEP)
+		box.bottom = max(box.bottom, y + GRID_STEP)
+	}
+	local nets = {}
+	// for each net, the first stop of each block on it
+	local joined = []
+	foreach (choice in choices) {
+		local seen = {}
+		foreach (stop in choice.stops) {
+			local key = place_key(stop)
+			if (!(key in nets)) {
+				follow_roads(stop, box, nets, joined.len())
+				joined.append([])
+			}
+			local number = nets[key]
+			if (!(number in seen)) {
+				seen[number] <- true
+				joined[number].append({ block = choice.block, stop = stop })
+			}
+		}
+	}
+	local most = []
+	foreach (list in joined) {
+		if (list.len() > most.len()) most = list
+	}
+	return most
+}
+
 // How many blocks the block b is away from the block a, along the grid.
 function block_distance(a, b)
 {
@@ -160,15 +240,17 @@ function plan_line(player, pos)
 	if (city == null) {
 		return "Click inside the limits of a city"
 	}
+	local choices = []
+	foreach (block in city_blocks(city)) {
+		local stops = bus_stops(player, block)
+		if (stops.len() > 0) choices.append({ block = block, stops = stops })
+	}
 	local blocks = []
 	// the stop of each of these blocks
 	local stop_of = {}
-	foreach (block in city_blocks(city)) {
-		local choices = bus_stops(player, block)
-		if (choices.len() > 0) {
-			blocks.append(block)
-			stop_of[block] <- choices[0]
-		}
+	foreach (joined in joined_stops(choices)) {
+		blocks.append(joined.block)
+		stop_of[joined.block] <- joined.stop
 	}
 	if (blocks.len() < 2) {
 		return "A bus line needs stations in at least 2 blocks of the city that roads join"
@@ -198,13 +280,6 @@ function make_line(player)
 		if (!(line.id in old)) return line
 	}
 	return null
-}
-
-// The key of a tile or of a schedule entry. Unlike a map_key, it has the height too, because a tile can
-// be on a bridge.
-function place_key(place)
-{
-	return (place.z - NO_HEIGHT) * KEY_STEP * KEY_STEP + map_key(place.x, place.y)
 }
 
 // Give the line of the plan its stops. If the player has no line with its name, make one. A stop that

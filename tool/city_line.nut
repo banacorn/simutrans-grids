@@ -36,21 +36,34 @@ function city_blocks(city)
 }
 
 // The tiles inside the outer roads of the block where a bus of the player can pick up passengers,
-// row by row.
+// row by row. They can be on a bridge.
 function bus_stops(player, block)
 {
-	local stops = []
+	local left = block.x * GRID_STEP
+	local top = block.y * GRID_STEP
+	// the stations that reach a tile of the block, by their id
+	local halts = {}
 	local square = square_x(0, 0)
 	for (local y = 1; y < GRID_STEP; y++) {
-		square.y = block.y * GRID_STEP + y
+		square.y = top + y
 		for (local x = 1; x < GRID_STEP; x++) {
-			square.x = block.x * GRID_STEP + x
-			local tile = square.get_ground_tile()
-			local halt = tile.get_halt()
-			if (halt && tile.has_way(wt_road) && tile.find_object(mo_building).get_desc().get_waytype() == wt_road
-				&& halt.can_use_halt(player) && halt.accepts_good(good_desc_x.passenger)) stops.append(tile)
+			square.x = left + x
+			foreach (halt in square.get_halt_list()) halts[halt.id] <- halt
 		}
 	}
+	local stops = []
+	foreach (halt in halts) {
+		if (!halt.can_use_halt(player) || !halt.accepts_good(good_desc_x.passenger)) {
+			continue
+		}
+		foreach (tile in halt.get_tile_list()) {
+			local inside = tile.x > left && tile.x < left + GRID_STEP && tile.y > top && tile.y < top + GRID_STEP
+			if (inside && tile.has_way(wt_road) && tile.find_object(mo_building).get_desc().get_waytype() == wt_road) {
+				stops.append(tile)
+			}
+		}
+	}
+	stops.sort(@(a, b) a.y != b.y ? a.y <=> b.y : a.x != b.x ? a.x <=> b.x : a.z <=> b.z)
 	return stops
 }
 

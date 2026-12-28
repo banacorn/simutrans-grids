@@ -253,6 +253,36 @@ function test_detour()
 	remove_lines()
 }
 
+// The game cannot pause every function, and one that runs out of operations then fails with a window.
+// So look for the stops of a block with many of them, with any number of operations left.
+function test_many_stops()
+{
+	local stop = ground(3, 3).find_object(mo_building).get_desc()
+	foreach (y in [3, 9]) {
+		foreach (x in [1, 2, 4, 5, 7, 8]) {
+			assert_equal(command_x.build_station(pl, ground(x, y), stop), null, "build a stop on (" + x + "," + y + ")")
+		}
+	}
+	local block = { x = 0, y = 0 }
+	local row = @(y) [1, 2, 3, 4, 5, 7, 8, 9].reduce(@(text, x) text + "(" + x + "," + y + ")", "")
+	local found = bus_stops(pl, block).reduce(@(text, tile) text + "(" + tile.x + "," + tile.y + ")", "")
+	assert_equal(found, row(3) + row(9), "many stops")
+
+	local failed = 0
+	for (local left = 500; left <= 10500; left += 500) {
+		sleep()
+		while (get_ops_remaining() > left) {
+		}
+		try {
+			bus_stops(pl, block)
+		}
+		catch (error) {
+			failed++
+		}
+	}
+	assert_equal(failed, 0, "many stops, searches that failed")
+}
+
 function start()
 {
 	// in 1/100 credits: enough for the tests
@@ -276,5 +306,6 @@ function start()
 		}
 	}
 	load_tool("grid_bus_line")
-	run_tests([test_new_line, test_loop, test_update, test_preview, test_bridge, test_cut_off, test_detour])
+	run_tests([test_new_line, test_loop, test_update, test_preview, test_bridge, test_cut_off, test_detour,
+		test_many_stops])
 }

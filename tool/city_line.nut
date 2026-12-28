@@ -44,7 +44,7 @@ function is_before(a, b)
 }
 
 // The tiles inside the outer roads of the block where a bus of the player can pick up passengers,
-// row by row. They can be on a bridge.
+// row by row. They can be on a bridge, or a platform on tram tracks in the road.
 function bus_stops(player, block)
 {
 	local left = block.x * GRID_STEP
@@ -68,7 +68,7 @@ function bus_stops(player, block)
 		save_operations()
 		foreach (tile in halt.get_tile_list()) {
 			local inside = tile.x > left && tile.x < left + GRID_STEP && tile.y > top && tile.y < top + GRID_STEP
-			if (inside && tile.has_way(wt_road) && tile.find_object(mo_building).get_desc().get_waytype() == wt_road) {
+			if (inside && tile.has_way(wt_road)) {
 				// The game cannot pause a sort, so put each tile in its place.
 				local at = stops.len()
 				while (at > 0 && is_before(tile, stops[at - 1])) at--

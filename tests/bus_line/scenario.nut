@@ -150,6 +150,40 @@ function test_update()
 	remove_lines()
 }
 
+// Take the road off a tile.
+function remove_road(x, y)
+{
+	assert_equal(command_x(tool_remover).work(pl, ground(x, y)), null, "remove the road on (" + x + "," + y + ")")
+	assert_equal(ground(x, y).has_way(wt_road), false, "no road on (" + x + "," + y + ")")
+}
+
+// The line leaves out what no road joins to its other stops. This test comes last, because it takes
+// roads away.
+function test_cut_off()
+{
+	local name = town.get_name() + " Bus"
+	// The stop on (15,3) is alone, so the block needs another one.
+	remove_road(14, 3)
+	remove_road(16, 3)
+	set_limits(1, 1, 13, 11)
+	assert_equal(line_click(5, 5, "stop cut off"), "[" + name + ": 2 stops (6,6)]", "stop cut off, news")
+	assert_equal(lines(), name + ": (3,3) (21,3)", "stop cut off, lines")
+	remove_lines()
+
+	// all roads that go from the block at (24,24) to the others
+	foreach (y in [24, 27, 30, 33, 36]) remove_road(23, y)
+	foreach (x in [24, 30, 36]) remove_road(x, 23)
+	set_limits(1, 1, 35, 35)
+	assert_equal(line_click(5, 5, "block cut off"), "[" + name + ": 7 stops (6,6)]", "block cut off, news")
+	assert_equal(lines(), name + ": (3,3) (21,3) (27,15) (15,15) (15,27) (3,27) (3,15)", "block cut off, lines")
+	remove_lines()
+
+	// This block and one of the others are not enough.
+	set_limits(25, 13, 35, 35)
+	assert_equal(line_click(30, 30, "only two blocks"), "[" + TOO_FEW + " (30,30)]", "only two blocks, news")
+	assert_equal(lines(), "", "only two blocks, lines")
+}
+
 function start()
 {
 	// in 1/100 credits: enough for the tests
@@ -173,5 +207,5 @@ function start()
 		}
 	}
 	load_tool("grid_bus_line")
-	run_tests([test_new_line, test_loop, test_update])
+	run_tests([test_new_line, test_loop, test_update, test_cut_off])
 }

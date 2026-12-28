@@ -35,6 +35,14 @@ function city_blocks(city)
 	return blocks
 }
 
+// Whether the tile a comes before the tile b, row by row.
+function is_before(a, b)
+{
+	if (a.y != b.y) return a.y < b.y
+	if (a.x != b.x) return a.x < b.x
+	return a.z < b.z
+}
+
 // The tiles inside the outer roads of the block where a bus of the player can pick up passengers,
 // row by row. They can be on a bridge.
 function bus_stops(player, block)
@@ -59,11 +67,13 @@ function bus_stops(player, block)
 		foreach (tile in halt.get_tile_list()) {
 			local inside = tile.x > left && tile.x < left + GRID_STEP && tile.y > top && tile.y < top + GRID_STEP
 			if (inside && tile.has_way(wt_road) && tile.find_object(mo_building).get_desc().get_waytype() == wt_road) {
-				stops.append(tile)
+				// The game cannot pause a sort, so put each tile in its place.
+				local at = stops.len()
+				while (at > 0 && is_before(tile, stops[at - 1])) at--
+				stops.insert(at, tile)
 			}
 		}
 	}
-	stops.sort(@(a, b) a.y != b.y ? a.y <=> b.y : a.x != b.x ? a.x <=> b.x : a.z <=> b.z)
 	return stops
 }
 

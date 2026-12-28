@@ -271,6 +271,16 @@ function test_few_operations_click()
 	remove_lines()
 }
 
+// Follow all roads of the 9 blocks: 13 rows of 37 tiles, and 24 more tiles in each of 7 columns.
+function test_few_operations_roads()
+{
+	local nets = {}
+	local box = { left = 0, top = 0, right = 36, bottom = 36 }
+	local used = count_operations(@() follow_roads(pl, ground(3, 3), box, nets, 0))
+	assert_equal(nets.len(), 649, "roads of 9 blocks, tiles")
+	assert_equal(used < 100 * 649, true, "roads of 9 blocks, fewer than 100 operations for each tile and not " + used)
+}
+
 // Take the road off a tile.
 function remove_road(x, y)
 {
@@ -475,6 +485,6 @@ function start()
 		}
 	}
 	load_tool("grid_bus_line")
-	run_tests([test_new_line, test_loop, test_update, test_changed_line, test_removed_station, test_preview, test_few_operations_stops, test_few_operations_click,
+	run_tests([test_new_line, test_loop, test_update, test_changed_line, test_removed_station, test_preview, test_few_operations_stops, test_few_operations_click, test_few_operations_roads,
 		test_tram_platform, test_bridge, test_cut_off, test_private_road, test_detour, test_many_stops, test_large_station, test_long_line])
 }

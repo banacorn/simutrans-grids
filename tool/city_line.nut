@@ -341,6 +341,8 @@ function build_line(player, plan)
 		line.set_name(plan.name)
 	}
 	local old = {}
+	// the game cannot pause this list either
+	save_operations()
 	foreach (entry in line.get_schedule().entries) old[place_key(entry)] <- entry
 	local entries = []
 	foreach (stop in plan.stops) {

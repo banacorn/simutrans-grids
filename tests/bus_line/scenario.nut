@@ -190,6 +190,27 @@ function remove_road(x, y)
 	assert_equal(ground(x, y).has_way(wt_road), false, "no road on (" + x + "," + y + ")")
 }
 
+// The only stop of the block at (24,0) is a platform on tram tracks in the road.
+function test_tram_platform()
+{
+	local track = way_desc_x.get_available_ways(wt_rail, st_tram)[0]
+	assert_equal(command_x.build_way(pl, ground(26, 3), ground(28, 3), track, true), null, "tram tracks")
+	foreach (platform in building_desc_x.get_available_stations(building_desc_x.station, wt_rail, good_desc_x.passenger)) {
+		if (command_x.build_station(pl, ground(27, 3), platform) == null) break
+	}
+	assert_equal(ground(27, 3).find_object(mo_building).get_desc().get_waytype(), wt_rail, "tram platform")
+
+	set_limits(13, 1, 35, 11)
+	local name = town.get_name() + " Bus"
+	assert_equal(line_click(14, 5, "tram platform"), "[" + name + ": 2 stops (18,6)]", "tram platform, news")
+	assert_equal(lines(), name + ": (15,3) (27,3)", "tram platform, lines")
+	remove_lines()
+
+	assert_equal(command_x(tool_remover).work(pl, ground(27, 3)), null, "remove the platform")
+	assert_equal(command_x(tool_remove_way).work(pl, ground(26, 3), ground(28, 3), "" + wt_rail), null, "remove the tracks")
+	assert_equal(ground(27, 3).has_way(wt_rail) || !ground(27, 3).has_way(wt_road), false, "only the road is left")
+}
+
 // The only stop of the block at (24,0) is on a bridge, one level above the ground.
 function test_bridge()
 {
@@ -366,6 +387,6 @@ function start()
 		}
 	}
 	load_tool("grid_bus_line")
-	run_tests([test_new_line, test_loop, test_update, test_preview, test_bridge, test_cut_off, test_private_road, test_detour,
-		test_many_stops, test_large_station, test_long_line])
+	run_tests([test_new_line, test_loop, test_update, test_preview, test_tram_platform, test_bridge, test_cut_off,
+		test_private_road, test_detour, test_many_stops, test_large_station, test_long_line])
 }

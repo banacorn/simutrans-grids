@@ -92,9 +92,10 @@ function follow_roads(start, box, nets, number)
 	}
 }
 
-// Choose one stop for each block, so that roads join them all. choices has a table for each block:
+// Choose one stop for each block, so that roads join them all. choices has a table for each block of
+// the city:
 //   block  its place in the grid
-//   stops  the tiles of its stops
+//   stops  the tiles of its stops, or an empty list. The roads of the block count in any case
 // If the roads fall apart into several nets, take the one with stops in the most blocks, and leave
 // out the other blocks. Only the roads in the rectangle around the blocks count.
 // Returns a list of { block, stop }.
@@ -242,8 +243,7 @@ function plan_line(player, pos)
 	}
 	local choices = []
 	foreach (block in city_blocks(city)) {
-		local stops = bus_stops(player, block)
-		if (stops.len() > 0) choices.append({ block = block, stops = stops })
+		choices.append({ block = block, stops = bus_stops(player, block) })
 	}
 	local blocks = []
 	// the stop of each of these blocks

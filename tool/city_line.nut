@@ -178,6 +178,15 @@ function plan_line(player, pos)
 	return { name = city.get_name() + " Bus", stops = stops }
 }
 
+// The road line of the player with this name, or null.
+function find_line(player, name)
+{
+	foreach (line in player.get_line_list()) {
+		if (line.get_waytype() == wt_road && line.get_name() == name) return line
+	}
+	return null
+}
+
 // Make a line without stops. The game sorts the lines by name and does not say which one is new.
 // Returns the line, or null if there is none.
 function make_line(player)
@@ -191,16 +200,32 @@ function make_line(player)
 	return null
 }
 
-// Make the line of the plan. Returns a message for the news line.
+// The key of a tile or of a schedule entry. Unlike a map_key, it has the height too, because a tile can
+// be on a bridge.
+function place_key(place)
+{
+	return (place.z - NO_HEIGHT) * KEY_STEP * KEY_STEP + map_key(place.x, place.y)
+}
+
+// Give the line of the plan its stops. If the player has no line with its name, make one. A stop that
+// the line has already keeps its settings for loading and waiting. Returns a message for the news line.
 function build_line(player, plan)
 {
-	local line = make_line(player)
+	local line = find_line(player, plan.name)
 	if (line == null) {
-		return "The game made no bus line"
+		line = make_line(player)
+		if (line == null) {
+			return "The game made no bus line"
+		}
+		line.set_name(plan.name)
 	}
-	line.set_name(plan.name)
+	local old = {}
+	foreach (entry in line.get_schedule().entries) old[place_key(entry)] <- entry
 	local entries = []
-	foreach (stop in plan.stops) entries.append(schedule_entry_x(stop, 0, 0))
+	foreach (stop in plan.stops) {
+		local key = place_key(stop)
+		entries.append(key in old ? old[key] : schedule_entry_x(stop, 0, 0))
+	}
 	line.change_schedule(player, schedule_x(wt_road, entries))
 	return line_text(plan)
 }

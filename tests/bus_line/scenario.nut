@@ -88,6 +88,16 @@ function test_new_line()
 	remove_lines()
 }
 
+// The places of a square of blocks in the grid.
+function square_of_blocks(width)
+{
+	local blocks = []
+	for (local y = 0; y < width; y++) {
+		for (local x = 0; x < width; x++) blocks.append({ x = x, y = y })
+	}
+	return blocks
+}
+
 // The line goes from each block to a neighbour where it can, and does not go row by row.
 function test_loop()
 {
@@ -114,13 +124,18 @@ function test_loop()
 	load_tool("grid_bus_line")
 
 	// Too large for the map. With 25 blocks, one step has to be 2 blocks long.
-	local blocks = []
-	for (local y = 0; y < 5; y++) {
-		for (local x = 0; x < 5; x++) blocks.append({ x = x, y = y })
-	}
-	local loop = loop_order(blocks)
+	local loop = loop_order(square_of_blocks(5))
 	assert_equal(loop.len(), 25, "5x5 blocks")
 	assert_equal(loop_length(loop), 26, "5x5 blocks, length")
+
+	// The game saves up at least 40,000 operations between two clicks.
+	local blocks = square_of_blocks(10)
+	sleep()
+	local before = get_ops_total()
+	loop = loop_order(blocks)
+	local used = get_ops_total() - before
+	assert_equal(loop_length(loop), 100, "10x10 blocks, length")
+	assert_equal(used < 40000, true, "10x10 blocks, fewer than 40000 operations and not " + used)
 }
 
 // A second click changes the line that is there, also if the city has grown.

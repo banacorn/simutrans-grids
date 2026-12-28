@@ -177,6 +177,16 @@ The stops of a block become one station, the same way as by hand: a new stop tha
 - **Preview:** a click with Ctrl, or with Command on a Mac, removes nothing. It puts red and white posts on the tiles whose border posts would go, and shows about what that costs in the news line.
 - **No windows:** the tool never opens a window with a message. It writes only the price of a preview to the news line, and stays silent if there is nothing to remove.
 
+## The bus line of a city
+
+"City grid: bus line" makes a line for buses that stops in every block of a city. It is meant to be used after the stops tool. It buys no buses: choose the line in a depot.
+
+- **A city:** click any tile inside the limits of the city. If the limits of several cities hold the tile, it is the city with the nearest town hall. The line gets the name of the city, such as "Springfield Bus".
+- **Its blocks:** a block belongs to the city if any part of it is inside the limits, its outer roads included. A block without stops is left out. A block can belong to two cities, and then both lines stop there.
+- **Its stops:** the line stops once in each block. The stops of a block are one station, so passengers from the whole block can use that stop. It is the first stop inside the outer roads, row by row, that you may use and that takes passengers.
+- **Too few stations:** with stations in fewer than 2 blocks, the tool makes no line and says so in the news line.
+- **No windows:** the tool never opens a window. The news line says how many stops the line has, or why there is none.
+
 ## Preview
 
 A click with Ctrl, or with Command on a Mac, builds nothing. It shows about what the block costs in the news line at the bottom of the screen, and puts red and white posts on all tiles where its roads go. With Shift as well, it shows the turned block. In a block with a train station, it shows the direction that fits the station, as a click does. If the block cannot be built, it says why in the news line or stays silent, as a click without Ctrl does. The player's money does not matter for this.

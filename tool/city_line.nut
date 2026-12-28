@@ -402,8 +402,8 @@ function do_work(player, pos, end, keys)
 		text = click_city(player, pos, keys)
 	}
 	catch (error) {
-		// The game goes on while it pauses the script, so a station or a road can be gone by now. Without
-		// this, the game would open a window with the error.
+		// The game goes on while it pauses the script, so something that the tool read before, such as a
+		// station, can be gone by now. Without this, the game would open a window with the error.
 		print("bus line: " + error)
 		text = "Something changed during the click. Click again"
 	}

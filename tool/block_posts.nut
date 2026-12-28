@@ -180,7 +180,7 @@ function drop_lonely(player, plan, loose, is_outside)
 }
 
 // Work out where a click on the tile at pos needs posts, without changing the map: around its block,
-// or if that has no roads, along the roads of its area. The do_work of post_ring.nut calls it.
+// or if that has no roads, along the roads of its area. The do_work below calls it.
 // Returns a message, or the table of finish_plan.
 function plan_posts(player, pos)
 {
@@ -206,4 +206,32 @@ function plan_posts(player, pos)
 		return posts
 	}
 	return finish_plan(player, posts, find_free(sides.lines), sides.road, is_outside)
+}
+
+// The game calls this for a click on the tile at pos. There is no second click, see
+// is_valid_pos. With Ctrl, or Command on a Mac, it only shows a preview.
+// This always returns null, because the game shows any other result in a window. Messages
+// go to the news line.
+function do_work(player, pos, end, keys)
+{
+	local ox = pos.x / GRID_STEP * GRID_STEP
+	local oy = pos.y / GRID_STEP * GRID_STEP
+	outline = null
+	local plan = plan_posts(player, pos)
+	local text = null
+	if (typeof plan == "string") {
+		text = plan
+	}
+	else if (keys & ctrl_pressed) {
+		outline = new_posts(plan)
+		mark_outline()
+		text = "Border posts: about " + credits_text(posts_cost(player, plan))
+		if (plan.open > 0) text += ". " + open_text(plan.open)
+	}
+	else {
+		local open = build_posts(player, plan)
+		if (open > 0) text = open_text(open)
+	}
+	show_refusal(player, text, ox, oy)
+	return null
 }

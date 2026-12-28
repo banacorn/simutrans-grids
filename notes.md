@@ -199,7 +199,7 @@ After the first click, which also works out the grid, a click is instant if two 
 
 - **Nothing changes without a pause.** The game runs a script without doing anything else until the script pauses. So the tool saves up first, and then plans and builds in one go. What it read stays true, and no second check is needed.
 - **A pause can be seen.** `get_ops_total() + get_ops_remaining()` changes only when the game adds operations (`received_operations`). It does that after every pause of a script that ran out of them. It does not after a `sleep()` with 40,000 or more left, so do not sleep between the plan and the building. Look for a pause after the check of the operations that are left (`has_operations`), not before it. The other way round, a pause between the two goes unnoticed.
-- **The second try.** If there was a pause, or too few operations are left to build, the tool saves up almost 50,000 and plans again. It does not trust a refusal from a plan with a pause in it either. A refusal from the second try is returned.
+- **The second try.** If there was a pause, or too few operations are left to build, the tool saves up almost 50,000 and plans again (`plan_in_one_go`, which the grid, station and stop tools share). It does not trust a refusal from a plan with a pause in it either. A refusal from the second try is returned.
 - **The grid is worked out once**, in `prepare_grid` on the first click, and once more on the first click with Shift, for turned blocks. Doing it while the file loads failed in the tests with "script took too long", because the `include` there gets no operations of its own. When the game loads the tool itself, the 100,000 would be enough, and the first click would not have to pay for the grid. That is not tried, and the tests would need another way to load the tool.
 - **Read the roads first.** `read_block` checks the proposed road tiles, including objects, bridges and tunnels. It checks for flat roads at one height during the scan. Only a gap that might remove the last slope or step needs a second check with `roads_are_level`. For a block that needs reshaping, `find_changes` records which sides change. Only those sides need the ring when `read_neighbours` fills in heights and water. A diagonal neighbour outside two sides can matter only at a changed corner, which marks both sides.
 - **Short steps often need no propagation.** `try_simple_heights` checks the fixed points and the remaining ramps. For an isolated two-level step, the raised plan raises the lower end and the lowered plan lowers the upper end. Rounding their midpoint up keeps only the raise. If either adjustment could affect another ramp or a fixed point, or a step is larger, use the full `limit_ramps` calculation. `grid_links` lists the roads between flat tiles in an order in which one pass carries a limit from any flat tile to all the others, if the block has no gaps. Around a gap, `limit_ramps` repeats it until nothing changes. The old code went through all ramps until nothing changed.
@@ -267,14 +267,13 @@ marks = [
     ("\tif (shapes.len()) read_neighbours", "changes"),
     ("\t\t// order_changes updates the heights", "neighbours and water"),
     ("\t// Only slope changes need the player", "order of changes"),
-    ("\t\tlocal refused = typeof plan", "price"),
+    ("\tlocal err = build_block(player, plan)\n", "price"),
 ]
 for before, name in marks:
     assert text.count(before) == 1, name
     text = text.replace(before, '\tmark("%s")\n' % name + before)
-old = "\t\t\treturn refused ? plan : build_block(player, plan)\n"
-assert text.count(old) == 1
-text = text.replace(old, '\t\t\tlocal result = refused ? plan : build_block(player, plan)\n\t\t\tmark("build")\n\t\t\treturn result\n')
+built = "\tlocal err = build_block(player, plan)\n"
+text = text.replace(built, built + '\tmark("build")\n')
 text += '''
 last_mark <- 0
 function mark(name)

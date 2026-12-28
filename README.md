@@ -10,6 +10,7 @@ A private Simutrans mod made of scripted tools, for Simutrans 125.0.1 from Steam
 tool/grid_block.nut           the grid logic that the tools share
 tool/stop_block.nut           the logic of the stop tool
 tool/station_block.nut        the logic of the train station tool
+tool/grid_map.nut             the facts about the map that the border post and bus line tools share
 tool/post_ring.nut            the logic that the border post tools share
 tool/block_posts.nut          the logic of the border post tool of a block
 tool/clear_posts.nut          the logic of the tool that removes border posts

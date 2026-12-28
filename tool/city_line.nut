@@ -64,6 +64,8 @@ function bus_stops(player, block)
 		if (!halt.can_use_halt(player) || !halt.accepts_good(good_desc_x.passenger)) {
 			continue
 		}
+		// the game cannot pause this list, which takes about 7 operations for each tile of the station
+		save_operations()
 		foreach (tile in halt.get_tile_list()) {
 			local inside = tile.x > left && tile.x < left + GRID_STEP && tile.y > top && tile.y < top + GRID_STEP
 			if (inside && tile.has_way(wt_road) && tile.find_object(mo_building).get_desc().get_waytype() == wt_road) {

@@ -87,7 +87,7 @@ function bus_stops(player, block)
 // be on a bridge.
 function place_key(place)
 {
-	return (place.z - NO_HEIGHT) * KEY_STEP * KEY_STEP + map_key(place.x, place.y)
+	return (place.z * KEY_STEP + place.y) * KEY_STEP + place.x
 }
 
 // Whether buses of the player may drive on the road tile. A private road is closed to other players.
@@ -152,33 +152,47 @@ function is_near_by_road(player, from, to, box)
 // their place_key. Follow the roads only inside the box, a table like city_limits.
 function follow_roads(player, start, box, nets, number)
 {
-	local road = wt_road
-	// each direction, and the one back
-	local ways = [[dir.north, dir.south], [dir.east, dir.west], [dir.south, dir.north], [dir.west, dir.east]]
 	nets[place_key(start)] <- number
 	if (!is_open_road(player, start)) {
 		return
 	}
-	// the tiles to go on from, each with the direction that the search came from
-	local open = [[start, 0]]
-	while (open.len() > 0) {
-		local place = open.pop()
-		local tile = place[0]
-		local dirs = tile.get_way_dirs(road) & ~place[1]
-		foreach (way in ways) {
-			if ((dirs & way[0]) == 0) {
-				continue
+	local road = wt_road, roadsign = mo_roadsign
+	local left = box.left, top = box.top, right = box.right, bottom = box.bottom
+	// the tiles with directions that the search has not taken yet, and these directions
+	local open = []
+	local tile = start
+	local dirs = tile.get_way_dirs(road)
+	while (true) {
+		if (dirs == 0) {
+			if (open.len() == 0) {
+				return
 			}
-			local next = tile.get_neighbour(road, way[0])
-			if (!next || next.x < box.left || next.x > box.right || next.y < box.top || next.y > box.bottom) {
-				continue
-			}
-			local key = place_key(next)
-			if (!(key in nets) && is_open_road(player, next)) {
-				nets[key] <- number
-				open.append([next, way[1]])
-			}
+			dirs = open.pop()
+			tile = open.pop()
 		}
+		// the direction of the lowest bit
+		local way = dirs & -dirs
+		dirs = dirs ^ way
+		local next = tile.get_neighbour(road, way)
+		if (!next) {
+			continue
+		}
+		local x = next.x, y = next.y
+		local key = (next.z * KEY_STEP + y) * KEY_STEP + x
+		if (key in nets || x < left || x > right || y < top || y > bottom) {
+			continue
+		}
+		local sign = next.find_object(roadsign)
+		if (sign != null && !sign.can_pass(player)) {
+			continue
+		}
+		nets[key] <- number
+		if (dirs) {
+			open.append(tile)
+			open.append(dirs)
+		}
+		tile = next
+		dirs = tile.get_way_dirs(road) & ~(way < 4 ? way << 2 : way >> 2)
 	}
 }
 

@@ -123,6 +123,33 @@ function test_loop()
 	assert_equal(loop_length(loop), 26, "5x5 blocks, length")
 }
 
+// A second click changes the line that is there, also if the city has grown.
+function test_update()
+{
+	local name = town.get_name() + " Bus"
+	set_limits(1, 1, 13, 11)
+	line_click(5, 5, "first click")
+	local line = pl.get_line_list()[0]
+	local id = line.id
+	local entries = [schedule_entry_x(ground(3, 3), 0, 0), schedule_entry_x(ground(15, 3), 50, 2)]
+	line.change_schedule(pl, schedule_x(wt_road, entries))
+
+	set_limits(1, 1, 23, 23)
+	assert_equal(line_click(5, 5, "larger city"), "[" + name + ": 4 stops (6,6)]", "larger city, news")
+	assert_equal(lines(), name + ": (3,3) (15,3) (15,15) (3,15)", "larger city, lines")
+	line = pl.get_line_list()[0]
+	assert_equal(line.id, id, "larger city, line")
+	// each stop with its loading and waiting settings
+	local settings = ""
+	foreach (entry in line.get_schedule().entries) settings += "(" + entry.load + "," + entry.wait + ")"
+	assert_equal(settings, "(0,0)(50,2)(0,0)(0,0)", "larger city, settings")
+
+	set_limits(1, 1, 11, 11)
+	assert_equal(line_click(5, 5, "one block"), "[" + TOO_FEW + " (6,6)]", "one block, news")
+	assert_equal(lines(), name + ": (3,3) (15,3) (15,15) (3,15)", "one block, lines")
+	remove_lines()
+}
+
 function start()
 {
 	// in 1/100 credits: enough for the tests
@@ -146,5 +173,5 @@ function start()
 		}
 	}
 	load_tool("grid_bus_line")
-	run_tests([test_new_line, test_loop])
+	run_tests([test_new_line, test_loop, test_update])
 }

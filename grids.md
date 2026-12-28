@@ -37,7 +37,7 @@ A block is 13×13 tiles, counted from (0, 0) at its top left corner. `#` is road
 - **Building land:** 8 slots of 5×2 tiles, 80 tiles in total.
 - **Stops:** (3, 3), (9, 3), (3, 9) and (9, 9). Each stop covers 5×5 tiles, so together they cover every slot, with no overlap.
 - **Spacing:** neighbouring blocks share their outer road, so the grid repeats every 12 tiles.
-- **Snap point:** the grid starts at map coordinate (0, 0). The Grids toolbar has five buttons. With "Grid block: train station", a click lays a train station in a block, before its roads. With "Grid block: roads", clicking a tile inside a block builds the roads of that whole block. With "Grid block: stops", a second click adds the stops. "Grid block: border posts" keeps a city from growing out of its grid, one block at a time. "Grid block: remove border posts" takes them off again, also one piece at a time.
+- **Snap point:** the grid starts at map coordinate (0, 0). The Grids toolbar has six buttons. With "Grid block: train station", a click lays a train station in a block, before its roads. With "Grid block: roads", clicking a tile inside a block builds the roads of that whole block. With "Grid block: stops", a second click adds the stops. "Grid block: border posts" keeps a city from growing out of its grid, one block at a time. "Grid block: remove border posts" takes them off again, also one piece at a time. "City grid: bus line" is for the bus line of a city.
 - **Turned blocks:** a click with Shift builds the block turned by 90 degrees, with x and y swapped. Its roads are x = 0, 3, 6, 9, 12 and y = 0, 6, 12, and its slots are 2×5 tiles. The places for the stops are the same. In a block with a train station, the station sets the direction instead, see The train station.
 
 ## Slopes
@@ -176,6 +176,20 @@ The stops of a block become one station, the same way as by hand: a new stop tha
 - **Price:** removing costs as much as building, 1 credit for each tile. The land stays as it is.
 - **Preview:** a click with Ctrl, or with Command on a Mac, removes nothing. It puts red and white posts on the tiles whose border posts would go, and shows about what that costs in the news line.
 - **No windows:** the tool never opens a window with a message. It writes only the price of a preview to the news line, and stays silent if there is nothing to remove.
+
+## The bus line of a city
+
+"City grid: bus line" makes a line for buses that stops in every block of a city. It is meant to be used after the stops tool. It buys no buses: choose the line in a depot.
+
+- **A city:** click any tile inside the limits of the city. If the limits of several cities hold the tile, it is the city with the nearest town hall. The line gets the name of the city, such as "Springfield Bus".
+- **Its blocks:** a block belongs to the city if any part of it is inside the limits, its outer roads included. A block without stops is left out. A block can belong to two cities, and then both lines stop there.
+- **Its stops:** the line stops once in each block. The stops of a block are one station, so passengers from the whole block can use that stop. It is the first stop inside the outer roads, row by row, that you may use, that takes passengers, and that roads join to the other blocks.
+- **Blocks without a road to the others:** these are left out. If the roads fall apart into several nets, the line is for the net with stops in the most blocks. The tool follows only the roads in the rectangle around the blocks of the city. A private road that is closed to you does not count. The tool ignores one-way signs.
+- **The loop:** from the last stop, the buses drive to the first one again. The tool looks for a short loop, counted in blocks. If the blocks fill a rectangle, no loop is shorter. In other shapes, the loop can be a bit longer than needed. The game chooses the roads between two stops.
+- **Again:** if you have a line for buses with this name already, a click gives that line the new stops, for example after the city has grown. Its buses stay on it. The stops that it keeps also keep their settings for loading and waiting. A line that you rename is no longer found, so the next click makes a new one.
+- **Too few stations:** with stations in fewer than 2 blocks that roads join, the tool makes no line and says so in the news line. A line that is there stays as it is.
+- **Preview:** a click with Ctrl, or with Command on a Mac, makes and changes no line. It puts red and white posts on the stops of the line. The news line says the same as for a click. The red and white posts go away at the next click.
+- **No windows:** the tool never opens a window. The news line says how many stops the line has, or why there is none. For a large city, the game pauses the tool for a moment. If you take stations or roads away in such a pause, the news line can ask you to click again, but the tool does not notice every change: the line can get a stop that is gone or that no road joins any more. Another click then corrects the line, or says that too few stations are left.
 
 ## Preview
 

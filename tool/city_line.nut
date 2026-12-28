@@ -1,0 +1,412 @@
+// Makes the bus line of a city, with one stop in each of its blocks.
+// grids.md describes it. tool/grid_bus_line/tool.nut includes this file after post_ring.nut.
+
+// The city whose limits hold the tile (x,y), or null. If there are several, it is the one with the
+// nearest town hall.
+function city_at(x, y)
+{
+	local nearest = null
+	local shortest = 0
+	foreach (city in city_list_x()) {
+		local limits = city_limits(city)
+		if (x < limits.left || x > limits.right || y < limits.top || y > limits.bottom) {
+			continue
+		}
+		local distance = abs(city.x - x) + abs(city.y - y)
+		if (nearest == null || distance < shortest) {
+			nearest = city
+			shortest = distance
+		}
+	}
+	return nearest
+}
+
+// The blocks with roads that touch the limits of the city, row by row, as { x, y }: their places in
+// the grid. A block is 13 tiles wide, so a tile on an outer road is in the blocks on both sides.
+function city_blocks(city)
+{
+	local limits = city_limits(city)
+	local blocks = []
+	for (local y = max(limits.top - 1, 0) / GRID_STEP; y * GRID_STEP <= limits.bottom; y++) {
+		for (local x = max(limits.left - 1, 0) / GRID_STEP; x * GRID_STEP <= limits.right; x++) {
+			if (is_grid_block(x * GRID_STEP, y * GRID_STEP)) blocks.append({ x = x, y = y })
+		}
+	}
+	return blocks
+}
+
+// Whether the tile a comes before the tile b, row by row.
+function is_before(a, b)
+{
+	if (a.y != b.y) return a.y < b.y
+	if (a.x != b.x) return a.x < b.x
+	return a.z < b.z
+}
+
+// The tiles inside the outer roads of the block where a bus of the player can pick up passengers,
+// row by row. They can be on a bridge, or a platform on tram tracks in the road.
+function bus_stops(player, block)
+{
+	local left = block.x * GRID_STEP
+	local top = block.y * GRID_STEP
+	// the stations that reach a tile of the block, by their id
+	local halts = {}
+	local square = square_x(0, 0)
+	for (local y = 1; y < GRID_STEP; y++) {
+		square.y = top + y
+		for (local x = 1; x < GRID_STEP; x++) {
+			square.x = left + x
+			foreach (halt in square.get_halt_list()) halts[halt.id] <- halt
+		}
+	}
+	local stops = []
+	foreach (halt in halts) {
+		if (!halt.can_use_halt(player) || !halt.accepts_good(good_desc_x.passenger)) {
+			continue
+		}
+		// the game cannot pause this list, which takes about 7 operations for each tile of the station
+		save_operations()
+		foreach (tile in halt.get_tile_list()) {
+			local inside = tile.x > left && tile.x < left + GRID_STEP && tile.y > top && tile.y < top + GRID_STEP
+			if (inside && tile.has_way(wt_road)) {
+				// The game cannot pause a sort, so put each tile in its place.
+				local at = stops.len()
+				while (at > 0 && is_before(tile, stops[at - 1])) at--
+				stops.insert(at, tile)
+			}
+		}
+	}
+	return stops
+}
+
+// The key of a tile or of a schedule entry. Unlike a map_key, it has the height too, because a tile can
+// be on a bridge.
+function place_key(place)
+{
+	return (place.z - NO_HEIGHT) * KEY_STEP * KEY_STEP + map_key(place.x, place.y)
+}
+
+// Whether buses of the player may drive on the road tile. A private road is closed to other players.
+function is_open_road(player, tile)
+{
+	local sign = tile.find_object(mo_roadsign)
+	return sign == null || sign.can_pass(player)
+}
+
+// Give all road tiles that a bus of the player can reach from the tile start this number in nets, by
+// their place_key. Follow the roads only inside the box, a table like city_limits.
+function follow_roads(player, start, box, nets, number)
+{
+	local road = wt_road
+	// each direction, and the one back
+	local ways = [[dir.north, dir.south], [dir.east, dir.west], [dir.south, dir.north], [dir.west, dir.east]]
+	nets[place_key(start)] <- number
+	if (!is_open_road(player, start)) {
+		return
+	}
+	// the tiles to go on from, each with the direction that the search came from
+	local open = [[start, 0]]
+	while (open.len() > 0) {
+		local place = open.pop()
+		local tile = place[0]
+		local dirs = tile.get_way_dirs(road) & ~place[1]
+		foreach (way in ways) {
+			if ((dirs & way[0]) == 0) {
+				continue
+			}
+			local next = tile.get_neighbour(road, way[0])
+			if (!next || next.x < box.left || next.x > box.right || next.y < box.top || next.y > box.bottom) {
+				continue
+			}
+			local key = place_key(next)
+			if (!(key in nets) && is_open_road(player, next)) {
+				nets[key] <- number
+				open.append([next, way[1]])
+			}
+		}
+	}
+}
+
+// Choose one stop for each block, so that roads join them all. choices has a table for each block of
+// the city:
+//   block  its place in the grid
+//   stops  the tiles of its stops, or an empty list. The roads of the block count in any case
+// If the roads fall apart into several nets, take the one with stops in the most blocks, and leave
+// out the other blocks. Only the roads in the rectangle around the blocks count.
+// Returns a list of { block, stop }.
+function joined_stops(player, choices)
+{
+	local box = { left = NO_LIMIT * NO_LIMIT, top = NO_LIMIT * NO_LIMIT, right = 0, bottom = 0 }
+	foreach (choice in choices) {
+		local x = choice.block.x * GRID_STEP
+		local y = choice.block.y * GRID_STEP
+		box.left = min(box.left, x)
+		box.top = min(box.top, y)
+		box.right = max(box.right, x + GRID_STEP)
+		box.bottom = max(box.bottom, y + GRID_STEP)
+	}
+	local nets = {}
+	// for each net, the first stop of each block on it
+	local joined = []
+	foreach (choice in choices) {
+		local seen = {}
+		foreach (stop in choice.stops) {
+			local key = place_key(stop)
+			if (!(key in nets)) {
+				follow_roads(player, stop, box, nets, joined.len())
+				joined.append([])
+			}
+			local number = nets[key]
+			if (!(number in seen)) {
+				seen[number] <- true
+				joined[number].append({ block = choice.block, stop = stop })
+			}
+		}
+	}
+	local most = []
+	foreach (list in joined) {
+		if (list.len() > most.len()) most = list
+	}
+	return most
+}
+
+// How many blocks the block b is away from the block a, along the grid.
+function block_distance(a, b)
+{
+	return abs(a.x - b.x) + abs(a.y - b.y)
+}
+
+// The length of the loop through the blocks in this order and back to the first one.
+function loop_length(blocks)
+{
+	local length = 0
+	local last = blocks.top()
+	foreach (block in blocks) {
+		length += block_distance(last, block)
+		last = block
+	}
+	return length
+}
+
+// The blocks in the order of a path that starts at the top left of the rectangle around them, goes
+// through the other columns row by row, back and forth, and returns up the first column:
+//   1 2 3     With an odd number of rows, it goes through     1 2 3
+//   6 5 4     the last two of them up and down instead:       9 7 4
+//                                                             8 6 5
+// If the blocks fill the rectangle, no loop is shorter. With turned, the rows and columns change
+// places.
+function snake_order(blocks, turned)
+{
+	local across = turned ? "y" : "x"
+	local down = turned ? "x" : "y"
+	local places = {}
+	local left = NO_LIMIT * NO_LIMIT, top = left, right = 0, bottom = 0
+	foreach (block in blocks) {
+		local x = block[across], y = block[down]
+		places[map_key(x, y)] <- block
+		left = min(left, x)
+		top = min(top, y)
+		right = max(right, x)
+		bottom = max(bottom, y)
+	}
+	local order = []
+	local add = function(x, y) {
+		local key = map_key(x, y)
+		if (key in places) order.append(places[key])
+	}
+	add(left, top)
+	local rows = bottom - top + 1
+	local pairs = rows >= 3 && rows % 2 == 1
+	local last = pairs ? bottom - 2 : bottom
+	for (local y = top; y <= last; y++) {
+		local back = (y - top) % 2 == 1
+		for (local i = 1; i <= right - left; i++) add(back ? right + 1 - i : left + i, y)
+	}
+	if (pairs) {
+		for (local x = right; x > left; x--) {
+			local up = (right - x) % 2
+			add(x, bottom - 1 + up)
+			add(x, bottom - up)
+		}
+	}
+	for (local y = bottom; y > top; y--) add(left, y)
+	return order
+}
+
+// Turn pieces of the loop around as long as that makes it shorter. This changes the list.
+// Turning a piece around replaces the step before it and the one after it. No step is shorter than 1,
+// so this helps only if one of the two is longer.
+function shorten_loop(blocks)
+{
+	local count = blocks.len()
+	local changed = true
+	while (changed) {
+		changed = false
+		for (local i = 0; i < count; i++) {
+			if (block_distance(blocks[i], blocks[(i + 1) % count]) == 1) {
+				continue
+			}
+			for (local j = 0; j < count; j++) {
+				if (j == i) {
+					continue
+				}
+				local first = min(i, j)
+				local last = max(i, j)
+				local a = blocks[first], b = blocks[(first + 1) % count]
+				local c = blocks[last], d = blocks[(last + 1) % count]
+				if (block_distance(a, c) + block_distance(b, d) >= block_distance(a, b) + block_distance(c, d)) {
+					continue
+				}
+				for (local from = first + 1, to = last; from < to; from++, to--) {
+					local block = blocks[from]
+					blocks[from] = blocks[to]
+					blocks[to] = block
+				}
+				changed = true
+			}
+		}
+	}
+	return blocks
+}
+
+// The blocks in the order of a short loop. If they do not fill a rectangle, there can be a shorter one.
+function loop_order(blocks)
+{
+	local loop = shorten_loop(snake_order(blocks, false))
+	local turned = shorten_loop(snake_order(blocks, true))
+	return loop_length(turned) < loop_length(loop) ? turned : loop
+}
+
+// Work out the bus line of the city at the tile pos, without changing anything.
+// Returns a message, or a table:
+//   name   the name of the line
+//   stops  the tiles of its stops, in the order of the loop
+function plan_line(player, pos)
+{
+	local city = city_at(pos.x, pos.y)
+	if (city == null) {
+		return "Click inside the limits of a city"
+	}
+	local choices = []
+	foreach (block in city_blocks(city)) {
+		choices.append({ block = block, stops = bus_stops(player, block) })
+	}
+	local blocks = []
+	// the stop of each of these blocks
+	local stop_of = {}
+	foreach (joined in joined_stops(player, choices)) {
+		blocks.append(joined.block)
+		stop_of[joined.block] <- joined.stop
+	}
+	if (blocks.len() < 2) {
+		return "A bus line needs stations in at least 2 blocks of the city that roads join"
+	}
+	local stops = []
+	foreach (block in loop_order(blocks)) stops.append(stop_of[block])
+	return { name = city.get_name() + " Bus", stops = stops }
+}
+
+// The road line of the player with this name, or null.
+function find_line(player, name)
+{
+	foreach (line in player.get_line_list()) {
+		if (line.get_waytype() == wt_road && line.get_name() == name) return line
+	}
+	return null
+}
+
+// Make a line without stops. The game sorts the lines by name and does not say which one is new.
+// Returns the line, or null if there is none.
+function make_line(player)
+{
+	local old = {}
+	foreach (line in player.get_line_list()) old[line.id] <- true
+	player.create_line(wt_road)
+	foreach (line in player.get_line_list()) {
+		if (!(line.id in old)) return line
+	}
+	return null
+}
+
+// The line of the player with this name, or a new one, with enough operations left to change it without
+// a pause. Returns null if there is none.
+function ready_line(player, name)
+{
+	while (true) {
+		local line = find_line(player, name)
+		local current = name
+		if (line == null) {
+			line = make_line(player)
+			if (line == null) {
+				return null
+			}
+			line.set_name(name)
+			current = line.get_name()
+		}
+		// The game can pause here, and the player can rename or delete the line. Then look again.
+		save_operations()
+		if (line.is_valid() && line.get_name() == current) {
+			return line
+		}
+	}
+}
+
+// Give the line of the plan its stops. If the player has no line with its name, make one. A stop that
+// the line has already keeps its settings for loading and waiting. Returns a message for the news line.
+function build_line(player, plan)
+{
+	local line = ready_line(player, plan.name)
+	if (line == null) {
+		return "The game made no bus line"
+	}
+	local old = {}
+	foreach (entry in line.get_schedule().entries) old[place_key(entry)] <- entry
+	local entries = []
+	foreach (stop in plan.stops) {
+		local key = place_key(stop)
+		entries.append(key in old ? old[key] : schedule_entry_x(stop, 0, 0))
+	}
+	line.change_schedule(player, schedule_x(wt_road, entries))
+	return line_text(plan)
+}
+
+function line_text(plan)
+{
+	return plan.name + ": " + plan.stops.len() + " stops"
+}
+
+// Make or change the line of the city at the tile pos, or only mark its stops with Ctrl, or Command on
+// a Mac. Returns the text for the news line.
+function click_city(player, pos, keys)
+{
+	local plan = plan_line(player, pos)
+	if (typeof plan == "string") {
+		return plan
+	}
+	if (keys & ctrl_pressed) {
+		outline = plan.stops
+		mark_outline()
+		return line_text(plan)
+	}
+	return build_line(player, plan)
+}
+
+// The game calls this for a click on the tile at pos. This replaces the function of post_ring.nut.
+// This always returns null, because the game shows any other result in a window. The text goes to
+// the news line.
+function do_work(player, pos, end, keys)
+{
+	outline = null
+	local text
+	try {
+		text = click_city(player, pos, keys)
+	}
+	catch (error) {
+		// The game goes on while it pauses the script, so something that the tool read before, such as a
+		// station, can be gone by now. Without this, the game would open a window with the error.
+		print("bus line: " + error)
+		text = "Something changed during the click. Click again"
+	}
+	show_refusal(player, text, pos.x / GRID_STEP * GRID_STEP, pos.y / GRID_STEP * GRID_STEP)
+	return null
+}

@@ -13,6 +13,7 @@ tool/station_block.nut        the logic of the train station tool
 tool/post_ring.nut            the logic that the border post tools share
 tool/block_posts.nut          the logic of the border post tool of a block
 tool/clear_posts.nut          the logic of the tool that removes border posts
+tool/city_line.nut            the logic of the bus line tool of a city
 tool/<name>/tool.nut          a tool's script
 tool/<name>/description.tab   a tool's settings: title, tooltip, type, menu, icon
 icons/                        icon images and their makeobj definition (*.dat)

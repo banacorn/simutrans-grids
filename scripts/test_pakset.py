@@ -13,6 +13,7 @@ FROM_REPO = {
     "doc/grids.txt": "workshop/grids.txt",
     **{path: path for path in (
         "tool/block_posts.nut",
+        "tool/city_line.nut",
         "tool/clear_posts.nut",
         "tool/grid_block.nut",
         "tool/post_ring.nut",
@@ -20,6 +21,8 @@ FROM_REPO = {
         "tool/stop_block.nut",
         "tool/grid_block_posts/description.tab",
         "tool/grid_block_posts/tool.nut",
+        "tool/grid_bus_line/description.tab",
+        "tool/grid_bus_line/tool.nut",
         "tool/grid_clear_posts/description.tab",
         "tool/grid_clear_posts/tool.nut",
         "tool/grid_roads/description.tab",

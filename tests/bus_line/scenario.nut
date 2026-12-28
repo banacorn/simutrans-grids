@@ -242,6 +242,25 @@ function test_preview()
 	remove_lines()
 }
 
+// The operations that the action takes. It starts with as many as the game saves up between two clicks.
+function count_operations(action)
+{
+	sleep()
+	local before = get_ops_total()
+	action()
+	return get_ops_total() - before
+}
+
+// The game saves up at least 40,000 operations between two clicks. They are enough for the stops of 20 blocks.
+function test_few_operations_stops()
+{
+	local found = null
+	local used = count_operations(@() found = bus_stops(pl, { x = 0, y = 0 }))
+	local text = found.reduce(@(text, tile) text + "(" + tile.x + "," + tile.y + ")", "")
+	assert_equal(text, "(3,3)(9,3)(3,9)(9,9)", "stops of a block")
+	assert_equal(used < 2000, true, "stops of a block, fewer than 2000 operations and not " + used)
+}
+
 // Take the road off a tile.
 function remove_road(x, y)
 {
@@ -446,6 +465,6 @@ function start()
 		}
 	}
 	load_tool("grid_bus_line")
-	run_tests([test_new_line, test_loop, test_update, test_changed_line, test_removed_station, test_preview,
+	run_tests([test_new_line, test_loop, test_update, test_changed_line, test_removed_station, test_preview, test_few_operations_stops,
 		test_tram_platform, test_bridge, test_cut_off, test_private_road, test_detour, test_many_stops, test_large_station, test_long_line])
 }

@@ -176,6 +176,21 @@ The credits fall because the tool starts with the tiles that need only one chang
 
 On 360 rings on random broken land, with cliffs, railways, elevated tracks and markers of another player, 2,599 tiles stayed open in place of 2,743, for 19% less. In 140 of them fewer tiles stayed open than before, and in 31 more. The scripts for these maps are not in the repository.
 
+The `cheaper-bus-line` branch made a click of the bus line tool of a city cost **20,698 operations** on average, down from 103,025. It costs no credits, before and after. `make benchmark` measures it on 7 clicks, and `benchmark/line-results.txt` has every click.
+
+| Clicks | Credits before | Credits after | Operations before | Operations after | Change |
+|---|---|---|---|---|---|
+| 2 blocks, new line | 0 | 0 | 31,447 | 3,800 | −87.9% |
+| 4 blocks, new line | 0 | 0 | 59,594 | 8,270 | −86.1% |
+| 9 blocks, preview | 0 | 0 | 127,645 | 17,251 | −86.5% |
+| 9 blocks, new line | 0 | 0 | 127,872 | 17,394 | −86.4% |
+| 9 blocks, same line again | 0 | 0 | 128,085 | 17,544 | −86.3% |
+| 9 blocks, no stops in the middle | 0 | 0 | 123,727 | 16,458 | −86.7% |
+| 9 blocks, one without a road to the others | 0 | 0 | 122,804 | 64,169 | −47.7% |
+| All 7 | 0 | 0 | 103,025 | 20,698 | −79.9% |
+
+Most of the savings come from the roads: the tool first tries short ways between the stops of neighbouring blocks, and follows all roads only if one of these tries fails. So a city with a block that no road joins to the others still costs more. The tool also reads the stations of a block from a few tiles in place of all 121, and tries a second loop only if the first one is not the shortest possible. On random maps with missing roads, private roads and other stops, the old and the new tool planned the same line in all 2,160 comparisons. The scripts for these maps are not in the repository.
+
 ## Keeping it fast
 
 After the first click, which also works out the grid, a click is instant if two things hold: at least 40,000 operations are left when `save_operations` looks, a few operations after the click, which is normal while the tool is selected, and the planning leaves enough of them for the building. Fewer operations than now do not make such a click faster. Before building, `has_operations` reserves 300 operations for the check and setup, 80 for each road command (including removals) and 35 for each slope change. The plan lists the commands, so the reserve also covers lines split by gaps or by roads of another type.

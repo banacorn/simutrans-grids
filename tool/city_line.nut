@@ -49,13 +49,17 @@ function bus_stops(player, block)
 {
 	local left = block.x * GRID_STEP
 	local top = block.y * GRID_STEP
-	// the stations that reach a tile of the block, by their id
+	// The game keeps a list of the stations that reach a tile, so a station with a tile in a square is in
+	// the list of the tile in its middle. Squares of this width cover the land inside the outer roads.
+	local reach = settings.get_station_coverage()
+	local width = 2 * reach + 1
+	// the stations with a tile in one of the squares, by their id
 	local halts = {}
 	local square = square_x(0, 0)
-	for (local y = 1; y < GRID_STEP; y++) {
-		square.y = top + y
-		for (local x = 1; x < GRID_STEP; x++) {
-			square.x = left + x
+	for (local y = 1 + reach; y - reach < GRID_STEP; y += width) {
+		square.y = top + (y < GRID_STEP ? y : GRID_STEP - 1)
+		for (local x = 1 + reach; x - reach < GRID_STEP; x += width) {
+			square.x = left + (x < GRID_STEP ? x : GRID_STEP - 1)
 			foreach (halt in square.get_halt_list()) halts[halt.id] <- halt
 		}
 	}
@@ -83,7 +87,7 @@ function bus_stops(player, block)
 // be on a bridge.
 function place_key(place)
 {
-	return (place.z - NO_HEIGHT) * KEY_STEP * KEY_STEP + map_key(place.x, place.y)
+	return (place.z * KEY_STEP + place.y) * KEY_STEP + place.x
 }
 
 // Whether buses of the player may drive on the road tile. A private road is closed to other players.
@@ -93,38 +97,127 @@ function is_open_road(player, tile)
 	return sign == null || sign.can_pass(player)
 }
 
+// Whether a short way along roads that buses of the player may use leads from the tile from to the tile to.
+// It stays inside the box, a table like city_limits. This goes towards the tile where it can and never turns
+// back, so it can miss a way that is there, but in a grid it finds one with few operations.
+function is_near_by_road(player, from, to, box)
+{
+	if (!is_open_road(player, from)) {
+		return false
+	}
+	local road = wt_road, roadsign = mo_roadsign
+	local north = dir.north, east = dir.east, south = dir.south, west = dir.west
+	local left = box.left, top = box.top, right = box.right, bottom = box.bottom
+	local to_x = to.x, to_y = to.y
+	local x = from.x, y = from.y
+	local tile = from
+	local way = 0
+	local back = 0
+	for (local steps = abs(to_x - x) + abs(to_y - y) + 2 * GRID_STEP; steps > 0; steps--) {
+		local dirs = tile.get_way_dirs(road) & ~back
+		if (dirs & (dirs - 1)) {
+			// at a junction, first along the longer side of the way that is left
+			local across = x < to_x ? east : x > to_x ? west : 0
+			local down = y < to_y ? south : y > to_y ? north : 0
+			local first = abs(to_x - x) > abs(to_y - y) ? across : down
+			if (dirs & first) way = first
+			else if (dirs & (across | down)) way = dirs & (across | down)
+			else if (!(dirs & way)) way = dirs & -dirs
+		}
+		else {
+			way = dirs
+		}
+		tile = tile.get_neighbour(road, way)
+		if (!tile) {
+			return false
+		}
+		x = tile.x
+		y = tile.y
+		if (x < left || x > right || y < top || y > bottom) {
+			return false
+		}
+		local sign = tile.find_object(roadsign)
+		if (sign != null && !sign.can_pass(player)) {
+			return false
+		}
+		if (x == to_x && y == to_y && tile.z == to.z) {
+			return true
+		}
+		back = way < 4 ? way << 2 : way >> 2
+	}
+	return false
+}
+
 // Give all road tiles that a bus of the player can reach from the tile start this number in nets, by
 // their place_key. Follow the roads only inside the box, a table like city_limits.
 function follow_roads(player, start, box, nets, number)
 {
-	local road = wt_road
-	// each direction, and the one back
-	local ways = [[dir.north, dir.south], [dir.east, dir.west], [dir.south, dir.north], [dir.west, dir.east]]
 	nets[place_key(start)] <- number
 	if (!is_open_road(player, start)) {
 		return
 	}
-	// the tiles to go on from, each with the direction that the search came from
-	local open = [[start, 0]]
-	while (open.len() > 0) {
-		local place = open.pop()
-		local tile = place[0]
-		local dirs = tile.get_way_dirs(road) & ~place[1]
-		foreach (way in ways) {
-			if ((dirs & way[0]) == 0) {
-				continue
+	local road = wt_road, roadsign = mo_roadsign
+	local left = box.left, top = box.top, right = box.right, bottom = box.bottom
+	// the tiles with directions that the search has not taken yet, and these directions
+	local open = []
+	local tile = start
+	local dirs = tile.get_way_dirs(road)
+	while (true) {
+		if (dirs == 0) {
+			if (open.len() == 0) {
+				return
 			}
-			local next = tile.get_neighbour(road, way[0])
-			if (!next || next.x < box.left || next.x > box.right || next.y < box.top || next.y > box.bottom) {
-				continue
-			}
-			local key = place_key(next)
-			if (!(key in nets) && is_open_road(player, next)) {
-				nets[key] <- number
-				open.append([next, way[1]])
+			dirs = open.pop()
+			tile = open.pop()
+		}
+		// the direction of the lowest bit
+		local way = dirs & -dirs
+		dirs = dirs ^ way
+		local next = tile.get_neighbour(road, way)
+		if (!next) {
+			continue
+		}
+		local x = next.x, y = next.y
+		local key = (next.z * KEY_STEP + y) * KEY_STEP + x
+		if (key in nets || x < left || x > right || y < top || y > bottom) {
+			continue
+		}
+		local sign = next.find_object(roadsign)
+		if (sign != null && !sign.can_pass(player)) {
+			continue
+		}
+		nets[key] <- number
+		if (dirs) {
+			open.append(tile)
+			open.append(dirs)
+		}
+		tile = next
+		dirs = tile.get_way_dirs(road) & ~(way < 4 ? way << 2 : way >> 2)
+	}
+}
+
+// Whether short ways along roads join the first stops of all these blocks. choices is that of
+// joined_stops, but each block has a stop.
+function are_near_by_road(player, choices, box)
+{
+	// the first stop of each block so far, by the place of the block
+	local first = {}
+	local last = null
+	foreach (choice in choices) {
+		local block = choice.block
+		local stop = choice.stops[0]
+		if (last != null) {
+			// the block before it in the row, or else the one above
+			local above = map_key(block.x, block.y - 1)
+			local from = block.y != last.block.y && above in first ? first[above] : last.stops[0]
+			if (!is_near_by_road(player, from, stop, box)) {
+				return false
 			}
 		}
+		first[map_key(block.x, block.y)] <- stop
+		last = choice
 	}
+	return true
 }
 
 // Choose one stop for each block, so that roads join them all. choices has a table for each block of
@@ -144,6 +237,16 @@ function joined_stops(player, choices)
 		box.top = min(box.top, y)
 		box.right = max(box.right, x + GRID_STEP)
 		box.bottom = max(box.bottom, y + GRID_STEP)
+	}
+	// Usually all first stops are on one net, and this shows it without following every road.
+	local with_stops = []
+	foreach (choice in choices) {
+		if (choice.stops.len() > 0) with_stops.append(choice)
+	}
+	if (are_near_by_road(player, with_stops, box)) {
+		local first = []
+		foreach (choice in with_stops) first.append({ block = choice.block, stop = choice.stops[0] })
+		return first
 	}
 	local nets = {}
 	// for each net, the first stop of each block on it
@@ -272,7 +375,12 @@ function shorten_loop(blocks)
 // The blocks in the order of a short loop. If they do not fill a rectangle, there can be a shorter one.
 function loop_order(blocks)
 {
-	local loop = shorten_loop(snake_order(blocks, false))
+	// Each step is at least 1 long, and a loop on a grid has an even length.
+	local shortest = blocks.len() + blocks.len() % 2
+	local loop = snake_order(blocks, false)
+	if (loop_length(loop) == shortest || loop_length(shorten_loop(loop)) == shortest) {
+		return loop
+	}
 	local turned = shorten_loop(snake_order(blocks, true))
 	return loop_length(turned) < loop_length(loop) ? turned : loop
 }

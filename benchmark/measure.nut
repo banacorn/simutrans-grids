@@ -272,3 +272,63 @@ function station_summary(left, top, turned, what)
 	}
 	return "height " + height + ", tracks: " + tracks + ", signals: " + signals
 }
+
+// Click with the bus line tool on a city that has the 9 blocks of a 40x40 map, or some of them, and
+// print what that costs. The blocks get their roads and stops first.
+function measure_line_tool()
+{
+	local town = found_town(12, 12)
+	local corners = [0, 12, 24]
+	foreach (tool in ["grid_roads", "grid_stops"]) {
+		load_tool(tool)
+		// as in pak192.comic. The map has another value
+		::stop_reach <- @() 2
+		foreach (top in corners) {
+			foreach (left in corners) {
+				assert_equal(work(pl, ground(left + 1, top + 1)), null, tool + " on the block at (" + left + "," + top + ")")
+			}
+		}
+	}
+	load_tool("grid_bus_line")
+
+	// The town does not grow, so a stand-in for it has the limits. right and bottom are its last tiles.
+	local click = function(name, right, bottom, stops, keys = 0) {
+		local city = { x = town.x, y = town.y, get_name = @() town.get_name(),
+			get_pos_nw = @() { x = 1, y = 1 }, get_pos_se = @() { x = right, y = bottom } }
+		::city_list_x <- @() [city]
+		news.clear()
+		// so that a case does not depend on the operations that the last one left
+		wait_for_operations()
+		local money = pl.get_current_net_wealth()
+		local operations = get_ops_total()
+		local result = work(pl, ground(5, 5), keys)
+		operations = get_ops_total() - operations
+		local credits = (money - pl.get_current_net_wealth()) / 100
+		assert_equal(result, null, name + ", result")
+		assert_equal(shown_news(), "[" + town.get_name() + " Bus: " + stops + " stops (6,6)]", name + ", news")
+		print("benchmark: " + name + ": " + credits + " credits, " + operations + " operations, stops: " + stops)
+	}
+	local remove_line = @() pl.get_line_list()[0].destroy(pl)
+	local remove = function(x, y) {
+		assert_equal(command_x(tool_remover).work(pl, ground(x, y)), null, "remove (" + x + "," + y + ")")
+	}
+
+	click("2 blocks, new line", 13, 11, 2)
+	remove_line()
+	click("4 blocks, new line", 23, 23, 4)
+	remove_line()
+	click("9 blocks, preview", 35, 35, 9, ctrl_pressed)
+	click("9 blocks, new line", 35, 35, 9)
+	click("9 blocks, same line again", 35, 35, 9)
+	remove_line()
+
+	foreach (stop in [[15, 15], [21, 15], [15, 21], [21, 21]]) remove(stop[0], stop[1])
+	click("9 blocks, no stops in the middle", 35, 35, 8)
+	remove_line()
+
+	// all roads that go from the block at (24,24) to the others
+	foreach (y in [24, 27, 30, 33, 36]) remove(23, y)
+	foreach (x in [24, 30, 36]) remove(x, 23)
+	click("9 blocks, one without a road to the others", 35, 35, 7)
+	remove_line()
+}

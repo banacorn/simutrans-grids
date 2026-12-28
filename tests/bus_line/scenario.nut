@@ -242,6 +242,60 @@ function test_preview()
 	remove_lines()
 }
 
+// The operations that the action takes. It starts with as many as the game saves up between two clicks.
+function count_operations(action)
+{
+	sleep()
+	local before = get_ops_total()
+	action()
+	return get_ops_total() - before
+}
+
+// The game saves up at least 40,000 operations between two clicks. They are enough for the stops of 20 blocks.
+function test_few_operations_stops()
+{
+	local found = null
+	local used = count_operations(@() found = bus_stops(pl, { x = 0, y = 0 }))
+	local text = found.reduce(@(text, tile) text + "(" + tile.x + "," + tile.y + ")", "")
+	assert_equal(text, "(3,3)(9,3)(3,9)(9,9)", "stops of a block")
+	assert_equal(used < 2000, true, "stops of a block, fewer than 2000 operations and not " + used)
+}
+
+// A click on a city of 9 blocks takes fewer operations than the game saves up between two clicks.
+function test_few_operations_click()
+{
+	set_limits(1, 1, 35, 35)
+	local used = count_operations(@() line_click(5, 5, "9 blocks"))
+	assert_equal(lines(), town.get_name() + " Bus: (3,3) (3,15) (3,27) (15,27) (27,27) (27,15) (15,15) (15,3)", "9 blocks, lines")
+	assert_equal(used < 40000, true, "9 blocks, fewer than 40000 operations and not " + used)
+	remove_lines()
+}
+
+// Follow all roads of the 9 blocks: 13 rows of 37 tiles, and 24 more tiles in each of 7 columns.
+function test_few_operations_roads()
+{
+	local nets = {}
+	local box = { left = 0, top = 0, right = 36, bottom = 36 }
+	local used = count_operations(@() follow_roads(pl, ground(3, 3), box, nets, 0))
+	assert_equal(nets.len(), 649, "roads of 9 blocks, tiles")
+	assert_equal(used < 100 * 649, true, "roads of 9 blocks, fewer than 100 operations for each tile and not " + used)
+}
+
+// No loop through a square of 9 blocks is shorter than the first one that the tool tries, so it tries no other.
+function test_one_loop()
+{
+	local real = snake_order
+	local tried = 0
+	::snake_order <- function(blocks, turned) {
+		tried++
+		return real(blocks, turned)
+	}
+	local loop = loop_order(square_of_blocks(3))
+	::snake_order <- real
+	assert_equal(loop_length(loop), 10, "3x3 blocks, length")
+	assert_equal(tried, 1, "3x3 blocks, loops")
+}
+
 // Take the road off a tile.
 function remove_road(x, y)
 {
@@ -446,6 +500,6 @@ function start()
 		}
 	}
 	load_tool("grid_bus_line")
-	run_tests([test_new_line, test_loop, test_update, test_changed_line, test_removed_station, test_preview,
+	run_tests([test_new_line, test_loop, test_update, test_changed_line, test_removed_station, test_preview, test_few_operations_stops, test_few_operations_click, test_few_operations_roads, test_one_loop,
 		test_tram_platform, test_bridge, test_cut_off, test_private_road, test_detour, test_many_stops, test_large_station, test_long_line])
 }

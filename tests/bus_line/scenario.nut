@@ -190,6 +190,26 @@ function remove_road(x, y)
 	assert_equal(ground(x, y).has_way(wt_road), false, "no road on (" + x + "," + y + ")")
 }
 
+// The only stop of the block at (24,0) is on a bridge, one level above the ground.
+function test_bridge()
+{
+	remove_road(27, 3)
+	local bridge = bridge_desc_x.get_available_bridges(wt_road)[0]
+	assert_equal(command_x.build_bridge(pl, ground(26, 3), ground(28, 3), bridge), null, "build the bridge")
+	local deck = square_x(27, 3).get_tile_at_height(1)
+	local stop = ground(15, 3).find_object(mo_building).get_desc()
+	assert_equal(command_x.build_station(pl, deck, stop), null, "build a stop on the bridge")
+
+	set_limits(13, 1, 35, 11)
+	local name = town.get_name() + " Bus"
+	assert_equal(line_click(14, 5, "bridge"), "[" + name + ": 2 stops (18,6)]", "bridge, news")
+	assert_equal(lines(), name + ": (15,3) (27,3)", "bridge, lines")
+	assert_equal(pl.get_line_list()[0].get_schedule().entries[1].z, 1, "bridge, height of the stop")
+	remove_lines()
+	assert_equal(command_x(tool_remover).work(pl, deck), null, "remove the stop on the bridge")
+	assert_equal(!!deck.get_halt(), false, "no stop on the bridge")
+}
+
 // The line leaves out what no road joins to its other stops. Only test_detour comes after this test,
 // because it takes roads away.
 function test_cut_off()
@@ -256,5 +276,5 @@ function start()
 		}
 	}
 	load_tool("grid_bus_line")
-	run_tests([test_new_line, test_loop, test_update, test_preview, test_cut_off, test_detour])
+	run_tests([test_new_line, test_loop, test_update, test_preview, test_bridge, test_cut_off, test_detour])
 }

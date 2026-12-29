@@ -222,7 +222,8 @@ function pick_signal(pre)
 // station. Harmless on a track tile are the objects that harmless_objects lists as true, the
 // player's rail with only directions of the layout, both ways along the track at the ends, the
 // player's signals on the places of the layout and on the ends, where the next block can have
-// one, and the player's platforms of this kind if all of them are there as one station.
+// one, the player's border posts with nothing built on them, and the player's platforms of this
+// kind if all of them are there as one station.
 // Without the platforms, a signal on the place of a temporary platform is in the way: the
 // tool that removes the temporary platform would remove the signal first. A station next to
 // a platform or a temporary platform could split the station, so it is in the way too.
@@ -236,6 +237,7 @@ function pick_signal(pre)
 //   signals     the keys of the track tiles with a signal of the player, as a table
 //   platforms   whether the platforms are there
 //   clearing    the price of the trees and stones on each track tile with some, by key
+//   posts       the track tiles with border posts of the player, which go before anything is built
 function read_station(player, ox, oy, layout, platform)
 {
 	local nr = player.nr
@@ -251,6 +253,8 @@ function read_station(player, ox, oy, layout, platform)
 	local platforms = 0
 	local halt = null
 	local clearing = {}
+	local posts = []
+	local posts_name = POSTS_NAME
 	local harmless = harmless_objects
 	local way_type = mo_way
 	local rail_type = wt_rail
@@ -279,6 +283,12 @@ function read_station(player, ox, oy, layout, platform)
 				if (type == way_type) {
 					local owner = object.get_owner()
 					if (object.get_waytype() != rail_type || owner == null || owner.nr != nr) return null
+					// The game treats border posts as a kind of track.
+					if (object.get_desc().get_name() == posts_name) {
+						if (!has_loose_posts(player, tile)) return null
+						posts.append(tile)
+						continue
+					}
 					local d = object.get_dirs()
 					local planned = spot.dirs
 					if (d != planned) {
@@ -334,7 +344,7 @@ function read_station(player, ox, oy, layout, platform)
 	}
 	return {
 		zs = zs, slopes = slopes, height = height, level = level, rails = rails, complete = complete,
-		signals = signals, platforms = platforms > 0, clearing = clearing
+		signals = signals, platforms = platforms > 0, clearing = clearing, posts = posts
 	}
 }
 
@@ -720,6 +730,7 @@ function change_station_land(player, plan)
 //   temporary  the places of the temporary platforms, or none if no platform is missing
 //   signals    the signals to build, as { spot, kind }, with their number of calls in
 //              signal_calls and their price in signal_cost
+//   posts      the tiles whose border posts have to go first
 function design_station(player, ox, oy, turned)
 {
 	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
@@ -790,7 +801,7 @@ function design_station(player, ox, oy, turned)
 		platforms = land.platforms ? 0 : 18, temporary = land.platforms ? [] : layout.temporary, signals = signals,
 		signal_calls = signal_calls, signal_cost = signal_cost,
 		height = shape.height, spots = shape.spots, level_ends = shape.level_ends, changes = shape.changes, change_count = shape.count,
-		zs = land.zs, slopes = land.slopes, rails = rails, clearing = land.clearing
+		zs = land.zs, slopes = land.slopes, rails = rails, clearing = land.clearing, posts = land.posts
 	}
 }
 
@@ -817,6 +828,7 @@ function has_station_operations(plan)
 {
 	local commands = plan.lines.len() + plan.platforms + 2 * plan.temporary.len() + plan.signal_calls
 	return get_ops_remaining() >= STATION_OPS + COMMAND_OPS * commands + CHANGE_OPS * plan.change_count
+		+ POST_OPS * plan.posts.len()
 }
 
 // Whether the plan has nothing to build, because the station is there already.
@@ -834,7 +846,7 @@ function station_cost(plan)
 	local cost = plan.change_count * command_x.slope_get_price(slope.flat)
 		+ (plan.platforms + plan.temporary.len()) * plan.platform.get_cost()
 		+ plan.temporary.len() * REMOVE_STOP_COST
-	cost += plan.signal_cost
+	cost += plan.signal_cost + posts_price(plan.posts)
 	local dirs = plan.layout.dirs
 	// nothing is cleared on a track end that is left out
 	foreach (key, price in plan.clearing) {
@@ -873,6 +885,14 @@ function build_station(player, plan)
 	}
 	local ox = plan.ox
 	local oy = plan.oy
+	// The game treats posts as a kind of track, and does not reshape a tile with them.
+	if (plan.posts.len()) {
+		local post_remover = command_x(tool_remove_way)
+		foreach (tile in plan.posts) {
+			local err = post_remover.work(player, tile, tile, "" + wt_rail)
+			if (err) return err
+		}
+	}
 	// Once a tile has its track, it is fixed, so the land comes first.
 	local err = change_station_land(player, plan)
 	if (err != null) {

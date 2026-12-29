@@ -118,9 +118,27 @@ function test_next_block()
 	check_next(12, 24, shift_pressed, rows, "block to the west")
 }
 
+// At the edge of the map, a track end cannot come to the height of the player's track, so the
+// station leaves it out. Posts there stay, and cost nothing.
+function test_posts_on_left_out_end()
+{
+	local rail = way_desc_x.get_default_way_desc(wt_rail)
+	for (local y = 3; y <= 6; y++) raise(29, y, 1)
+	assert_equal(command_x.build_way(pl, ground(29, 3), ground(29, 6), rail, true), null, "track one level up")
+	load_tool("grid_station")
+	local price = preview(25, 1)
+	assert_equal(command_x.build_way(pl, ground(28, 0), ground(30, 0), posts_desc(), true), null, "posts")
+	assert_equal(preview(25, 1), price, "left-out end, price with posts")
+	news.clear()
+	assert_equal(work(pl, ground(25, 1)), null, "left-out end, result")
+	assert_equal(shown_news(), "", "left-out end, news")
+	assert_equal(rail_row(0).slice(24, 37), "....2A8......", "left-out end, row 0")
+	assert_equal(rail_row(1).slice(24, 37), "....6EAEC....", "left-out end, row 1")
+}
+
 function start()
 {
 	// in 1/100 credits: enough for everything
 	pl.book_cash(100000000000)
-	run_tests([test_posts_in_the_way, test_next_block])
+	run_tests([test_posts_in_the_way, test_next_block, test_posts_on_left_out_end])
 }

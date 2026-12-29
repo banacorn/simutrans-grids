@@ -1,6 +1,22 @@
 // Removes the border posts of one grid block, or of a small area outside the grid.
 // grids.md describes it. tool/grid_clear_posts/tool.nut includes this file after block_posts.nut.
 
+// Whether the tile (x,y) or one beside it, also diagonally, is in a block of a grid. known is that of
+// is_known_block. An outer road is in the blocks on both sides of it, so a block reaches from its first tile
+// to the first one of the next block.
+function touches_grid(known, x, y)
+{
+	local last_x = (x + 1) / GRID_STEP
+	local last_y = (y + 1) / GRID_STEP
+	// from the first block that reaches x - 1 and y - 1
+	for (local by = (y + GRID_STEP - 2) / GRID_STEP - 1; by <= last_y; by++) {
+		for (local bx = (x + GRID_STEP - 2) / GRID_STEP - 1; bx <= last_x; bx++) {
+			if (is_known_block(known, bx, by)) return true
+		}
+	}
+	return false
+}
+
 // The tiles whose posts a click on the tile (x,y) removes: those with border posts of the player and
 // nothing built on them, inside the block and where ring_lines puts its posts. If the block has no
 // roads, they are in the area of the click and one tile around it, where block_posts.nut puts them.
@@ -29,14 +45,7 @@ function piece_posts(player, x, y)
 			lines.append({ x = left, y = ty, dx = 1, dy = 0, count = right - left + 1 })
 		}
 		local known = {}
-		keep = function(x, y) {
-			for (local dy = -1; dy <= 1; dy++) {
-				for (local dx = -1; dx <= 1; dx++) {
-					if (is_foreign([], known, x + dx, y + dy)) return true
-				}
-			}
-			return false
-		}
+		keep = @(x, y) touches_grid(known, x, y)
 	}
 
 	local tiles = []

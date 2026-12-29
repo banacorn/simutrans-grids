@@ -52,6 +52,8 @@ function expected_station(left, top, turned)
 
 function test_workflow()
 {
+	// a ramp on a track end of the last block, so that its track tiles are not level
+	assert_equal(command_x.set_slope(player_x(1), ground(36, 29), dir.to_slope(dir.east)), null, "ramp")
 	load_tool("grid_station")
 	foreach (b in blocks) {
 		assert_equal(work(pl, ground(b.left + 1, b.top + 1), b.turned ? shift_pressed : 0), null, "station, result")
@@ -85,6 +87,37 @@ function test_workflow()
 		local what = b.turned ? "stops, turned station" : "stops, station"
 		assert_equal(work(pl, ground(b.left + 1, b.top + 1)), null, what + ", result")
 		assert_equal(block_stations(b.left, b.top), expected_station(b.left, b.top, b.turned), what)
+	}
+}
+
+// The blocks of test_workflow have their stops, and then the next blocks get tracks. A click with
+// the station tool adds the pre-signal that was left out, and nothing else. entries holds the track
+// of a next block, from the track end of the station, and where trains go from there.
+function test_missing_pre_signals()
+{
+	load_tool("grid_station")
+	local rail = way_desc_x.get_default_way_desc(wt_rail)
+	local entries = [
+		{ x = 7, y = 12, to_x = 7, to_y = 15, dirs = dir.north },
+		{ x = 31, y = 12, to_x = 31, to_y = 15, dirs = dir.north },
+		{ x = 12, y = 29, to_x = 15, to_y = 29, dirs = dir.west },
+		{ x = 24, y = 31, to_x = 21, to_y = 31, dirs = dir.east }
+	]
+	foreach (n, b in blocks) {
+		local entry = entries[n]
+		local what = "pre-signal at " + entry.x + "," + entry.y
+		local keys = b.turned ? shift_pressed : 0
+		local tile = ground(entry.x, entry.y)
+		assert_equal(command_x.build_way(pl, tile, ground(entry.to_x, entry.to_y), rail, true), null, what + ", track")
+		local before = map_state()
+		assert_equal(work(pl, ground(b.left + 1, b.top + 1), keys), null, what + ", result")
+		local signal = tile.find_object(mo_signal)
+		assert_equal(signal != null ? signal.get_desc().get_name() : null, "ng_presignal", what)
+		assert_equal(tile.get_way_dirs_masked(wt_rail), entry.dirs, what + ", directions")
+		local i = entry.y * world.get_size().x + entry.x
+		before[i] = map_state()[i]
+		assert_equal(map_changes(before, map_state()), "", what + ", other changes")
+		assert_second_click(b.left + 1, b.top + 1, keys, what)
 	}
 }
 
@@ -151,5 +184,5 @@ function start()
 {
 	// in 1/100 credits: enough for everything
 	pl.book_cash(100000000000)
-	run_tests([test_workflow, test_tram_street, test_station_during_pause])
+	run_tests([test_workflow, test_missing_pre_signals, test_tram_street, test_station_during_pause])
 }

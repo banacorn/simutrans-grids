@@ -226,8 +226,8 @@ function pick_signal(pre)
 // kind if all of them are there as one station.
 // Without the platforms, a signal on the place of a temporary platform is in the way: the
 // tool that removes the temporary platform would remove the signal first. A station next to
-// a platform or a temporary platform could split the station, so it is in the way too.
-// If the land is not level, shape_station still has to look at those tiles.
+// a platform or a temporary platform could split the station, so without the platforms it is in
+// the way too. If the land is not level, shape_station still has to look at those tiles.
 // Returns null if something is in the way, or a table:
 //   zs, slopes  the height and slope of each track tile, by tile_key
 //   height      the height of the first track tile
@@ -333,7 +333,7 @@ function read_station(player, ox, oy, layout, platform)
 	}
 	else if (platforms != layout.rows[0].len() + layout.rows[1].len()) return null
 	// On other land, read_beside looks at these tiles.
-	if (level) {
+	if (level && platforms == 0) {
 		foreach (row in layout.halts) {
 			square.y = oy + row.y
 			foreach (spot in row.spots) {
@@ -386,8 +386,8 @@ function track_ends(layout)
 
 // Read the tiles beside the track tiles, and the tiles outside the block next to the track
 // ends in free. Fills in land.zs.
-// Returns null if a station there is in the way, or the keys of the water tiles, as a table,
-// and the least and the greatest height: low and high of the tiles that share a side with a
+// Returns null if a station there is in the way of new platforms, or the keys of the water tiles, as a
+// table, and the least and the greatest height: low and high of the tiles that share a side with a
 // track tile that can change, and bound_low and bound_high of those that share it with an
 // inner one.
 function read_beside(land, layout, ox, oy, free)
@@ -404,7 +404,7 @@ function read_beside(land, layout, ox, oy, free)
 			local tile = square.get_ground_tile()
 			local z = tile.z
 			zs[spot.key] = z
-			if (spot.near && tile.get_halt()) return null
+			if (spot.near && tile.get_halt() && !land.platforms) return null
 			if (tile.is_water()) water[spot.key] <- true
 			if (z < low) low = z
 			if (z > high) high = z
@@ -472,7 +472,7 @@ function has_cliff(zs, spots)
 // the lowest and the highest track tile, rounded up, and the higher one of two.
 // Track tiles with a way cannot change, so the station has to be at their height.
 // Returns a message, null if a way is on a tile that has to change or a station beside the track
-// tiles is in the way, or a table:
+// tiles is in the way of new platforms, or a table:
 //   height    the height of the station
 //   spots     the places that come to this height, if they are not flat there already
 //   level_ends  the track ends among them

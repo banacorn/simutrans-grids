@@ -191,7 +191,7 @@ The `cheaper-bus-line` branch made a click of the bus line tool of a city cost *
 
 Most of the savings come from the roads: the tool first tries short ways between the stops of neighbouring blocks, and followed all roads if one of these tries failed. So a city with a block that no road joins to the others still cost much more. The tool also reads the stations of a block from a few tiles in place of all 121, and tries a second loop only if the first one is not the shortest possible. On random maps with missing roads, private roads and other stops, the old and the new tool planned the same line in all 2,160 comparisons. The scripts for these maps are not in the repository.
 
-The `cheaper-cut-off-block` branch made such a click cost **24,864 operations**, down from 64,169, so it fits into the 40,000 that the game saves up between two clicks. All 7 clicks of the benchmark cost 15,455 operations on average, down from 20,698. They cost no credits, before and after.
+The `cheaper-cut-off-block` branch made such a click cost **24,864 operations**, down from 64,169, so it fits into the 40,000 that the game saves up between two clicks. In that case of the benchmark, the middle block has no stops. With stops in all 9 blocks, the click takes 27,271 to 34,413 operations, depending on the block that is cut off. All 7 clicks of the benchmark cost 15,455 operations on average, down from 20,698. They cost no credits, before and after.
 
 | Clicks | Credits before | Credits after | Operations before | Operations after | Change |
 |---|---|---|---|---|---|

@@ -237,7 +237,7 @@ function pick_signal(pre)
 //   signals     the keys of the track tiles with a signal of the player, as a table
 //   platforms   whether the platforms are there
 //   clearing    the price of the trees and stones on each track tile with some, by key
-//   posts       the track tiles with border posts of the player, which go before anything is built
+//   posts       the track tiles with border posts of the player, by key
 function read_station(player, ox, oy, layout, platform)
 {
 	local nr = player.nr
@@ -253,7 +253,7 @@ function read_station(player, ox, oy, layout, platform)
 	local platforms = 0
 	local halt = null
 	local clearing = {}
-	local posts = []
+	local posts = {}
 	local posts_name = POSTS_NAME
 	local harmless = harmless_objects
 	local way_type = mo_way
@@ -286,7 +286,7 @@ function read_station(player, ox, oy, layout, platform)
 					// The game treats border posts as a kind of track.
 					if (object.get_desc().get_name() == posts_name) {
 						if (!has_loose_posts(player, tile)) return null
-						posts.append(tile)
+						posts[spot.key] <- tile
 						continue
 					}
 					local d = object.get_dirs()
@@ -796,12 +796,17 @@ function design_station(player, ox, oy, turned)
 		// only the first call costs money
 		signal_cost += kind.get_cost()
 	}
+	// posts on a track end that is left out stay
+	local posts = []
+	foreach (key, tile in land.posts) {
+		if (key in layout.dirs) posts.append(tile)
+	}
 	return {
 		ox = ox, oy = oy, rail = rail, platform = platform, layout = layout, lines = lines,
 		platforms = land.platforms ? 0 : 18, temporary = land.platforms ? [] : layout.temporary, signals = signals,
 		signal_calls = signal_calls, signal_cost = signal_cost,
 		height = shape.height, spots = shape.spots, level_ends = shape.level_ends, changes = shape.changes, change_count = shape.count,
-		zs = land.zs, slopes = land.slopes, rails = rails, clearing = land.clearing, posts = land.posts
+		zs = land.zs, slopes = land.slopes, rails = rails, clearing = land.clearing, posts = posts
 	}
 }
 

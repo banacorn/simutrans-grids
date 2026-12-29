@@ -189,7 +189,22 @@ The `cheaper-bus-line` branch made a click of the bus line tool of a city cost *
 | 9 blocks, one without a road to the others | 0 | 0 | 122,804 | 64,169 | −47.7% |
 | All 7 | 0 | 0 | 103,025 | 20,698 | −79.9% |
 
-Most of the savings come from the roads: the tool first tries short ways between the stops of neighbouring blocks, and follows all roads only if one of these tries fails. So a city with a block that no road joins to the others still costs more. The tool also reads the stations of a block from a few tiles in place of all 121, and tries a second loop only if the first one is not the shortest possible. On random maps with missing roads, private roads and other stops, the old and the new tool planned the same line in all 2,160 comparisons. The scripts for these maps are not in the repository.
+Most of the savings come from the roads: the tool first tries short ways between the stops of neighbouring blocks, and followed all roads if one of these tries failed. So a city with a block that no road joins to the others still cost much more. The tool also reads the stations of a block from a few tiles in place of all 121, and tries a second loop only if the first one is not the shortest possible. On random maps with missing roads, private roads and other stops, the old and the new tool planned the same line in all 2,160 comparisons. The scripts for these maps are not in the repository.
+
+The `cheaper-cut-off-block` branch made such a click cost **24,864 operations**, down from 64,169, so it fits into the 40,000 that the game saves up between two clicks. In that case of the benchmark, the middle block has no stops. With stops in all 9 blocks, the click takes 27,271 to 34,413 operations, depending on the block that is cut off. All 7 clicks of the benchmark cost 15,455 operations on average, down from 20,698. They cost no credits, before and after.
+
+| Clicks | Credits before | Credits after | Operations before | Operations after | Change |
+|---|---|---|---|---|---|
+| 2 blocks, new line | 0 | 0 | 3,800 | 3,917 | +3.1% |
+| 4 blocks, new line | 0 | 0 | 8,270 | 8,520 | +3.0% |
+| 9 blocks, preview | 0 | 0 | 17,251 | 17,831 | +3.4% |
+| 9 blocks, new line | 0 | 0 | 17,394 | 17,974 | +3.3% |
+| 9 blocks, same line again | 0 | 0 | 17,544 | 18,124 | +3.3% |
+| 9 blocks, no stops in the middle | 0 | 0 | 16,458 | 16,955 | +3.0% |
+| 9 blocks, one without a road to the others | 0 | 0 | 64,169 | 24,864 | −61.3% |
+| All 7 | 0 | 0 | 20,698 | 15,455 | −25.3% |
+
+The tool now keeps the short ways that worked, and follows roads only from the blocks that they do not join to the largest group. It stops there as soon as it reaches this group. Keeping the groups makes the other clicks a little dearer. In a city with many missing roads, many short ways fail first, and a click can cost more than before. The most on random maps of 9 blocks was about 9,000 operations more. On random maps with missing roads, private roads and more stops, the old and the new tool chose the same stops in all 2,520 comparisons, 1,421 of them with blocks left out. The scripts for these maps are not in the repository.
 
 ## Keeping it fast
 

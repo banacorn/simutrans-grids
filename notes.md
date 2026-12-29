@@ -204,7 +204,7 @@ The `cheaper-cut-off-block` branch made such a click cost **24,864 operations**,
 | 9 blocks, one without a road to the others | 0 | 0 | 64,169 | 24,864 | −61.3% |
 | All 7 | 0 | 0 | 20,698 | 15,455 | −25.3% |
 
-The tool now keeps the short ways that worked, and follows roads only from the blocks that they do not join to the largest group. It stops there as soon as it reaches this group. Keeping the groups makes the other clicks a little dearer. In a city with many missing roads, many short ways fail first, and a click can cost up to about 7,000 operations more than before. On random maps with missing roads, private roads and more stops, the old and the new tool chose the same stops in all 2,520 comparisons, 1,421 of them with blocks left out. The scripts for these maps are not in the repository.
+The tool now keeps the short ways that worked, and follows roads only from the blocks that they do not join to the largest group. It stops there as soon as it reaches this group. Keeping the groups makes the other clicks a little dearer. In a city with many missing roads, many short ways fail first, and a click can cost more than before. The most on random maps of 9 blocks was about 9,000 operations more. On random maps with missing roads, private roads and more stops, the old and the new tool chose the same stops in all 2,520 comparisons, 1,421 of them with blocks left out. The scripts for these maps are not in the repository.
 
 ## Keeping it fast
 

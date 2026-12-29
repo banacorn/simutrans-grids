@@ -176,6 +176,20 @@ The credits fall because the tool starts with the tiles that need only one chang
 
 On 360 rings on random broken land, with cliffs, railways, elevated tracks and markers of another player, 2,599 tiles stayed open in place of 2,743, for 19% less. In 140 of them fewer tiles stayed open than before, and in 31 more. The scripts for these maps are not in the repository.
 
+The `cheaper-post-removal` branch made a click of the tool that removes border posts cost **6,606 operations** on average, down from 16,709, with the same credits and the same posts removed. `make benchmark` measures it on 6 clicks, 2 on each kind of land, and `benchmark/post-results.txt` has every click.
+
+| Clicks | Credits before | Credits after | Operations before | Operations after | Change |
+|---|---|---|---|---|---|
+| Flat, remove from an area | 30 | 30 | 20,211 | 6,291 | −68.9% |
+| Flat, remove from a block | 40 | 40 | 15,900 | 7,776 | −51.1% |
+| Hills, remove from an area | 23 | 23 | 15,921 | 4,936 | −69.0% |
+| Hills, remove from a block | 40 | 40 | 15,932 | 7,808 | −51.0% |
+| Rough, remove from an area | 24 | 24 | 16,387 | 5,047 | −69.2% |
+| Rough, remove from a block | 40 | 40 | 15,900 | 7,776 | −51.1% |
+| All 6 | 33 | 33 | 16,709 | 6,606 | −60.5% |
+
+About 97% of the operations went into finding the posts, and only 225 to 378 into removing them. The tool now walks the lines of tiles with objects that move, as `find_free` does, and looks at the other objects on a tile only if there are any besides the posts. In an area, it checked the 9 tiles around each post for a block of a grid. Now it checks each block near the post once, and there are at most 4.
+
 The `cheaper-bus-line` branch made a click of the bus line tool of a city cost **20,698 operations** on average, down from 103,025. It costs no credits, before and after. `make benchmark` measures it on 7 clicks, and `benchmark/line-results.txt` has every click.
 
 | Clicks | Credits before | Credits after | Operations before | Operations after | Change |

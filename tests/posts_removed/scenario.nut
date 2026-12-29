@@ -99,10 +99,35 @@ function test_beside()
 	}
 }
 
+// A click that removes the posts of a block takes about as many operations as one that builds them.
+function test_few_operations_block()
+{
+	load_tool("grid_block_posts")
+	assert_equal(work(pl, ground(13, 13)), null, "posts, result")
+	load_tool("grid_clear_posts")
+	local money = pl.get_current_net_wealth()
+	local used = count_operations(@() work(pl, ground(13, 13)))
+	assert_equal(money - pl.get_current_net_wealth(), 3900, "block, cost")
+	assert_equal(used < 10000, true, "block, fewer than 10000 operations and not " + used)
+}
+
+// The same for an area outside the grid. This test needs the road and the posts of test_beside.
+function test_few_operations_area()
+{
+	load_tool("grid_block_posts")
+	assert_equal(work(pl, ground(19, 3)), null, "posts, result")
+	load_tool("grid_clear_posts")
+	local used = count_operations(@() work(pl, ground(19, 3)))
+	foreach (y in [2, 4]) {
+		assert_equal(rail_row(y), "...........2AAAA8.........2AAAA8........", "area, row " + y)
+	}
+	assert_equal(used < 6000, true, "area, fewer than 6000 operations and not " + used)
+}
+
 function start()
 {
 	load_tool("grid_roads")
 	// in 1/100 credits: enough for the test
 	pl.book_cash(100000000000)
-	run_tests([test_remove, test_beside])
+	run_tests([test_remove, test_beside, test_few_operations_block, test_few_operations_area])
 }

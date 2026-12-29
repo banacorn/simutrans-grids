@@ -816,6 +816,15 @@ function remove_blocks(columns, rows)
 	assert_equal(buildings(), "", "buildings after removing the blocks")
 }
 
+// The operations that the action takes. It starts with as many as the game saves up between two clicks.
+function count_operations(action)
+{
+	sleep()
+	local before = get_ops_total()
+	action()
+	return get_ops_total() - before
+}
+
 // scripts/test.sh waits for the last line.
 function run_tests(tests)
 {

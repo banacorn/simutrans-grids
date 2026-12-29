@@ -242,15 +242,6 @@ function test_preview()
 	remove_lines()
 }
 
-// The operations that the action takes. It starts with as many as the game saves up between two clicks.
-function count_operations(action)
-{
-	sleep()
-	local before = get_ops_total()
-	action()
-	return get_ops_total() - before
-}
-
 // The game saves up at least 40,000 operations between two clicks. They are enough for the stops of 20 blocks.
 function test_few_operations_stops()
 {

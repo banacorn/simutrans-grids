@@ -175,6 +175,7 @@ The stops of a block become one station, the same way as by hand: a new stop tha
 - **What stays:** posts with your station, signal or overhead wire on them, or with a marker of another player, and all posts of other players.
 - **Price:** removing costs as much as building, 1 credit for each tile. The land stays as it is.
 - **Preview:** a click with Ctrl, or with Command on a Mac, removes nothing. It puts red and white posts on the tiles whose border posts would go, and shows about what that costs in the news line.
+- **Time:** a click usually takes about 5,000 to 8,000 script operations. The game saves up at least 40,000 between two clicks, so the posts are gone at once.
 - **No windows:** the tool never opens a window with a message. It writes only the price of a preview to the news line, and stays silent if there is nothing to remove.
 
 ## The bus line of a city

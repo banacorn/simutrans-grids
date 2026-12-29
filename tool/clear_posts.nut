@@ -7,48 +7,66 @@
 // Those that touch a block stay there, because they are on the ring of its grid.
 function piece_posts(player, x, y)
 {
-	local tiles = []
-	local size = world.get_size()
-	// Moving this costs fewer operations than making a new one for every tile.
-	local square = square_x(0, 0)
-	local add = function(x, y, keep) {
-		if (x < 0 || y < 0 || x >= size.x || y >= size.y) {
-			return
-		}
-		square.x = x
-		square.y = y
-		if (!square.get_ground_tile().has_way(wt_rail)) {
-			return
-		}
-		local tile = square.get_ground_tile()
-		if (has_loose_posts(player, tile) && !(keep && keep(x, y))) tiles.append(tile)
-	}
-
 	local ox = x / GRID_STEP * GRID_STEP
 	local oy = y / GRID_STEP * GRID_STEP
+	// the lines of tiles to look at, like those of find_free
+	local lines = []
+	local keep = @(x, y) false
 	if (is_grid_block(ox, oy)) {
 		for (local ty = oy; ty <= oy + GRID_STEP; ty++) {
-			for (local tx = ox; tx <= ox + GRID_STEP; tx++) add(tx, ty, null)
+			lines.append({ x = ox, y = ty, dx = 1, dy = 0, count = GRID_STEP + 1 })
 		}
-		foreach (line in ring_lines(ox, oy)) {
-			for (local i = 0; i < line.count; i++) add(line.x + i * line.dx, line.y + i * line.dy, null)
+		lines.extend(ring_lines(ox, oy))
+	}
+	else {
+		local size = world.get_size()
+		local ax = x / AREA_STEP * AREA_STEP
+		local ay = y / AREA_STEP * AREA_STEP
+		local left = max(ax - 1, 0)
+		local right = min(ax + AREA_STEP + 1, size.x - 1)
+		local bottom = min(ay + AREA_STEP + 1, size.y - 1)
+		for (local ty = max(ay - 1, 0); ty <= bottom; ty++) {
+			lines.append({ x = left, y = ty, dx = 1, dy = 0, count = right - left + 1 })
 		}
-		return tiles
+		local known = {}
+		keep = function(x, y) {
+			for (local dy = -1; dy <= 1; dy++) {
+				for (local dx = -1; dx <= 1; dx++) {
+					if (is_foreign([], known, x + dx, y + dy)) return true
+				}
+			}
+			return false
+		}
 	}
 
-	local known = {}
-	local touches_grid = function(x, y) {
-		for (local dy = -1; dy <= 1; dy++) {
-			for (local dx = -1; dx <= 1; dx++) {
-				if (is_foreign([], known, x + dx, y + dy)) return true
+	local tiles = []
+	// These move from tile to tile.
+	local tile = tile_x(0, 0, NO_HEIGHT)
+	local square = square_x(0, 0)
+	local objects = tile_object_list_x(0, 0, NO_HEIGHT)
+	local rail = wt_rail
+	foreach (line in lines) {
+		local x = line.x
+		local y = line.y
+		local dx = line.dx
+		local dy = line.dy
+		for (local i = line.count; i > 0; i--) {
+			tile.x = x
+			tile.y = y
+			if (tile.has_way(rail) && !keep(x, y)) {
+				objects.x = x
+				objects.y = y
+				square.x = x
+				square.y = y
+				local ground = square.get_ground_tile()
+				// On most tiles the posts are the only object, so nothing can be built on them.
+				if (objects.get_count() == 1 ? has_own_posts(player, ground) : has_loose_posts(player, ground)) {
+					tiles.append(ground)
+				}
 			}
+			x += dx
+			y += dy
 		}
-		return false
-	}
-	local ax = x / AREA_STEP * AREA_STEP
-	local ay = y / AREA_STEP * AREA_STEP
-	for (local ty = ay - 1; ty <= ay + AREA_STEP + 1; ty++) {
-		for (local tx = ax - 1; tx <= ax + AREA_STEP + 1; tx++) add(tx, ty, touches_grid)
 	}
 	return tiles
 }

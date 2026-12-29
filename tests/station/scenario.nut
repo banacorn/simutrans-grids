@@ -728,10 +728,6 @@ function test_in_the_way()
 	local road = way_desc_x.get_default_way_desc(wt_road)
 	local rail = way_desc_x.get_default_way_desc(wt_rail)
 
-	assert_equal(command_x.build_road(pl, at(3, 6), at(4, 6), road, true, true), null, "road")
-	assert_no_station(1, 1, null, "road")
-	remove_way(3, 6, 4, 6, wt_road)
-
 	assert_equal(command_x.build_way(player_x(1), at(5, 3), at(5, 4), rail, true), null, "public rail")
 	assert_no_station(1, 1, null, "public rail")
 	assert_equal(command_x(tool_remove_way).work(player_x(1), at(5, 3), at(5, 4), "" + wt_rail), null, "remove the public rail")
@@ -993,11 +989,48 @@ function test_preview()
 	assert_equal(preview(37, 37), "null: ", "off the map, preview")
 }
 
+// A click on the block builds nothing, and the news line says that a road is in the way. A preview
+// says the same, and marks nothing.
+function assert_road_in_way(what)
+{
+	local text = "A road is in the way of the train station"
+	assert_no_station(1, 1, text, what)
+	assert_equal(preview(LEFT + 1, TOP + 1), "null: " + text + " (18,18)", what + ", preview")
+	assert_equal(marked_tiles(), "", what + ", marked tiles")
+}
+
+// A road on a track tile keeps the tool from building, and it says so.
+function test_road_in_the_way()
+{
+	local road = way_desc_x.get_default_way_desc(wt_road)
+	local rail = way_desc_x.get_default_way_desc(wt_rail)
+
+	assert_equal(command_x.build_road(pl, at(3, 6), at(4, 6), road, true, true), null, "road")
+	assert_road_in_way("road out of the grid")
+
+	// the tool finds this rail before the road
+	assert_equal(command_x.build_way(player_x(1), at(5, 3), at(5, 4), rail, true), null, "public rail")
+	assert_road_in_way("road and public rail")
+	assert_equal(command_x(tool_remove_way).work(player_x(1), at(5, 3), at(5, 4), "" + wt_rail), null, "remove the public rail")
+	remove_way(3, 6, 4, 6, wt_road)
+
+	// The outer road of the block to the north is on two track ends. The tracks of a turned
+	// station do not touch it.
+	assert_equal(command_x.build_road(pl, at(0, 0), at(12, 0), road, true, true), null, "outer road")
+	assert_road_in_way("outer road of the next block")
+	news.clear()
+	assert_equal(station_at(1, 1, shift_pressed, "turned beside the road"), null, "turned beside the road, result")
+	assert_news(null, "turned beside the road")
+	assert_rails(turned_rails, "turned beside the road")
+	remove_station(true)
+	remove_way(0, 0, 12, 0, wt_road)
+}
+
 function start()
 {
 	// in 1/100 credits: enough for the stations of all tests
 	pl.book_cash(100000000000)
 	load_tool("grid_station")
 	run_tests([test_station, test_turned, test_slopes, test_ends, test_other_heights, test_left_out, test_steep, test_track, test_pauses, test_money, test_messages, test_in_the_way, test_below_zero, test_water,
-		test_public_player, test_signals, test_pre_signals, test_cheapest_height, test_cliff_at_end, test_tree_on_left_out_end, test_preview])
+		test_public_player, test_signals, test_pre_signals, test_cheapest_height, test_cliff_at_end, test_tree_on_left_out_end, test_preview, test_road_in_the_way])
 }

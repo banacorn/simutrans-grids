@@ -348,6 +348,21 @@ function read_station(player, ox, oy, layout, platform)
 	}
 }
 
+// Whether a road is on a track tile of the block at (ox,oy). read_station stops at the first thing
+// in the way, so this looks at all track tiles, but only after a refusal.
+function has_road_in_way(ox, oy, layout)
+{
+	local square = square_x(ox, oy)
+	foreach (row in layout.tiles) {
+		square.y = oy + row.y
+		foreach (spot in row.spots) {
+			square.x = ox + spot.x
+			if (square.get_ground_tile().has_way(wt_road)) return true
+		}
+	}
+	return false
+}
+
 // The highest corner of each slope, in levels above the tile. The slope holds the height of
 // each corner as a digit in base 3.
 station_tops <- array(81, 0)
@@ -747,7 +762,7 @@ function design_station(player, ox, oy, turned)
 	local layout = prepare_station(turned)
 	local land = read_station(player, ox, oy, layout, platform)
 	if (land == null) {
-		return null
+		return has_road_in_way(ox, oy, layout) ? "A road is in the way of the train station" : null
 	}
 	local shape = shape_station(land, layout, ox, oy)
 	if (typeof shape != "table") {

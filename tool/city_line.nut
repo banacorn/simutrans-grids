@@ -148,11 +148,12 @@ function is_near_by_road(player, from, to, box)
 	return false
 }
 
-// Give all road tiles that a bus of the player can reach from the tile start this number in nets, by
-// their place_key. Follow the roads only inside the box, a table like city_limits.
-function follow_roads(player, start, box, nets, number)
+// Give all road tiles that a bus of the player can reach from the tile start this net in nets, by
+// their place_key. Follow the roads only inside the box, a table like city_limits. Stop at a tile that
+// has a net with main set already, and set it for this net too.
+function follow_roads(player, start, box, nets, net)
 {
-	nets[place_key(start)] <- number
+	nets[place_key(start)] <- net
 	if (!is_open_road(player, start)) {
 		return
 	}
@@ -179,14 +180,22 @@ function follow_roads(player, start, box, nets, number)
 		}
 		local x = next.x, y = next.y
 		local key = (next.z * KEY_STEP + y) * KEY_STEP + x
-		if (key in nets || x < left || x > right || y < top || y > bottom) {
+		if (key in nets) {
+			// a bus cannot drive to a stop on a closed road
+			if (nets[key] != net && nets[key].main && is_open_road(player, next)) {
+				net.main = true
+				return
+			}
+			continue
+		}
+		if (x < left || x > right || y < top || y > bottom) {
 			continue
 		}
 		local sign = next.find_object(roadsign)
 		if (sign != null && !sign.can_pass(player)) {
 			continue
 		}
-		nets[key] <- number
+		nets[key] <- net
 		if (dirs) {
 			open.append(tile)
 			open.append(dirs)
@@ -196,28 +205,50 @@ function follow_roads(player, start, box, nets, number)
 	}
 }
 
-// Whether short ways along roads join the first stops of all these blocks. choices is that of
-// joined_stops, but each block has a stop.
-function are_near_by_road(player, choices, box)
+// Join the first stops of neighbouring blocks along short ways. choices is that of joined_stops, but each
+// block has a stop. Returns a number for each block. Roads join the first stops of blocks with the same number.
+function near_groups(player, choices, box)
 {
-	// the first stop of each block so far, by the place of the block
-	local first = {}
-	local last = null
-	foreach (choice in choices) {
+	local groups = []
+	// the place in choices of each block so far, by the place of the block
+	local places = {}
+	foreach (i, choice in choices) {
 		local block = choice.block
-		local stop = choice.stops[0]
-		if (last != null) {
-			// the block before it in the row, or else the one above
-			local above = map_key(block.x, block.y - 1)
-			local from = block.y != last.block.y && above in first ? first[above] : last.stops[0]
-			if (!is_near_by_road(player, from, stop, box)) {
-				return false
+		groups.append(i)
+		places[map_key(block.x, block.y)] <- i
+		// the block above, and the one before it in the row, or else the last one of the rows above
+		local above = map_key(block.x, block.y - 1)
+		above = above in places ? places[above] : null
+		local before = i > 0 && (above == null || choices[i - 1].block.y == block.y) ? i - 1 : null
+		foreach (j in [before, above]) {
+			if (j == null || groups[j] == groups[i]
+				|| !is_near_by_road(player, choices[j].stops[0], choice.stops[0], box)) {
+				continue
+			}
+			local from = groups[j]
+			local to = groups[i]
+			if (to == i) {
+				groups[i] = from
+				continue
+			}
+			foreach (k, group in groups) {
+				if (group == to) groups[k] = from
 			}
 		}
-		first[map_key(block.x, block.y)] <- stop
-		last = choice
 	}
-	return true
+	return groups
+}
+
+// The number that is in the list most often.
+function most_common(numbers)
+{
+	local counts = {}
+	local most = null
+	foreach (number in numbers) {
+		counts[number] <- number in counts ? counts[number] + 1 : 1
+		if (most == null || counts[number] > counts[most]) most = number
+	}
+	return most
 }
 
 // Choose one stop for each block, so that roads join them all. choices has a table for each block of
@@ -238,37 +269,51 @@ function joined_stops(player, choices)
 		box.right = max(box.right, x + GRID_STEP)
 		box.bottom = max(box.bottom, y + GRID_STEP)
 	}
-	// Usually all first stops are on one net, and this shows it without following every road.
 	local with_stops = []
 	foreach (choice in choices) {
 		if (choice.stops.len() > 0) with_stops.append(choice)
 	}
-	if (are_near_by_road(player, with_stops, box)) {
-		local first = []
-		foreach (choice in with_stops) first.append({ block = choice.block, stop = choice.stops[0] })
+	local groups = near_groups(player, with_stops, box)
+	// The main net has the most first stops that short ways join. Usually it has all of them.
+	local largest = most_common(groups)
+	local first = []
+	foreach (i, choice in with_stops) {
+		if (groups[i] == largest) first.append({ block = choice.block, stop = choice.stops[0] })
+	}
+	if (first.len() == with_stops.len()) {
 		return first
 	}
+	local main = { main = true, joined = [] }
 	local nets = {}
-	// for each net, the first stop of each block on it
-	local joined = []
-	foreach (choice in choices) {
-		local seen = {}
+	foreach (joined in first) nets[place_key(joined.stop)] <- main
+	// Follow the roads only from the other blocks, until they reach the main net or end.
+	foreach (i, choice in with_stops) {
+		if (groups[i] == largest) {
+			continue
+		}
+		foreach (stop in choice.stops) {
+			local key = place_key(stop)
+			if (!(key in nets)) follow_roads(player, stop, box, nets, { main = false, joined = [] })
+			if (nets[key].main) break
+		}
+	}
+	// For each net, the first stop of each block on it. A stop without a net is in a block of the main net,
+	// after the stop there. So its net has no more blocks than the main one, and comes after it.
+	local all = []
+	foreach (choice in with_stops) {
 		foreach (stop in choice.stops) {
 			local key = place_key(stop)
 			if (!(key in nets)) {
-				follow_roads(player, stop, box, nets, joined.len())
-				joined.append([])
+				continue
 			}
-			local number = nets[key]
-			if (!(number in seen)) {
-				seen[number] <- true
-				joined[number].append({ block = choice.block, stop = stop })
-			}
+			local joined = nets[key].main ? main.joined : nets[key].joined
+			if (joined.len() == 0) all.append(joined)
+			if (joined.len() == 0 || joined.top().block != choice.block) joined.append({ block = choice.block, stop = stop })
 		}
 	}
 	local most = []
-	foreach (list in joined) {
-		if (list.len() > most.len()) most = list
+	foreach (joined in all) {
+		if (joined.len() > most.len()) most = joined
 	}
 	return most
 }

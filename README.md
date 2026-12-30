@@ -49,7 +49,7 @@ Requirements: a C++ compiler (Apple clang, or g++ on Linux), `make`, `pkg-config
 | `make benchmark` | Measures credits and script operations per click on 18 blocks for the grid and the stop tool, 36 for the station tool, 18 clicks of the two border post tools for a block, and 7 clicks of the bus line tool. Grid results go to `benchmark/grid-results.txt`, stop results to `benchmark/results.txt`, station results to `benchmark/station-results.txt`, border post results to `benchmark/post-results.txt` and bus line results to `benchmark/line-results.txt`. Run it after a change to one of these tools so `git diff` shows what got cheaper or dearer. It uses the same game as `make test`, and takes a few seconds. |
 | `make test-steam` | Runs the same scenarios in the Steam game, one at a time. A game window opens for a few seconds per scenario. |
 
-GitHub runs `make check`, `make test`, `make benchmark` and `make test-pakset` on every push to a branch other than `master` (`.github/workflows/test.yml`). On `master` it only builds, to fill the cache of the game and the paksets that all branches use. The run fails if the benchmark results in git do not match, so commit the new results with the change to the tool.
+GitHub runs `make check`, `make test`, `make benchmark` and `make test-pakset` on every push to a branch other than `master` (`.github/workflows/test.yml`). On `master` it only builds, to fill the cache of the game and the paksets that all branches use. The run fails if the benchmark results in git do not match, so commit the new results with the change to the tool. A failed run keeps the logs of the games as the artifact `test-logs`.
 
 ### Releasing
 

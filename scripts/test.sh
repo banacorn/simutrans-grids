@@ -42,17 +42,16 @@ TIMEOUT=600
 PID=
 
 # Kill the game without asking it to stop first. It would save the map, which nobody
-# needs, and it ignores a normal stop while a startup dialog is open.
+# needs, and it ignores a normal stop while a startup dialog is open. The game is the
+# only background job of a run_job. PID is still empty right after the game has started.
 stop_game() {
-	[ -n "$PID" ] || return
-	kill -9 "$PID" 2>/dev/null
-	wait "$PID" 2>/dev/null
+	jobs -p | xargs kill -9 2>/dev/null
+	wait 2>/dev/null
 	PID=
 }
 
-# Stop the game of this shell and the scenarios in the background, which stop theirs.
+# Stop every run_job in the background, which stops its game.
 stop_all() {
-	stop_game
 	jobs -p | xargs kill 2>/dev/null
 	wait 2>/dev/null
 }
@@ -137,11 +136,13 @@ run_scenario() {
 	echo "ok: $name"
 }
 
-# run_job <name>: run a scenario in the background, and print its output in one go
+# run_job <name> <command>...: run a command that starts the game, and print its output
+# in one go. It runs in the background.
 run_job() {
 	local output="$REPO/build/test-$1.out" result=0
+	shift
 	trap stop_game EXIT
-	run_scenario "$1" > "$output" 2>&1 || result=1
+	"$@" > "$output" 2>&1 || result=1
 	stop_game
 	cat "$output"
 	rm "$output"
@@ -234,13 +235,15 @@ run_pakset() {
 }
 
 if [ -n "$ONLY_PAKSET" ]; then
-	run_pakset
+	run_job pakset run_pakset &
+	wait $!
 	exit
 fi
 
 failed=()
 if [ $# -eq 2 ]; then
-	run_toolbar || failed+=(toolbar)
+	run_job toolbar run_toolbar &
+	wait $! || failed+=(toolbar)
 fi
 names=()
 pids=()
@@ -249,7 +252,7 @@ for folder in "$FOLDER"/*/; do
 		sleep 0.05
 	done
 	name="$(basename "$folder")"
-	run_job "$name" &
+	run_job "$name" run_scenario "$name" &
 	names+=("$name")
 	pids+=($!)
 done

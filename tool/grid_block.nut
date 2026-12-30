@@ -1194,31 +1194,6 @@ function has_operations(plan)
 		+ POST_OPS * plan.posts.len()
 }
 
-// Make the changes that order_changes listed.
-// Returns null, or an error message.
-function change_land(player, ox, oy, changes)
-{
-	local pos = coord3d(0, 0, 0)
-	local kinds = grid_kinds
-	local set_slope = command_x.set_slope
-	foreach (change in changes) {
-		local kind = kinds[change.key]
-		pos.x = ox + kind.x
-		pos.y = oy + kind.y
-		pos.z = change.z
-		local remaining = change.count
-		while (true) {
-			local err = set_slope(player, pos, change.slope)
-			if (err != null) {
-				return err
-			}
-			if (--remaining == 0) break
-			pos.z += change.dz
-		}
-	}
-	return null
-}
-
 // Build the block that plan_block worked out. The plan knows the height of every
 // tile, so nothing has to be looked up on the map.
 // Returns null, or an error message.

@@ -293,6 +293,34 @@ function order_changes(zs, slopes, shapes, changes)
 	return total
 }
 
+// Make the changes that order_changes listed.
+// Returns null, or an error message.
+function change_land(player, ox, oy, changes)
+{
+	local pos = coord3d(0, 0, 0)
+	local set_slope = command_x.set_slope
+	// the tile with the key 0, and local copies, because this runs for every change
+	local left = ox - 1
+	local top = oy - 1
+	local row = ROW
+	foreach (change in changes) {
+		local key = change.key
+		pos.x = left + key % row
+		pos.y = top + key / row
+		pos.z = change.z
+		local remaining = change.count
+		while (true) {
+			local err = set_slope(player, pos, change.slope)
+			if (err != null) {
+				return err
+			}
+			if (--remaining == 0) break
+			pos.z += change.dz
+		}
+	}
+	return null
+}
+
 // The way preferred, if the game can build it on the ground now, or else the slowest one that it
 // can build there. preferred can be null. Returns null if there is none.
 function pick_way(waytype, preferred)

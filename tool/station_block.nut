@@ -661,21 +661,9 @@ function change_station_land(player, plan)
 {
 	local ox = plan.ox
 	local oy = plan.oy
+	if (plan.changes != null) return change_land(player, ox, oy, plan.changes)
 	local pos = coord3d(0, 0, 0)
 	local set_slope = command_x.set_slope
-	if (plan.changes != null) {
-		foreach (change in plan.changes) {
-			pos.x = ox + change.key % ROW - 1
-			pos.y = oy + change.key / ROW - 1
-			pos.z = change.z
-			for (local i = 0; i < change.count; i++) {
-				local err = set_slope(player, pos, change.slope)
-				if (err) return err
-				pos.z += change.dz
-			}
-		}
-		return null
-	}
 	local zs = plan.zs
 	local slopes = plan.slopes
 	local height = plan.height

@@ -1,5 +1,6 @@
 #!/bin/bash
-# Run every scenario in tests/ in Simutrans with pak192.comic.
+# Run every scenario in tests/ in Simutrans with pak192.comic, and list those that fail
+# at the end.
 #
 #   test.sh                          run them in the Steam game, which opens a
 #                                    window for each
@@ -192,7 +193,10 @@ run_toolbar() {
 		echo "FAIL: toolbar: could not install the mod"
 		result=1
 	fi
-	install_grids uninstall || return 1
+	if ! install_grids uninstall; then
+		echo "FAIL: toolbar: could not uninstall the mod"
+		result=1
+	fi
 	[ "$result" -eq 0 ] || return 1
 	compare_toolbars toolbar "$log"
 }
@@ -211,10 +215,17 @@ if [ -n "$ONLY_PAKSET" ]; then
 	exit
 fi
 
+failed=()
 if [ $# -eq 2 ]; then
-	run_toolbar || exit 1
+	run_toolbar || failed+=(toolbar)
 fi
 for folder in "$FOLDER"/*/; do
-	run_scenario "$(basename "$folder")" || exit 1
+	name="$(basename "$folder")"
+	run_scenario "$name" || failed+=("$name")
 	stop_game
 done
+if [ "${#failed[@]}" -gt 0 ]; then
+	list="$(printf ', %s' "${failed[@]}")"
+	echo "failed: ${list:2}"
+	exit 1
+fi

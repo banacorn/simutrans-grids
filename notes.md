@@ -361,5 +361,5 @@ grep -E 'phase|block \(' "$COPY/build/test-hills.log"
 
 - Raise and lower land as the public player, `player_x(1)`, who always has the money. Give the player money with `pl.book_cash`, in 1/100 credits.
 - A test can replace a function of the tool, such as `plan_block`, to change the map between planning and building.
-- The test script stops at the first scenario that fails. The scenarios run in alphabetical order, so a test that is expected to fail goes last in the last scenario.
+- A scenario stops at its first test that fails, so a test that is expected to fail goes last in its scenario. The other scenarios still run.
 - For a map with smooth hills, start with a flat one from `tests/make_map.py` with a larger `SIZE`, and call `command_x.grid_raise` in a scenario once for each level of each corner. The game saves the map when it gets SIGTERM. `scripts/test.sh` kills the game before it can do that, so start the game as `tests/make_map.py` says.

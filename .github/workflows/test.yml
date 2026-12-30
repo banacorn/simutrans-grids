@@ -31,8 +31,15 @@ jobs:
         run: touch build/simutrans
       - run: sudo apt-get update && sudo apt-get install -y libpng-dev libbz2-dev
       - run: make all build/simutrans build/game build/serverset
+      # On master the run ends here. Its files passed the tests in a pull request, and a branch can
+      # restore only its own caches and those of master.
       - run: make check
+        if: github.ref != 'refs/heads/master'
       - run: make test
+        if: github.ref != 'refs/heads/master'
       - run: make benchmark
+        if: github.ref != 'refs/heads/master'
       - run: git diff --exit-code -- benchmark
+        if: github.ref != 'refs/heads/master'
       - run: make test-pakset
+        if: github.ref != 'refs/heads/master'

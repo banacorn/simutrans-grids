@@ -460,7 +460,7 @@ function has_cliff(zs, spots)
 //   way_height       the height of the ways, or null without any
 //   low, high        the heights that the track tiles can have before, between and after the changes, and
 //                    those of the track ends that cannot change
-//   count            how many tiles can change
+//   count            how many tiles are in flats and tilted
 // read_ends adds the track ends to flats, tilted, low, high and count.
 function read_heights(land, layout)
 {

@@ -77,13 +77,15 @@ function next_kind(desc, underground)
 	return best
 }
 
-// The stops and platforms of the player in this station that can go up one step, as
-// { tile, old, kind }.
+// The stops and platforms of the player in this station that go up one step, as { tile, old, kind }.
+// Those are the ones with the lowest capacity on each type of way, out of those that can go up. So
+// bus stops and platforms do not wait for each other.
 function station_upgrades(player, halt)
 {
 	// the next kind of each kind
 	local kinds = {}
-	local upgrades = []
+	// the upgrades of the lowest stops, by the type of way
+	local lowest = {}
 	foreach (tile in halt.get_tile_list()) {
 		local building = tile.find_object(mo_building)
 		if (building == null || building.get_owner().nr != player.nr) continue
@@ -92,8 +94,17 @@ function station_upgrades(player, halt)
 		local underground = tile.is_tunnel()
 		local key = desc.get_name() + underground
 		if (!(key in kinds)) kinds[key] <- next_kind(desc, underground)
-		if (kinds[key] != null) upgrades.append({ tile = tile, old = desc, kind = kinds[key] })
+		if (kinds[key] == null) continue
+		local upgrade = { tile = tile, old = desc, kind = kinds[key] }
+		local waytype = desc.get_waytype()
+		local capacity = desc.get_capacity()
+		if (!(waytype in lowest) || capacity < lowest[waytype][0].old.get_capacity()) {
+			lowest[waytype] <- [upgrade]
+		}
+		else if (capacity == lowest[waytype][0].old.get_capacity()) lowest[waytype].append(upgrade)
 	}
+	local upgrades = []
+	foreach (list in lowest) upgrades.extend(list)
 	return upgrades
 }
 

@@ -199,8 +199,9 @@ The stops of a block become one station, the same way as by hand: a new stop tha
 
 - **Congested:** a station is congested if more passengers, mail or goods of one kind wait there than it has room for. This is when the game calls a station overcrowded.
 - **Which stations:** all congested ones with a stop or platform in the block, its outer roads included. The tool does not look at the rest of the city. If no station of the block is congested, a click changes nothing and stays silent.
-- **The whole station:** a click upgrades all your bus stops and platforms of the station, also those outside the block. Station buildings beside the road or track, docks, and the stops of other players stay.
+- **The whole station:** a click upgrades the bus stops and the platforms of the station, also those outside the block. Station buildings beside the road or track, docks, and the stops of other players stay.
 - **One step:** each stop becomes the kind with the next higher capacity that can be built now and that takes everything the old one takes, such as mail. Of several with the same capacity, it is the cheapest one. If there is no such kind, the stop stays as it is, and the tool stays silent. Another click goes one step further if the station is still congested.
+- **Mixed kinds:** if the station has bus stops of several kinds, only those with the lowest capacity go up, out of those that can. So a few clicks make them even. Platforms are compared with platforms only, and each type of track by itself.
 - **Price:** the game takes the price of the new stop, less half the price of the old one.
 - **No windows:** the tool never opens a window with a message. If the game refuses an upgrade, the tool stops and writes the game's reason in the news line.
 

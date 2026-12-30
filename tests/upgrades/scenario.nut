@@ -178,6 +178,28 @@ function test_preview()
 	remove_stops()
 }
 
+// The player removes a station while the game pauses the tool. The tool opens no window.
+function test_removed_station()
+{
+	build_stops(SMALL, 3, 4, 30)
+	local count = waiting_at
+	::waiting_at <- function(halt, good) {
+		if (ground(3, 30).get_halt()) remove_stops()
+		return 1000
+	}
+	local failure = null
+	news.clear()
+	try {
+		work(pl, ground(1, 25))
+	}
+	catch (error) {
+		failure = error
+	}
+	::waiting_at <- count
+	assert_equal(failure, null, "removed station, error")
+	assert_equal(shown_news(), "[Something changed during the click. Click again (6,30)]", "removed station, news")
+}
+
 function stop_kind(x, y)
 {
 	return ground(x, y).find_object(mo_building).get_desc().get_name()
@@ -237,5 +259,5 @@ function start()
 		return halt.id in waiting && waiting[halt.id].category == good.get_catg_index() ? waiting[halt.id].amount : 0
 	}
 	run_tests([test_upgrade, test_two_stations, test_other_players, test_lowest, test_money, test_preview,
-		test_waiting_passengers])
+		test_removed_station, test_waiting_passengers])
 }

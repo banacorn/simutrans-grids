@@ -88,6 +88,20 @@ function test_new_line()
 	remove_lines()
 }
 
+// A block is in the city also if the limits only reach its outer road, on any side.
+function test_limits_on_outer_road()
+{
+	local assert_line = function(what) {
+		line_click(12, 12, what)
+		assert_equal(lines(), town.get_name() + " Bus: (3,3) (15,3) (15,15) (3,15)", what + ", lines")
+		remove_lines()
+	}
+	set_limits(1, 1, 12, 12)
+	assert_line("limits that end on an outer road")
+	set_limits(12, 12, 23, 23)
+	assert_line("limits that start on an outer road")
+}
+
 // The places of a square of blocks in the grid.
 function square_of_blocks(width)
 {
@@ -285,6 +299,23 @@ function test_one_loop()
 	::snake_order <- real
 	assert_equal(loop_length(loop), 10, "3x3 blocks, length")
 	assert_equal(tried, 1, "3x3 blocks, loops")
+}
+
+// A straight road from (18,15) to each side counts as a short way only if all of it is in the search area.
+function test_road_leaves_area()
+{
+	local area = @(left, top, right, bottom) { left = left, top = top, right = right, bottom = bottom }
+	foreach (test in [
+		// the end of the road, an area that just holds the road, and one without the end
+		["west", 3, 15, area(3, 15, 18, 15), area(4, 15, 18, 15)],
+		["north", 18, 3, area(18, 3, 18, 15), area(18, 4, 18, 15)],
+		["east", 33, 15, area(18, 15, 33, 15), area(18, 15, 32, 15)],
+		["south", 18, 33, area(18, 15, 18, 33), area(18, 15, 18, 32)]
+	]) {
+		local is_near = @(box) is_near_by_road(pl, ground(18, 15), ground(test[1], test[2]), box)
+		assert_equal(is_near(test[3]), true, test[0] + ", road inside")
+		assert_equal(is_near(test[4]), false, test[0] + ", road that leaves")
+	}
 }
 
 // Take the road off a tile.
@@ -502,6 +533,6 @@ function start()
 		}
 	}
 	load_tool("grid_bus_line")
-	run_tests([test_new_line, test_loop, test_update, test_changed_line, test_removed_station, test_preview, test_few_operations_stops, test_few_operations_click, test_few_operations_roads, test_one_loop,
+	run_tests([test_new_line, test_limits_on_outer_road, test_loop, test_update, test_changed_line, test_removed_station, test_preview, test_few_operations_stops, test_few_operations_click, test_few_operations_roads, test_one_loop, test_road_leaves_area,
 		test_tram_platform, test_bridge, test_cut_off, test_few_operations_cut_off, test_private_road, test_detour, test_many_stops, test_large_station, test_long_line])
 }

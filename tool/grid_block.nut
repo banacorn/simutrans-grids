@@ -1030,7 +1030,6 @@ function plan_roads(road, roads)
 // too many operations for a click that builds.
 function estimate_cost(plan)
 {
-	local tree_cost = tree_desc_x.get_price()
 	local cost = plan.change_count * command_x.slope_get_price(slope.flat) + posts_price(plan.posts)
 	local freed = {}
 	foreach (side in plan.freed) {
@@ -1040,23 +1039,10 @@ function estimate_cost(plan)
 	}
 	foreach (key in grid_road_keys) {
 		local kind = grid_kinds[key]
-		local old_road = null
-		foreach (object in square_x(plan.ox + kind.x, plan.oy + kind.y).get_ground_tile().get_objects()) {
-			local type = object.get_type()
-			if (type == mo_tree) {
-				cost += tree_cost
-			}
-			else if (type == mo_groundobj || type == mo_moving_object) {
-				cost += STONE_COST
-			}
-			else if (type == mo_way && object.get_waytype() == wt_road) {
-				old_road = object.get_desc()
-			}
-		}
-		if (old_road != null && key in freed) {
-			// removing a road costs as much as laying it
-			cost += old_road.get_cost()
-		}
+		local tile = square_x(plan.ox + kind.x, plan.oy + kind.y).get_ground_tile()
+		cost += clearing_cost(tile)
+		// The tiles of a freed side have a road. Removing it costs as much as laying it.
+		if (key in freed) cost += tile.get_way(wt_road).get_desc().get_cost()
 	}
 	// the passes of build_block, in its order
 	local current = clone plan.roads

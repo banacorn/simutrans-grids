@@ -282,9 +282,7 @@ function read_station(player, ox, oy, layout, platform)
 					continue
 				}
 				if (type in harmless && harmless[type]) {
-					local price = 0
-					if (type == mo_tree) price = tree_desc_x.get_price()
-					else if (type == mo_groundobj || type == mo_moving_object) price = STONE_COST
+					local price = clearing_price(type)
 					if (price) clearing[spot.key] <- price + (spot.key in clearing ? clearing[spot.key] : 0)
 					continue
 				}

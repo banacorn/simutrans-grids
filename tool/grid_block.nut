@@ -1289,17 +1289,8 @@ function choose_road(ox, oy)
 	if (!is_block_on_map(ox, oy)) {
 		return SILENT
 	}
-	local road = default_road()
-	local slowest = null
-	foreach (other in way_desc_x.get_available_ways(wt_road, st_flat)) {
-		if (road != null && other.get_name() == road.get_name()) {
-			return road
-		}
-		if (slowest == null || other.get_topspeed() < slowest.get_topspeed()) {
-			slowest = other
-		}
-	}
-	return slowest != null ? slowest : "No road can be built on the ground now"
+	local road = pick_way(wt_road, default_road())
+	return road != null ? road : "No road can be built on the ground now"
 }
 
 // Mark the road tiles of the block, show in the news line about what the block

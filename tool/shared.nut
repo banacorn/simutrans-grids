@@ -293,6 +293,22 @@ function order_changes(zs, slopes, shapes, changes)
 	return total
 }
 
+// The way preferred, if the game can build it on the ground now, or else the slowest one that it
+// can build there. preferred can be null. Returns null if there is none.
+function pick_way(waytype, preferred)
+{
+	local slowest = null
+	foreach (way in way_desc_x.get_available_ways(waytype, st_flat)) {
+		if (preferred != null && way.get_name() == preferred.get_name()) {
+			return preferred
+		}
+		if (slowest == null || way.get_topspeed() < slowest.get_topspeed()) {
+			slowest = way
+		}
+	}
+	return slowest
+}
+
 // What laying this road on the tile with this key costs, as the game charges it, in
 // 1/100 credits. current holds the road on each tile, and is updated. keep_faster says
 // whether a faster road stays.

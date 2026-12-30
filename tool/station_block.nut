@@ -167,17 +167,8 @@ function prepare_station(turned)
 // player has built any. Returns the rail, or a message if there is none.
 function choose_rail()
 {
-	local rail = way_desc_x.get_default_way_desc(wt_rail)
-	local slowest = null
-	foreach (other in way_desc_x.get_available_ways(wt_rail, st_flat)) {
-		if (rail != null && other.get_name() == rail.get_name()) {
-			return rail
-		}
-		if (slowest == null || other.get_topspeed() < slowest.get_topspeed()) {
-			slowest = other
-		}
-	}
-	return slowest != null ? slowest : "Choose a track on the ground with the rail tool first"
+	local rail = pick_way(wt_rail, way_desc_x.get_default_way_desc(wt_rail))
+	return rail != null ? rail : "Choose a track on the ground with the rail tool first"
 }
 
 // The cheapest platform for passengers that trains can go through and that is one tile,

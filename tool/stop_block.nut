@@ -1136,7 +1136,7 @@ function stops_cost(plan)
 // Returns a message for show_refusal: about what the click costs, or why it cannot build.
 function preview_stops(player, ox, oy)
 {
-	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
+	if (!is_block_on_map(ox, oy)) {
 		return SILENT
 	}
 	if (get_ops_remaining() < SAVED_OPS) {
@@ -1160,8 +1160,8 @@ function preview_stops(player, ox, oy)
 // is_valid_pos. With Ctrl, or Command on a Mac, it only shows a preview.
 function do_work(player, pos, end, keys)
 {
-	local ox = pos.x / GRID_STEP * GRID_STEP
-	local oy = pos.y / GRID_STEP * GRID_STEP
+	local ox = block_start(pos.x)
+	local oy = block_start(pos.y)
 	outline = null
 	local text = keys & ctrl_pressed ? preview_stops(player, ox, oy) : click_stop_block(player, ox, oy)
 	show_refusal(player, text, ox, oy)
@@ -1172,7 +1172,7 @@ function do_work(player, pos, end, keys)
 // show_refusal if the tool changes nothing.
 function click_stop_block(player, ox, oy)
 {
-	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
+	if (!is_block_on_map(ox, oy)) {
 		return SILENT
 	}
 	if (get_ops_remaining() < SAVED_OPS) {

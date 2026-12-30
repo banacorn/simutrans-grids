@@ -23,8 +23,8 @@ function touches_grid(known, x, y)
 // Those that touch a block stay there, because they are on the ring of its grid.
 function piece_posts(player, x, y)
 {
-	local ox = x / GRID_STEP * GRID_STEP
-	local oy = y / GRID_STEP * GRID_STEP
+	local ox = block_start(x)
+	local oy = block_start(y)
 	// the lines of tiles to look at, like those of find_free
 	local lines = []
 	local keep = @(x, y) false
@@ -95,7 +95,7 @@ function do_work(player, pos, end, keys)
 		outline = tiles
 		mark_outline()
 		show_refusal(player, "Remove border posts: about " + credits_text(posts_price(tiles)),
-			pos.x / GRID_STEP * GRID_STEP, pos.y / GRID_STEP * GRID_STEP)
+			block_start(pos.x), block_start(pos.y))
 		return null
 	}
 	local remover = command_x(tool_remove_way)

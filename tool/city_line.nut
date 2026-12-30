@@ -560,6 +560,6 @@ function do_work(player, pos, end, keys)
 		print("bus line: " + error)
 		text = "Something changed during the click. Click again"
 	}
-	show_refusal(player, text, pos.x / GRID_STEP * GRID_STEP, pos.y / GRID_STEP * GRID_STEP)
+	show_refusal(player, text, block_start(pos.x), block_start(pos.y))
 	return null
 }

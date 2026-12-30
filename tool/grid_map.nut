@@ -21,7 +21,7 @@ const NO_HEIGHT = -128
 // its 4 marks, and something in the way of the grid can take one.
 function is_grid_block(ox, oy)
 {
-	if (ox < 0 || oy < 0 || !square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
+	if (ox < 0 || oy < 0 || !is_block_on_map(ox, oy)) {
 		return false
 	}
 	local tile = tile_x(0, 0, NO_HEIGHT)

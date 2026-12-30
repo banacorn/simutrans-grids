@@ -748,7 +748,7 @@ function change_station_land(player, plan)
 //   posts      the tiles whose border posts have to go first
 function design_station(player, ox, oy, turned)
 {
-	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
+	if (!is_block_on_map(ox, oy)) {
 		return null
 	}
 	local rail = choose_rail()
@@ -1014,8 +1014,8 @@ function preview_station(player, ox, oy, turned)
 // go to the news line.
 function do_work(player, pos, end, keys)
 {
-	local ox = pos.x / GRID_STEP * GRID_STEP
-	local oy = pos.y / GRID_STEP * GRID_STEP
+	local ox = block_start(pos.x)
+	local oy = block_start(pos.y)
 	outline = null
 	local turned = (keys & shift_pressed) != 0
 	local text = keys & ctrl_pressed ? preview_station(player, ox, oy, turned) : click_station(player, ox, oy, turned)

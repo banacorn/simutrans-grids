@@ -4,6 +4,18 @@
 // Neighbouring blocks share their outer road, so blocks repeat every 12 tiles.
 const GRID_STEP = 12
 
+// The first tile, on one axis, of the block that holds the tile at v.
+function block_start(v)
+{
+	return v / GRID_STEP * GRID_STEP
+}
+
+// Whether the block at (ox,oy) is on the map as a whole. ox and oy are not negative.
+function is_block_on_map(ox, oy)
+{
+	return square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()
+}
+
 // The two rows of platforms of a train station run from 2 to 10, on these columns. Turned,
 // x and y are swapped.
 station_platform_columns <- [4, 8]
@@ -40,6 +52,12 @@ harmless_objects <- {
 	[mo_roadsign] = false,
 	[mo_signal] = false,
 	[mo_wayobj] = false
+}
+
+// Whether an object of this type is always harmless, also where a stop goes.
+function is_harmless(type)
+{
+	return type in harmless_objects && harmless_objects[type]
 }
 
 // The name of the border posts of pak192.comic, which the game treats as a kind of track.
@@ -79,7 +97,7 @@ function has_loose_posts(player, tile)
 			// Player 1 is the public player, who may remove everything.
 			if (player.nr != 1 && object.get_owner().nr != player.nr) return false
 		}
-		else if (!(type in kept_over_posts) && (!(type in harmless_objects) || !harmless_objects[type])) return false
+		else if (!(type in kept_over_posts) && !is_harmless(type)) return false
 	}
 	return true
 }
@@ -94,7 +112,7 @@ function is_free(tile)
 	}
 	foreach (object in tile.get_objects()) {
 		local type = object.get_type()
-		if (type != mo_label && (!(type in harmless_objects) || !harmless_objects[type])) return false
+		if (type != mo_label && !is_harmless(type)) return false
 	}
 	return true
 }

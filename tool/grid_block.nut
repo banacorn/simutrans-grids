@@ -556,7 +556,7 @@ function free_error(player, tile, along, junction)
 				return SILENT
 			}
 		}
-		else if (!(type in harmless_objects) || !harmless_objects[type]) {
+		else if (!is_harmless(type)) {
 			return SILENT
 		}
 	}
@@ -579,13 +579,12 @@ function free_sides(player, land, ox, oy)
 	if (freed.len() == 0) {
 		return null
 	}
-	local size = world.get_size()
 	local keys = {}
 	foreach (side in freed) {
 		local middle = grid_kinds[side.middle]
 		local x = ox + middle.x
 		local y = oy + middle.y
-		if (x == 0 || y == 0 || x == size.x - 1 || y == size.y - 1) {
+		if (is_map_edge(x, y)) {
 			return SILENT
 		}
 		local along = side.a.x == side.b.x ? dir.northsouth : dir.eastwest
@@ -1287,7 +1286,7 @@ function build_block(player, plan)
 // Returns the road, or an error message.
 function choose_road(ox, oy)
 {
-	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
+	if (!is_block_on_map(ox, oy)) {
 		return SILENT
 	}
 	local road = default_road()
@@ -1334,7 +1333,7 @@ function preview_block(player, ox, oy)
 // platform. Only the platforms are read, and the first one that is missing settles it.
 function roads_beside_station(ox, oy)
 {
-	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
+	if (!is_block_on_map(ox, oy)) {
 		return null
 	}
 	foreach (turned in [true, false]) {
@@ -1369,8 +1368,8 @@ function prepare_direction(ox, oy, keys)
 function click_grid_block(player, pos, keys)
 {
 	outline = null
-	local ox = pos.x / GRID_STEP * GRID_STEP
-	local oy = pos.y / GRID_STEP * GRID_STEP
+	local ox = block_start(pos.x)
+	local oy = block_start(pos.y)
 	local text = null
 	if (keys & ctrl_pressed) {
 		prepare_direction(ox, oy, keys)

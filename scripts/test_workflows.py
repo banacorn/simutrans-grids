@@ -17,6 +17,10 @@ class WorkflowsTest(unittest.TestCase):
         self.assertEqual([action for action in actions
                           if not action.startswith("./") and not re.search(r"@[0-9a-f]{40}$", action)], [])
 
+    def test_npm(self):
+        """The packages come from the lockfile, which has a checksum of each one."""
+        self.assertEqual(re.findall(r"npm .*", self.text), ["npm ci --ignore-scripts"])
+
 
 if __name__ == "__main__":
     unittest.main()

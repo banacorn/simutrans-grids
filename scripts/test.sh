@@ -40,14 +40,10 @@ FOLDER="$REPO/${3:-tests}"
 TIMEOUT=600
 PID=
 
-# The game ignores a normal stop while a startup dialog is open.
+# Kill the game without asking it to stop first. It would save the map, which nobody
+# needs, and it ignores a normal stop while a startup dialog is open.
 stop_game() {
 	[ -n "$PID" ] || return
-	kill "$PID" 2>/dev/null
-	for ((j = 0; j < 5; j++)); do
-		kill -0 "$PID" 2>/dev/null || break
-		sleep 1
-	done
 	kill -9 "$PID" 2>/dev/null
 	wait "$PID" 2>/dev/null
 	PID=
@@ -79,9 +75,9 @@ start_game() {
 
 # wait_for <name> <log> <text>: returns 0 once the text is in the log
 wait_for() {
-	local name="$1" log="$2" text="$3" alive
-	for ((i = 0; i < TIMEOUT; i++)); do
-		sleep 1
+	local name="$1" log="$2" text="$3" alive end=$((SECONDS + TIMEOUT))
+	while [ "$SECONDS" -lt "$end" ]; do
+		sleep 0.05
 		alive=1
 		kill -0 "$PID" 2>/dev/null || alive=0
 		if grep -qE '</error>|Could not load scenario' "$log"; then

@@ -367,6 +367,24 @@ function test_preview()
 	assert_equal(preview(37, 37), "null: ", "off the map, preview")
 }
 
+// The new stops are the cheapest ones that take people and mail, whatever kind the block has. The
+// stop that is there stays.
+function test_cheapest_stop_with_mail()
+{
+	local kinds = function() {
+		return [[3, 3], [9, 3], [3, 9], [9, 9]].reduce(@(text, p) text + " "
+			+ ground(p[0], p[1]).find_object(mo_building).get_desc().get_name(), "")
+	}
+	local with_mail = " road_busstop1845small_post"
+	build_block_with(0, 0)
+	assert_equal(stop_click(1, 1, "no stops"), null, "no stops, result")
+	assert_equal(kinds(), with_mail + with_mail + with_mail + with_mail, "no stops, kinds")
+
+	build_block_with(0, 0, "road_busstop1845small")
+	assert_equal(stop_click(1, 1, "stop without mail"), null, "stop without mail, result")
+	assert_equal(kinds(), " road_busstop1845small" + with_mail + with_mail + with_mail, "stop without mail, kinds")
+}
+
 function start()
 {
 	load_tool("grid_roads")
@@ -374,5 +392,5 @@ function start()
 	pl.book_cash(100000000000)
 	run_tests([test_no_place, test_empty_block, test_missing_stops, test_refused_piece, test_no_extension, test_two_stations, test_no_pause,
 		test_city_car, test_cost, test_changed_map, test_pause, test_too_much, test_refused_removal,
-		test_no_usual_stop, test_preview])
+		test_no_usual_stop, test_preview, test_cheapest_stop_with_mail])
 }

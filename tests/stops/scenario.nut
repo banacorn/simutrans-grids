@@ -35,8 +35,7 @@ function test_empty_block()
 	assert_equal(block_stations(0, 0), " (3,3)(9,3)(3,9)(9,9)", "full, stations")
 }
 
-// The other two stops join the one that is there, across the roads and on ramps. They
-// are of the same kind.
+// The other two stops join the one that is there, across the roads and on ramps.
 function test_missing_stops()
 {
 	raise(18, 3, 2)
@@ -47,10 +46,6 @@ function test_missing_stops()
 	build_block_with(24, 0, "road_busstop1845small")
 	assert_equal(stop_at(25, 1, "small stops"), null, "small stops, result")
 	assert_equal(block_stations(24, 0), " (27,3)(33,3)(27,9)(33,9)", "small stops, stations")
-	local stop = ground(33, 9).find_object(mo_building).get_desc().get_name()
-	assert_equal(stop, "road_busstop1845small", "small stops, name")
-	// a stop that is not there yet, as one that is not sold any more
-	assert_equal(pick_same_stop("road_busstop2001small_post").get_name(), "road_busstop1845small_post", "same stop of another year")
 }
 
 // The game refuses a piece of the first chain, so the tool takes another way. A chain
@@ -172,7 +167,7 @@ function test_cost()
 	local money = pl.get_current_net_wealth()
 	assert_equal(work(pl, ground(1, 1)), null, "cost, result")
 	// in 1/100 credits
-	assert_equal((money - pl.get_current_net_wealth()) / 100, 19800, "cost, credits")
+	assert_equal((money - pl.get_current_net_wealth()) / 100, 18300, "cost, credits")
 	assert_only_stops(state, 0, 0, "cost")
 	assert_second_stop_click(1, 1, "cost")
 }
@@ -305,33 +300,21 @@ function test_refused_removal()
 	assert_equal(result, null, "refused stop, result")
 }
 
-// The game does not offer the usual stop of any year, so the block gets the cheapest stop
-// that it offers. Without any stop, the tool changes nothing and says so.
-function test_no_usual_stop()
+// The game offers only stops that take no mail, so the tool changes nothing and says so.
+function test_no_stop_with_mail()
 {
 	build_block_with(0, 0)
 	local descs = building_desc_x
-	local offer = function(is_offered) {
-		local stub = { station = descs.station, station_extension = descs.station_extension }
-		stub.get_available_stations <- function(type, wt, good) {
-			// the game needs the real building_desc_x to make this list
-			::building_desc_x <- descs
-			local list = descs.get_available_stations(type, wt, good)
-			::building_desc_x <- stub
-			return list.filter(@(i, desc) is_offered(desc))
-		}
+	local stub = { station = descs.station, station_extension = descs.station_extension }
+	stub.get_available_stations <- function(type, wt, good) {
+		// the game needs the real building_desc_x to make this list
+		::building_desc_x <- descs
+		local list = descs.get_available_stations(type, wt, good)
 		::building_desc_x <- stub
+		return list.filter(@(i, desc) !desc.enables_mail())
 	}
-	offer(@(desc) desc.get_name().find("medium_post") == null)
-	local result = stop_click(1, 1, "other stop")
-	::building_desc_x <- descs
-	assert_equal(result, null, "other stop, result")
-	assert_equal(block_stations(0, 0), " (3,3)(9,3)(3,9)(9,9)", "other stop, stations")
-	assert_equal(ground(3, 3).find_object(mo_building).get_desc().get_name(), "road_busstop1845small", "other stop, name")
-
-	build_block_with(0, 0)
-	offer(@(desc) false)
-	assert_refused(0, 0, "No bus stop can be built now", "no stop")
+	::building_desc_x <- stub
+	assert_refused(0, 0, "No bus stop can be built now", "no stop with mail")
 	::building_desc_x <- descs
 }
 
@@ -342,7 +325,7 @@ function test_preview()
 	build_block_with(0, 0, MEDIUM)
 	local before = map_state()
 	local money = pl.get_current_net_wealth()
-	assert_equal(preview(1, 1), "null: Stops: about 19,800 credits (6,6)", "preview, text")
+	assert_equal(preview(1, 1), "null: Stops: about 18,300 credits (6,6)", "preview, text")
 	assert_map_unchanged(before, money, "preview")
 	assert_equal(marked_tiles(), "(9,3)(3,9)(9,9)", "preview, marked tiles")
 
@@ -354,7 +337,7 @@ function test_preview()
 	assert_equal(marked_tiles(), "(9,3)(3,9)(9,9)", "preview, marked tiles after step")
 
 	assert_equal(stop_at(1, 1, "preview"), null, "preview, result of the click")
-	assert_equal((money - pl.get_current_net_wealth()) / 100, 19800, "preview, credits")
+	assert_equal((money - pl.get_current_net_wealth()) / 100, 18300, "preview, credits")
 	init(pl)
 	step()
 	assert_equal(marked_tiles(), "", "preview, marked tiles after the click")
@@ -367,6 +350,24 @@ function test_preview()
 	assert_equal(preview(37, 37), "null: ", "off the map, preview")
 }
 
+// The new stops are the cheapest ones that take people and mail, whatever kind the block has. The
+// stop that is there stays.
+function test_cheapest_stop_with_mail()
+{
+	local kinds = function() {
+		return [[3, 3], [9, 3], [3, 9], [9, 9]].reduce(@(text, p) text + " "
+			+ ground(p[0], p[1]).find_object(mo_building).get_desc().get_name(), "")
+	}
+	local with_mail = " road_busstop1845small_post"
+	build_block_with(0, 0)
+	assert_equal(stop_click(1, 1, "no stops"), null, "no stops, result")
+	assert_equal(kinds(), with_mail + with_mail + with_mail + with_mail, "no stops, kinds")
+
+	build_block_with(0, 0, "road_busstop1845small")
+	assert_equal(stop_click(1, 1, "stop without mail"), null, "stop without mail, result")
+	assert_equal(kinds(), " road_busstop1845small" + with_mail + with_mail + with_mail, "stop without mail, kinds")
+}
+
 function start()
 {
 	load_tool("grid_roads")
@@ -374,5 +375,5 @@ function start()
 	pl.book_cash(100000000000)
 	run_tests([test_no_place, test_empty_block, test_missing_stops, test_refused_piece, test_no_extension, test_two_stations, test_no_pause,
 		test_city_car, test_cost, test_changed_map, test_pause, test_too_much, test_refused_removal,
-		test_no_usual_stop, test_preview])
+		test_no_stop_with_mail, test_preview, test_cheapest_stop_with_mail])
 }

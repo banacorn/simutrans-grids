@@ -663,23 +663,6 @@ function is_inside_block(x, y, left, top)
 	return x > left && x < left + 12 && y > top && y < top + 12
 }
 
-// The names of the stops that a click may add to the block at (left,top): the kind that
-// its station has, or the kind for a block without stops.
-function new_stop_names(before, left, top)
-{
-	local width = world.get_size().x
-	local names = []
-	foreach (i, tile in before.stations) {
-		if (is_inside_block(i % width, i / width, left, top)) {
-			foreach (other in before.stations) {
-				local stop = other.halt == tile.halt ? pick_same_stop(other.name) : null
-				if (stop != null) names.append(stop.get_name())
-			}
-		}
-	}
-	return names.len() > 0 ? names : [pick_same_stop("road_busstop1845medium_post").get_name()]
-}
-
 // Since before, which is a stop_state, the block at (left,top) only got new stops on its
 // roads. Its empty tiles may have another height or slope, and fewer trees and stones.
 // All its stops are one station, apart from those that were on its outer roads, with at most
@@ -689,7 +672,6 @@ function assert_only_stops(before, left, top, what)
 	local after = stop_state(left, top)
 	assert_equal(map_changes(before.map, after.map, left, top), "", what + ", changes outside the block")
 	assert_stations_kept(before, after, what)
-	local names = new_stop_names(before, left, top)
 	local width = world.get_size().x
 	foreach (i, text in before.map) {
 		if (after.map[i] == text) {
@@ -707,7 +689,7 @@ function assert_only_stops(before, left, top, what)
 			continue
 		}
 		assert_equal(i in after.stations && !(i in before.stations), true, place + ", new stop")
-		assert_equal(names.find(after.stations[i].name) != null, true, place + ", kind " + after.stations[i].name)
+		assert_equal(after.stations[i].name, "road_busstop1845small_post", place + ", kind")
 		local tile = ground(i % width, i / width)
 		assert_equal(tile.has_way(wt_road), true, place + ", road")
 		// the tiles above and below come after the ground

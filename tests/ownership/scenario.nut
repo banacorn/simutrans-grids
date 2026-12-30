@@ -220,9 +220,9 @@ function test_stops()
 		local stop = building_desc_x("road_busstop1845medium")
 		assert_equal(command_x.build_station(owner, ground(10, 21), stop), null, what + ", stop of the other player")
 		assert_equal(click_among_others("grid_stops", player, what), "", what)
-		local kind = " road_busstop1845medium"
-		assert_equal(buildings(), "(15,15)" + kind + "_post (21,15)" + kind + "_post (10,21)" + kind + " (15,21)" + kind
-			+ "_post (21,21)" + kind + "_post ", what + ", stops")
+		local kind = " road_busstop1845small_post"
+		assert_equal(buildings(), "(15,15)" + kind + " (21,15)" + kind + " (10,21) road_busstop1845medium (15,21)" + kind
+			+ " (21,21)" + kind + " ", what + ", stops")
 	}
 }
 

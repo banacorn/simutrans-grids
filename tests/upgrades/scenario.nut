@@ -129,8 +129,10 @@ function test_lowest()
 	// 40000 for each loading bay, and 30000 for each platform
 	assert_upgrade(1, 25, kinds("freightstation_old", 8, 11, 30) + kinds("Bahnhof_Hochbahn_1", 10, 15, 31),
 		2 * 40000 + 4 * 30000, "mixed kinds")
-	assert_upgrade(1, 25, kinds("freightstation_liquids", 8, 11, 30) + kinds("station_track_Bahnsteig_1900_1", 10, 15, 31),
-		4 * 75000 + 6 * 150000, "even kinds")
+	// The platform with the next higher capacity, 96, costs 180000. Two larger ones cost 60000, and this
+	// one has the lower capacity of them.
+	assert_upgrade(1, 25, kinds("freightstation_liquids", 8, 11, 30) + kinds("Bahnhof_Hochbahn_3", 10, 15, 31),
+		4 * 75000 + 6 * 30000, "even kinds")
 	remove_stops()
 
 	// The lowest kind that can go up is the platform. There is no larger letter box, and the larger
@@ -235,7 +237,7 @@ function test_two_levels()
 	assert_equal(shown_news(), "", "two levels, news")
 	assert_equal(buildings(), kinds(SMALL, 4, 5, 30), "two levels, public stops")
 	foreach (tile in platforms) {
-		assert_equal(tile.find_object(mo_building).get_desc().get_name(), "station_track_Bahnsteig_1900_1", "platform after the click")
+		assert_equal(tile.find_object(mo_building).get_desc().get_name(), "Bahnhof_Hochbahn_3", "platform after the click")
 	}
 
 	foreach (tile in platforms) assert_equal(command_x(tool_remover).work(pl, tile), null, "remove a platform")

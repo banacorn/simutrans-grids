@@ -85,19 +85,66 @@ function collect_stations(player, square, halts)
 	}
 }
 
-// The congested stations with a tile in the block at (ox,oy) that the player can use.
+// Whether one of the tiles is in the block at (ox,oy), its outer roads included.
+function is_in_block(tiles, ox, oy)
+{
+	foreach (tile in tiles) {
+		local x = tile.x - ox
+		local y = tile.y - oy
+		if (x >= 0 && x <= GRID_STEP && y >= 0 && y <= GRID_STEP) return true
+	}
+	return false
+}
+
+// The most stations that the game keeps in the list of a tile on some computers (MAX_PLAN_SIZE in
+// simplan.h).
+const FULL_LIST = 15
+
+// The stations near the block at (ox,oy), by their id. Those with a tile in it that the player can use
+// are among them. right and bottom are its last tiles on the map.
+function nearby_stations(player, ox, oy, right, bottom)
+{
+	// The game keeps a list of the stations that reach a tile, at every height. So a station with a tile
+	// in a square is in the list of the tile in its middle. Squares of this width cover the block.
+	local reach = settings.get_station_coverage()
+	local width = 2 * reach + 1
+	local halts = {}
+	local square = square_x(0, 0)
+	for (local y = oy + reach; y - reach <= bottom; y += width) {
+		square.y = min(y, bottom)
+		for (local x = ox + reach; x - reach <= right; x += width) {
+			square.x = min(x, right)
+			local list = square.get_halt_list()
+			// a full list can leave out stations
+			if (list.len() >= FULL_LIST) return scan_stations(player, ox, oy, right, bottom)
+			foreach (halt in list) halts[halt.id] <- halt
+		}
+	}
+	return halts
+}
+
+// The same from every tile of the block, which takes more operations.
+function scan_stations(player, ox, oy, right, bottom)
+{
+	local halts = {}
+	for (local y = oy; y <= bottom; y++) {
+		for (local x = ox; x <= right; x++) collect_stations(player, square_x(x, y), halts)
+	}
+	return halts
+}
+
+// The tiles of each congested station that has a tile in the block at (ox,oy) and that the player can
+// use, as one list for each station.
 function congested_stations(player, ox, oy)
 {
 	local size = world.get_size()
 	local right = min(ox + GRID_STEP, size.x - 1)
 	local bottom = min(oy + GRID_STEP, size.y - 1)
-	local halts = {}
-	for (local y = oy; y <= bottom; y++) {
-		for (local x = ox; x <= right; x++) collect_stations(player, square_x(x, y), halts)
-	}
 	local congested = []
-	foreach (halt in halts) {
-		if (is_congested(halt)) congested.append(halt)
+	foreach (halt in nearby_stations(player, ox, oy, right, bottom)) {
+		if (!halt.can_use_halt(player) || !is_congested(halt)) continue
+		local tiles = halt.get_tile_list()
+		if (is_in_block(tiles, ox, oy)) congested.append(tiles)
 	}
 	return congested
 }
@@ -127,16 +174,16 @@ function next_kind(desc, underground)
 	return best
 }
 
-// The stops and platforms of the player in this station that go up one step, as { tile, old, kind }.
+// The stops and platforms of the player on the tiles of a station that go up one step, as { tile, old, kind }.
 // Those are the ones with the lowest capacity on each type of way, out of those that can go up. So
 // bus stops and platforms do not wait for each other.
-function station_upgrades(player, halt)
+function station_upgrades(player, tiles)
 {
 	// the next kind of each kind
 	local kinds = {}
 	// the upgrades of the lowest stops, by the type of way
 	local lowest = {}
-	foreach (tile in halt.get_tile_list()) {
+	foreach (tile in tiles) {
 		local building = tile.find_object(mo_building)
 		if (building == null || building.get_owner().nr != player.nr) continue
 		local desc = building.get_desc()
@@ -163,7 +210,7 @@ function station_upgrades(player, halt)
 function design_upgrade(player, ox, oy)
 {
 	local upgrades = []
-	foreach (halt in congested_stations(player, ox, oy)) upgrades.extend(station_upgrades(player, halt))
+	foreach (tiles in congested_stations(player, ox, oy)) upgrades.extend(station_upgrades(player, tiles))
 	if (upgrades.len() == 0) {
 		return null
 	}

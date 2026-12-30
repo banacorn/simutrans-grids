@@ -247,6 +247,28 @@ function test_two_levels()
 	remove_stops()
 }
 
+// More stations are near a tile than the game keeps in the list of the tile. The tool finds those of
+// the player all the same. A click in the block next to them, which they only come near, does nothing.
+function test_many_stations()
+{
+	for (local x = 1; x <= 8; x++) {
+		foreach (y in [27, 30]) build_stops(SMALL, x, x, y, x % 2 ? pl : company)
+		if (x % 2) build_stops("sandbahnsteig", x, x, 31, player_x(1))
+	}
+	foreach (y in [27, 30]) {
+		for (local x = 1; x <= 7; x += 2) let_wait(x, y, 0, 1000)
+	}
+	local before = buildings()
+	assert_upgrade(1, 13, before, 0, "many stations, click in the next block")
+	local expected = ""
+	foreach (y in [27, 30]) {
+		for (local x = 1; x <= 8; x++) expected += kinds(x % 2 ? MEDIUM : SMALL, x, x, y)
+	}
+	for (local x = 1; x <= 7; x += 2) expected += kinds("sandbahnsteig", x, x, 31)
+	assert_upgrade(1, 25, expected, 8 * SMALL_TO_MEDIUM, "many stations")
+	remove_stops()
+}
+
 function stop_kind(x, y)
 {
 	return ground(x, y).find_object(mo_building).get_desc().get_name()
@@ -306,5 +328,5 @@ function start()
 		return halt.id in waiting && waiting[halt.id].category == goods[0].get_catg_index() ? waiting[halt.id].amount : 0
 	}
 	run_tests([test_upgrade, test_two_stations, test_other_players, test_lowest, test_money, test_refund,
-		test_preview, test_removed_station, test_two_levels, test_waiting_passengers])
+		test_preview, test_removed_station, test_two_levels, test_many_stations, test_waiting_passengers])
 }

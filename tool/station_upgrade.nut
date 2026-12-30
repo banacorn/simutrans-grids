@@ -179,7 +179,16 @@ function do_work(player, pos, end, keys)
 	local ox = block_start(pos.x)
 	local oy = block_start(pos.y)
 	outline = null
-	local text = keys & ctrl_pressed ? preview_upgrade(player, ox, oy) : click_upgrade(player, ox, oy)
+	local text
+	try {
+		text = keys & ctrl_pressed ? preview_upgrade(player, ox, oy) : click_upgrade(player, ox, oy)
+	}
+	catch (error) {
+		// The game goes on while it pauses the script, so a station that the tool read before can be
+		// gone by now. Without this, the game would open a window with the error.
+		print("station upgrade: " + error)
+		text = "Something changed during the click. Click again"
+	}
 	show_refusal(player, text, ox, oy)
 	return null
 }

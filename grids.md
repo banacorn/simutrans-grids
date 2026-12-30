@@ -204,7 +204,7 @@ The stops of a block become one station, the same way as by hand: a new stop tha
 - **Mixed kinds:** if the station has bus stops of several kinds, only those with the lowest capacity go up, out of those that can. So a few clicks make them even. Platforms are compared with platforms only, and each type of track by itself.
 - **Money:** the game takes the price of the new stop, less half the price of the old one. If you do not have the money for the whole click, the tool changes nothing and says in the news line what it costs. The public player does not need the money. In freeplay you still do, because scripts cannot tell that a game is in freeplay.
 - **Preview:** a click with Ctrl, or with Command on a Mac, builds nothing. It puts red and white posts on the stops and platforms that the click would upgrade, and shows about what that costs in the news line. If the click would do nothing, the preview stays silent. The player's money does not matter for this. The red and white posts go away at the next click.
-- **No windows:** the tool never opens a window with a message. If the game refuses an upgrade, the tool stops and writes the game's reason in the news line.
+- **No windows:** the tool never opens a window with a message. If the game refuses an upgrade, the tool stops and writes the game's reason in the news line. The game can pause the tool while it reads the stations. If you remove one of them in such a pause, the news line can ask you to click again.
 
 ## Preview
 

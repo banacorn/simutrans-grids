@@ -1,9 +1,138 @@
 // The logic of the tool that upgrades the congested stations of a grid block.
 // grids.md describes it. tool/grid_upgrade/tool.nut includes this file after shared.nut.
 
+// How much of the good waits at the station. Scripts can only ask for the amount that goes to a
+// given next station, and the connections of the station are all of those.
+function waiting_at(halt, good)
+{
+	local amount = 0
+	foreach (next in halt.get_connections(good)) amount += halt.get_freight_to_halt(good, next)
+	return amount
+}
+
+// Whether more of some good waits at the station than it has room for. This is when the game
+// calls a station overcrowded.
+function is_congested(halt)
+{
+	foreach (good in good_desc_list_x()) {
+		if (halt.accepts_good(good) && waiting_at(halt, good) > halt.get_capacity(good)) return true
+	}
+	return false
+}
+
+// The congested stations with a tile in the block at (ox,oy) that the player can use.
+function congested_stations(player, ox, oy)
+{
+	local size = world.get_size()
+	local right = min(ox + GRID_STEP, size.x - 1)
+	local bottom = min(oy + GRID_STEP, size.y - 1)
+	local seen = {}
+	local found = []
+	for (local y = oy; y <= bottom; y++) {
+		for (local x = ox; x <= right; x++) {
+			local halt = square_x(x, y).get_player_halt(player)
+			if (!halt || halt.id in seen) continue
+			seen[halt.id] <- true
+			if (is_congested(halt)) found.append(halt)
+		}
+	}
+	return found
+}
+
+// Whether the stop takes the good.
+function takes_good(desc, good)
+{
+	// 0 is passengers, 1 is mail, and all others use the same stops
+	switch (good.get_catg_index()) {
+		case 0: return desc.enables_pax()
+		case 1: return desc.enables_mail()
+	}
+	return desc.enables_freight()
+}
+
+// The stop with the next higher capacity that can replace this one now, or null. It takes all that
+// this one takes. Of several with the same capacity, it is the cheapest one.
+function next_kind(desc, underground)
+{
+	local kinds = []
+	foreach (good in good_desc_list_x()) {
+		if (takes_good(desc, good)) {
+			kinds = building_desc_x.get_available_stations(building_desc_x.station, desc.get_waytype(), good)
+			break
+		}
+	}
+	local best = null
+	foreach (kind in kinds) {
+		if (kind.get_capacity() <= desc.get_capacity() || kind.is_terminus() != desc.is_terminus()
+			|| (desc.enables_pax() && !kind.enables_pax()) || (desc.enables_mail() && !kind.enables_mail())
+			|| (desc.enables_freight() && !kind.enables_freight())
+			|| !(underground ? kind.can_be_built_underground() : kind.can_be_built_aboveground())) {
+			continue
+		}
+		if (best == null || kind.get_capacity() < best.get_capacity()
+			|| (kind.get_capacity() == best.get_capacity() && kind.get_cost() < best.get_cost())) {
+			best = kind
+		}
+	}
+	return best
+}
+
+// The stops and platforms of the player in this station that can go up one step, as
+// { tile, old, kind }.
+function station_upgrades(player, halt)
+{
+	// the next kind of each kind
+	local kinds = {}
+	local upgrades = []
+	foreach (tile in halt.get_tile_list()) {
+		local building = tile.find_object(mo_building)
+		if (building == null || building.get_owner().nr != player.nr) continue
+		local desc = building.get_desc()
+		if (desc.get_type() != building_desc_x.station) continue
+		local underground = tile.is_tunnel()
+		local key = desc.get_name() + underground
+		if (!(key in kinds)) kinds[key] <- next_kind(desc, underground)
+		if (kinds[key] != null) upgrades.append({ tile = tile, old = desc, kind = kinds[key] })
+	}
+	return upgrades
+}
+
+// The upgrades of all congested stations in the block at (ox,oy), or null if there are none.
+function plan_upgrade(player, ox, oy)
+{
+	local upgrades = []
+	foreach (halt in congested_stations(player, ox, oy)) upgrades.extend(station_upgrades(player, halt))
+	return upgrades.len() > 0 ? { upgrades = upgrades } : null
+}
+
+// Script operations for the setup, and for each stop.
+const UPGRADE_OPS = 100
+const UPGRADE_STOP_OPS = 40
+
+// Upgrade the congested stations in the block at (ox,oy).
+// Returns null, or a message for the news line.
+function click_upgrade(player, ox, oy)
+{
+	save_operations()
+	local plan = plan_in_one_go(@(last) plan_upgrade(player, ox, oy),
+		@(plan) get_ops_remaining() >= UPGRADE_OPS + UPGRADE_STOP_OPS * plan.upgrades.len())
+	if (typeof plan != "table") {
+		return plan
+	}
+	foreach (upgrade in plan.upgrades) {
+		local err = command_x.build_station(player, upgrade.tile, upgrade.kind)
+		if (err != null) return err
+	}
+	return null
+}
+
 // The game calls this for a click on the tile at pos. There is no second click, see is_valid_pos.
-// This always returns null, because the game shows any other result in a window.
+// This always returns null, because the game shows any other result in a window. Messages
+// go to the news line.
 function do_work(player, pos, end, keys)
 {
+	local ox = block_start(pos.x)
+	local oy = block_start(pos.y)
+	show_refusal(player, click_upgrade(player, ox, oy), ox, oy)
 	return null
 }

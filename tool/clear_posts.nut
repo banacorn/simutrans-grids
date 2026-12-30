@@ -98,9 +98,6 @@ function do_work(player, pos, end, keys)
 			block_start(pos.x), block_start(pos.y))
 		return null
 	}
-	local remover = command_x(tool_remove_way)
-	foreach (tile in tiles) {
-		remover.work(player, tile, tile, "" + wt_rail)
-	}
+	remove_posts(player, tiles, true)
 	return null
 }

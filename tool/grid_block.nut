@@ -1191,12 +1191,7 @@ function build_block(player, plan)
 	// Moving these costs fewer operations than making new ones for every command.
 	local pos = tile_x(0, 0, 0)
 	local end = coord3d(0, 0, 0)
-	if (plan.posts.len()) {
-		local post_remover = command_x(tool_remove_way)
-		foreach (tile in plan.posts) {
-			post_remover.work(player, tile, tile, "" + wt_rail)
-		}
-	}
+	if (plan.posts.len()) remove_posts(player, plan.posts, true)
 	// The junctions at the ends keep their heights, so the plan knows them already.
 	if (plan.freed.len()) {
 		local way_remover = command_x(tool_remove_way)

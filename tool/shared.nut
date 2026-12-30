@@ -405,6 +405,19 @@ function posts_price(tiles)
 	return price
 }
 
+// Take the border posts off the tiles. If the game refuses a tile, stop there and return its reason,
+// or with go_on, go on with the other tiles. Returns null otherwise.
+function remove_posts(player, tiles, go_on = false)
+{
+	local remover = command_x(tool_remove_way)
+	local waytype = "" + wt_rail
+	foreach (tile in tiles) {
+		local err = remover.work(player, tile, tile, waytype)
+		if (err && !go_on) return err
+	}
+	return null
+}
+
 // An amount in 1/100 credits as text, such as "1,480,000 credits".
 function credits_text(amount)
 {

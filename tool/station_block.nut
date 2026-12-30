@@ -867,15 +867,10 @@ function build_station(player, plan)
 	local ox = plan.ox
 	local oy = plan.oy
 	// The game treats posts as a kind of track, and does not reshape a tile with them.
-	if (plan.posts.len()) {
-		local post_remover = command_x(tool_remove_way)
-		foreach (tile in plan.posts) {
-			local err = post_remover.work(player, tile, tile, "" + wt_rail)
-			if (err) return err
-		}
-	}
+	local err = plan.posts.len() ? remove_posts(player, plan.posts) : null
+	if (err) return err
 	// Once a tile has its track, it is fixed, so the land comes first.
-	local err = change_station_land(player, plan)
+	err = change_station_land(player, plan)
 	if (err != null) {
 		return err
 	}

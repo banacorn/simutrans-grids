@@ -24,6 +24,7 @@ done
 source "$USER_DIR/addons/pak192.comic/scenario/$NAME/scenario.nut"
 """
 PASS = "echo 'All grid tests passed.' >&2\n"
+FAIL = "printf 'Script: Error:\\t%s\\n' \"$NAME is broken\" '</error>' >&2\nsleep 5\n"
 
 
 class RunnerTest(unittest.TestCase):
@@ -62,6 +63,20 @@ class RunnerTest(unittest.TestCase):
         runner = self.start("tests")
         output = runner.communicate()[0]
         self.assertEqual((runner.returncode, output, self.events()), (0, "ok: quick\n", []))
+
+    def test_reports_every_failure(self):
+        self.scenario("a_fails", FAIL)
+        self.scenario("b_passes", PASS)
+        self.scenario("c_fails", FAIL)
+        runner = self.start()
+        *lines, last = runner.communicate()[0].splitlines()
+        # the scenarios can end in any order
+        self.assertEqual((runner.returncode, sorted(lines), last), (1, sorted([
+            "FAIL: toolbar: the game exited before the tests finished",
+            "FAIL: a_fails", "Script: Error:\ta_fails is broken", "Script: Error:\t</error>",
+            "ok: b_passes",
+            "FAIL: c_fails", "Script: Error:\tc_fails is broken", "Script: Error:\t</error>",
+        ]), "failed: toolbar, a_fails, c_fails"))
 
 
 if __name__ == "__main__":

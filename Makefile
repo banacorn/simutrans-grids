@@ -84,6 +84,7 @@ check: all
 	else echo "FAIL: $(ICONS_PAK)"; echo "expected:"; echo "$$expected"; echo "actual:"; echo "$$actual"; exit 1; fi
 	@python3 -B scripts/test_menuconf.py
 	@python3 -B scripts/test_install.py
+	@python3 -B scripts/test_runner.py
 	@python3 -B scripts/test_pakset.py
 	@python3 -B scripts/test_workshop_item.py
 

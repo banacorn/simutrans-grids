@@ -12,7 +12,8 @@ tool/grid_block.nut           the logic of the road tool of a block
 tool/stop_block.nut           the logic of the stop tool
 tool/station_block.nut        the logic of the train station tool
 tool/grid_map.nut             the facts about the map that the border post and bus line tools share
-tool/post_ring.nut            the logic that the border post tools share
+tool/post_places.nut          the places of border posts, which the two border post tools share
+tool/post_ring.nut            how border posts change the land, what they cost, and how they are built
 tool/block_posts.nut          the logic of the border post tool of a block
 tool/clear_posts.nut          the logic of the tool that removes border posts
 tool/city_line.nut            the logic of the bus line tool of a city

@@ -1,5 +1,5 @@
 // Removes the border posts of one grid block, or of a small area outside the grid.
-// grids.md describes it. tool/grid_clear_posts/tool.nut includes this file after block_posts.nut.
+// grids.md describes it. tool/grid_clear_posts/tool.nut includes this file after post_places.nut.
 
 // Whether the tile (x,y) or one beside it, also diagonally, is in a block of a grid. known is that of
 // is_known_block. An outer road is in the blocks on both sides of it, so a block reaches from its first tile
@@ -81,7 +81,7 @@ function piece_posts(player, x, y)
 }
 
 // The game calls this for a click on the tile at pos. With Ctrl, or Command on a Mac, it only
-// shows a preview. This replaces the function of block_posts.nut.
+// shows a preview.
 // This always returns null, because the game shows any other result in a window. The price of the
 // preview goes to the news line.
 function do_work(player, pos, end, keys)

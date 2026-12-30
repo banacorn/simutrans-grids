@@ -1,9 +1,6 @@
 // Adds stops to the quarters of a block: 1 or 2 new ones that cover all land of a quarter,
 // or none. grids.md describes the rules. Keys are those of tile_key.
 
-// for a block without stops
-const DEFAULT_STOP = "road_busstop1845medium_post"
-
 // What a temporary piece of station can stand on, see read_tiles.
 const ON_LAND = 1
 const ON_ROAD = 2
@@ -30,37 +27,10 @@ while (bit_counts.len() < 64) {
 	bit_counts.append(bit_counts[bit_counts.len() / 2] + bit_counts.len() % 2)
 }
 
-// The first of the named bus stops that can be built now, or null.
-function pick_stop(names)
-{
-	local available = building_desc_x.get_available_stations(building_desc_x.station, wt_road, good_desc_x.passenger)
-	foreach (name in names) {
-		foreach (stop in available) {
-			if (stop.get_name() == name) {
-				return stop
-			}
-		}
-	}
-	return null
-}
-
 // How many tiles a stop reaches in each direction.
 function stop_reach()
 {
 	return settings.get_station_coverage()
-}
-
-// The first stop that can be built now: the one with this name, or else the same size
-// from other years, newest first. Returns null if there is none.
-function pick_same_stop(name)
-{
-	local names = [name]
-	if (name.find("road_busstop") == 0) {
-		foreach (year in ["2001", "1947", "1845"]) {
-			names.append("road_busstop" + year + name.slice(16))
-		}
-	}
-	return pick_stop(names)
 }
 
 // Whether the stop can stand on a road that goes on. A terminus cannot.
@@ -69,11 +39,11 @@ function is_through_stop(desc)
 	return !desc.is_terminus() && desc.can_be_built_aboveground()
 }
 
-// The cheapest stop for passengers that can be built now on a road that goes on, or null.
-function pick_any_stop()
+// The cheapest stop for passengers and mail that can be built now on a road that goes on, or null.
+function pick_block_stop()
 {
 	return cheapest_building(building_desc_x.get_available_stations(building_desc_x.station, wt_road,
-		good_desc_x.passenger), is_through_stop)
+		good_desc_x.passenger), @(desc) desc.enables_mail() && is_through_stop(desc))
 }
 
 // Available buildings depend on the timeline month, or stay fixed
@@ -149,8 +119,8 @@ for (local x = 0; x <= GRID_STEP; x++) stop_columns.append(1 << x)
 // if the block has two stations or one of another company, or a table:
 //   station   the id of the player's station in the block, or null
 //   starts    the keys of its tiles in the block
-//   stop      the kind of stop to build: the same as the station has, or DEFAULT_STOP, or
-//             else the cheapest. null if there is none that can be built now
+//   stop      the kind of stop to build, see pick_block_stop. null if there is none that can be
+//             built now
 //   extension the building for the temporary pieces on land, or null
 //   road_piece the stop for the temporary pieces on roads
 //   tiles     ground positions for building, by key
@@ -187,7 +157,7 @@ function read_tiles(player, ox, oy)
 	foreach (entry in shared) {
 		if (entry[1]) cover(block, entry[0] % ROW - 1, entry[0] / ROW - 1)
 	}
-	block.stop = pick_block_stop(block)
+	block.stop = pick_block_stop()
 	if (block.stop == null) {
 		return block
 	}
@@ -341,22 +311,6 @@ function find_station(player, block, halts)
 		return "The station in this block belongs to another company"
 	}
 	return shared
-}
-
-// The kind of stop to build in the block: the same as its station has, or DEFAULT_STOP, or else the
-// cheapest. Returns null if there is none that can be built now.
-function pick_block_stop(block)
-{
-	local stop = null
-	foreach (key in block.starts) {
-		local tile = block.tiles[key]
-		if (tile.has_way(wt_road) && tile.get_halt() && tile.get_halt().id == block.station) {
-			stop = pick_same_stop(tile.find_object(mo_building).get_desc().get_name())
-			if (stop != null) return stop
-		}
-	}
-	stop = pick_same_stop(DEFAULT_STOP)
-	return stop != null ? stop : pick_any_stop()
 }
 
 // Add those of busy_roads, the road tiles of scan_tiles, where nothing is in the way of a stop.

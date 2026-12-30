@@ -23,9 +23,6 @@ station_signals <- [[4, 2, 2], [5, 2, 2], [7, 2, 3], [8, 2, 3], [4, 10, 2], [5, 
 station_entries <- [[5, 0, 2], [7, 12, 3]]
 station_turned_entries <- [[5, 12, 2], [7, 0, 3]]
 
-// The steps from the key of a tile to the tiles around it, first those that share a side.
-station_around <- [-ROW, -1, 1, ROW, -ROW - 1, -ROW + 1, ROW - 1, ROW + 1]
-
 // The layout of the station, with x and y swapped if turned:
 //   lines      the lines of track, as { a, b } with the keys of tile_key and the places
 //   rows       the two rows of platforms, as lists of places
@@ -363,13 +360,6 @@ function has_road_in_way(ox, oy, layout)
 	return false
 }
 
-// The highest corner of each slope, in levels above the tile. The slope holds the height of
-// each corner as a digit in base 3.
-station_tops <- array(81, 0)
-for (local s = 1; s < 81; s++) {
-	station_tops[s] = s % 3 == 2 || s / 3 % 3 == 2 || s / 9 % 3 == 2 || s / 27 == 2 ? 2 : 1
-}
-
 // The four ends of the through tracks, as { x, y, key, vertical, first, up, down, outside }:
 // first says that it is the north or west end, up and down are the slopes of a ramp that goes
 // up or down to the station, and outside holds the three places next to it outside the block,
@@ -452,7 +442,7 @@ function read_beside(land, layout, ox, oy, free)
 function is_flooded(land, water, spots, height)
 {
 	foreach (spot in spots) {
-		foreach (d in station_around) {
+		foreach (d in neighbour_keys) {
 			local key = spot.key + d
 			if (key in water && height <= land.zs[key]) return true
 		}
@@ -506,7 +496,7 @@ function shape_station(land, layout, ox, oy)
 	// how many tiles are flat, and how many are not, at each height
 	local flats = {}
 	local tilted = {}
-	local tops = station_tops
+	local tops = slope_tops
 	foreach (spot in layout.inner) {
 		local key = spot.key
 		local z = zs[key]

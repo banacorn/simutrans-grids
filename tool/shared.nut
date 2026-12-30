@@ -36,6 +36,22 @@ function tile_key(x, y)
 	return (y + 1) * ROW + x + 1
 }
 
+// The steps from the key of a tile to the tiles around it, first those that share a side.
+neighbour_keys <- [-ROW, -1, 1, ROW, -ROW - 1, -ROW + 1, ROW - 1, ROW + 1]
+
+// The middles of the quarters of a block. A quarter is the 5x5 tiles around its middle.
+// The tiles between the quarters belong to none of them. The middles are the best places for
+// stops. They are roads in a block of either direction and beside a train station, and no other
+// block has them.
+QUARTERS <- [[3, 3], [9, 3], [3, 9], [9, 9]]
+
+// The highest corner of each slope, in levels above the tile. The slope holds the height of
+// each corner as a digit in base 3.
+slope_tops <- array(81, 0)
+for (local s = 1; s < 81; s++) {
+	slope_tops[s] = s % 3 == 2 || s / 3 % 3 == 2 || s / 9 % 3 == 2 || s / 27 == 2 ? 2 : 1
+}
+
 // The objects that can be on a road tile without being in the way: always if true,
 // and only where no stop goes if false. The tool that removes the temporary stops would
 // remove a sign first. Everything that is not listed is in the way, so that nothing can

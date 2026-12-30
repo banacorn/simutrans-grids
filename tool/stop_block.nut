@@ -19,12 +19,6 @@ const SAVED_OPS = 49000
 const WORD = 60
 const WORDS = 4
 
-neighbour_keys <- [-ROW, -1, 1, ROW, -ROW - 1, -ROW + 1, ROW - 1, ROW + 1]
-
-// The middles of the quarters of a block. A quarter is the 5x5 tiles around its middle.
-// The tiles between the quarters belong to none of them.
-QUARTERS <- [[3, 3], [9, 3], [3, 9], [9, 9]]
-
 // The land that no stop covers is a list with a number for each row of a block. Its bits
 // are the tiles of the row, with the lowest for x = 0. Only the tiles inside the outer
 // roads have to be covered: the outer roads belong to the neighbouring blocks too. Stops can
@@ -144,13 +138,6 @@ function pick_extension()
 	return best
 }
 
-// A slope needs space above it for a foundation. Each corner height
-// is a digit in base 3. A height of two needs a second level clear.
-stop_steep <- []
-for (local s = 0; s < 81; s++) {
-	stop_steep.append(s % 3 == 2 || s / 3 % 3 == 2 || s / 9 % 3 == 2 || s / 27 == 2)
-}
-
 // Any combination of directions on a single axis is straight.
 stop_bend <- []
 for (local d = 0; d < 16; d++) stop_bend.append((d & dir.northsouth) && (d & dir.eastwest))
@@ -234,7 +221,7 @@ function read_tiles(player, ox, oy)
 	local object_count = tile_object_list_x.get_count
 	local way = mo_way, building = mo_building, one = 1
 	local columns = stop_columns
-	local bend = stop_bend, steep = stop_steep
+	local bend = stop_bend, tops = slope_tops
 	local land = ON_LAND, road_kind = ON_ROAD
 	for (local row = 0; row <= GRID_STEP; row++) {
 		square.y = oy + row
@@ -266,7 +253,8 @@ function read_tiles(player, ox, oy)
 					local corners = tile.get_slope()
 					if (corners != level) {
 						if (square.get_tile_at_height(tile.z + 1)) continue
-						if (steep[corners] && square.get_tile_at_height(tile.z + 2)) continue
+						// a foundation as high as the highest corner
+						if (tops[corners] == 2 && square.get_tile_at_height(tile.z + 2)) continue
 					}
 					kinds[key] = land
 					land_row = land_row | bit

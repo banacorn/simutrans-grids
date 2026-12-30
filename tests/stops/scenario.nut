@@ -64,7 +64,7 @@ function test_refused_piece()
 	close_tile(block, tile_key(2, 3))
 	close_tile(block, tile_key(4, 3))
 	local tile = null
-	foreach (key in find_chain(block, block.starts, [goal])) {
+	foreach (key in join_stops(block, [goal])) {
 		// a piece on land, not on a road
 		if (tile == null && block.kinds[key] == 1) tile = tile_of(block, key)
 	}

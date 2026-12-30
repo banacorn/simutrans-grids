@@ -118,6 +118,32 @@ function test_other_players()
 	remove_stops()
 }
 
+// Only the stops with the lowest capacity go up, and only the platforms with the lowest one.
+function test_lowest()
+{
+	build_stops("road_ladezone_cobble", 8, 9, 30)
+	build_stops("freightstation_old", 10, 11, 30)
+	build_stops("sandbahnsteig", 10, 13, 31)
+	build_stops("Bahnhof_Hochbahn_1", 14, 15, 31)
+	let_wait(8, 30, 0, 1000)
+	// 40000 for each loading bay, and 30000 for each platform
+	assert_upgrade(1, 25, kinds("freightstation_old", 8, 11, 30) + kinds("Bahnhof_Hochbahn_1", 10, 15, 31),
+		2 * 40000 + 4 * 30000, "mixed kinds")
+	assert_upgrade(1, 25, kinds("freightstation_liquids", 8, 11, 30) + kinds("station_track_Bahnsteig_1900_1", 10, 15, 31),
+		4 * 75000 + 6 * 150000, "even kinds")
+	remove_stops()
+
+	// The lowest kind that can go up is the platform. There is no larger letter box, and the larger
+	// freight stop is a terminus.
+	build_stops("road_letter_box_1845", 3, 3, 30)
+	build_stops("freightstation_liquids", 4, 4, 30)
+	build_stops("sandbahnsteig", 4, 4, 31)
+	let_wait(3, 30, 1, 1000)
+	assert_upgrade(1, 25, kinds("road_letter_box_1845", 3, 3, 30) + kinds("freightstation_liquids", 4, 4, 30)
+		+ kinds("Bahnhof_Hochbahn_1", 4, 4, 31), 30000, "largest stops with a platform")
+	remove_stops()
+}
+
 function stop_kind(x, y)
 {
 	return ground(x, y).find_object(mo_building).get_desc().get_name()
@@ -176,5 +202,6 @@ function start()
 	::waiting_at <- function(halt, good) {
 		return halt.id in waiting && waiting[halt.id].category == good.get_catg_index() ? waiting[halt.id].amount : 0
 	}
-	run_tests([test_upgrade, test_two_stations, test_other_players, test_waiting_passengers])
+	run_tests([test_upgrade, test_two_stations, test_other_players, test_lowest,
+		test_waiting_passengers])
 }

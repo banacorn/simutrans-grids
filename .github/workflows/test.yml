@@ -13,6 +13,9 @@ jobs:
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    concurrency:
+      group: test-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v7
       # The Makefile holds the version of the game, its compiler options and the pakset URLs.

@@ -461,7 +461,7 @@ function has_cliff(zs, spots)
 //   low, high        the heights that the track tiles can have before, between and after the changes, and
 //                    those of the track ends that cannot change
 //   count            how many tiles are in flats and tilted
-// read_ends adds the track ends to flats, tilted, low, high and count.
+// read_ends adds all track ends to low and high, and those that can change also to flats, tilted and count.
 function read_heights(land, layout)
 {
 	local zs = land.zs

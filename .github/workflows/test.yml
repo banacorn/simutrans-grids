@@ -13,12 +13,51 @@ jobs:
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    concurrency:
+      group: test-${{ github.ref }}
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@v7
+      # On master the job only builds. Its files passed the tests in a pull request, and a branch can
+      # restore only its own caches and those of master.
+      - name: Install actionlint
+        if: github.ref != 'refs/heads/master'
+        run: |
+          curl -fL -o "$RUNNER_TEMP/actionlint.tar.gz" https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum -c
+          sudo tar xzf "$RUNNER_TEMP/actionlint.tar.gz" -C /usr/local/bin actionlint
+      - run: make lint
+        if: github.ref != 'refs/heads/master'
+      # The Makefile holds the version of the game, its compiler options and the pakset URLs.
+      - uses: actions/cache@v6
+        id: cache
+        with:
+          path: |
+            build/simutrans-src
+            build/makeobj
+            build/simutrans
+            build/game
+            build/serverset
+          key: build-ubuntu-24.04-${{ hashFiles('Makefile') }}
+      # The checkout makes the Makefile newer than the game, so make would build the game again.
+      - if: steps.cache.outputs.cache-hit == 'true'
+        run: touch build/simutrans
       - run: sudo apt-get update && sudo apt-get install -y libpng-dev libbz2-dev
-      - run: make
+      - run: make all build/simutrans build/game build/serverset
       - run: make check
+        if: github.ref != 'refs/heads/master'
       - run: make test
+        if: github.ref != 'refs/heads/master'
       - run: make benchmark
+        if: github.ref != 'refs/heads/master'
       - run: git diff --exit-code -- benchmark
+        if: github.ref != 'refs/heads/master'
       - run: make test-pakset
+        if: github.ref != 'refs/heads/master'
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: test-logs
+          path: build/test-*.log
+          # a failed build leaves no logs
+          if-no-files-found: ignore

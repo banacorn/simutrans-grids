@@ -91,6 +91,7 @@ check: all
 	@python3 -B scripts/test_install.py
 	@python3 -B scripts/test_runner.py
 	@python3 -B scripts/test_pakset.py
+	@python3 -B scripts/test_downloads.py
 	@python3 -B scripts/test_workshop_item.py
 
 test: all $(GAME) | $(GAME_DIR)

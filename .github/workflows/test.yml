@@ -17,7 +17,7 @@ jobs:
       group: test-${{ github.ref }}
       cancel-in-progress: true
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # On master the job only builds. Its files passed the tests in a pull request, and a branch can
       # restore only its own caches and those of master.
       - name: Install actionlint
@@ -29,7 +29,7 @@ jobs:
       - run: make lint
         if: github.ref != 'refs/heads/master'
       # The Makefile holds the version of the game, its compiler options and the pakset URLs.
-      - uses: actions/cache@v6
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: cache
         with:
           path: |
@@ -54,7 +54,7 @@ jobs:
         if: github.ref != 'refs/heads/master'
       - run: make test-pakset
         if: github.ref != 'refs/heads/master'
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: failure()
         with:
           name: test-logs

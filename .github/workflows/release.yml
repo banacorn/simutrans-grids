@@ -19,7 +19,7 @@ jobs:
       first: ${{ steps.item.outputs.first }}
       id: ${{ steps.upload.outputs.id }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: sudo apt-get update && sudo apt-get install -y libpng-dev libbz2-dev lib32gcc-s1
       - run: make pakset
       - name: Describe the item

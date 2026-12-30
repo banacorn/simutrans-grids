@@ -197,7 +197,7 @@ function measure_post_tool(terrain)
 // Click with the station tool on the 9 blocks of a 40x40 map, and print what that costs. cases
 // holds { name, block, turned, prepare, refused }. block is the place of the block in the map,
 // row by row, or the place in cases if it is left out. prepare(left, top) runs right before the
-// click. With refused, the click must change nothing. All but the name can be left out. Later
+// click. refused is the message that a refused click must show. All but the name can be left out. Later
 // blocks share their track ends with the ones before.
 function measure_station_tool(cases)
 {
@@ -219,7 +219,7 @@ function measure_station_tool(cases)
 		operations = get_ops_total() - operations
 		local credits = (money - pl.get_current_net_wealth()) / 100
 		assert_equal(result, null, c.name + ", result")
-		assert_equal(news.len(), 0, c.name + ", news")
+		assert_equal(shown_news(), "refused" in c ? "[" + c.refused + " (" + (left + 6) + "," + (top + 6) + ")]" : "", c.name + ", news")
 		print("benchmark: " + c.name + ": " + credits + " credits, " + operations + " operations, "
 			+ ("refused" in c ? "refused" : station_summary(left, top, turned, c.name)))
 	}

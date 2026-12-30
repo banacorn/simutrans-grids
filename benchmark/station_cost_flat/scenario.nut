@@ -44,7 +44,7 @@ function measure_flat()
 		{ name = "flat, below a station" },
 		{ name = "flat, signals missing", prepare = remove_block_signals },
 		{ name = "flat, one track there", prepare = build_track },
-		{ name = "flat, road in the way", prepare = build_road_across, refused = true },
+		{ name = "flat, road in the way", prepare = build_road_across, refused = "A road is in the way of the train station" },
 		{ name = "flat, finished turned station", turned = true, prepare = @(left, top) build_first(left, top, true) },
 		{ name = "flat, last block" }
 	])

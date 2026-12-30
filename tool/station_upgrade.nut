@@ -20,23 +20,46 @@ function is_congested(halt)
 	return false
 }
 
+// The lowest and the highest tile that a map can have.
+const LOWEST_TILE = -127
+const HIGHEST_TILE = 127
+
+// Add the stations of the square that the player can use to halts, by their id.
+function collect_stations(player, square, halts)
+{
+	// This returns only one of the stations, and null if there is none at any height.
+	local first = square.get_player_halt(player)
+	if (!first) return
+	halts[first.id] <- first
+	// The list has every station of the square, and those near it.
+	local complete = true
+	foreach (halt in square.get_halt_list()) {
+		if (!(halt.id in halts) && halt.can_use_halt(player)) complete = false
+	}
+	if (complete) return
+	// One of them can be above or below the first one, such as an underground station.
+	for (local z = LOWEST_TILE; z <= HIGHEST_TILE; z++) {
+		local tile = square.get_tile_at_height(z)
+		local halt = tile ? tile.get_halt() : null
+		if (halt && halt.can_use_halt(player)) halts[halt.id] <- halt
+	}
+}
+
 // The congested stations with a tile in the block at (ox,oy) that the player can use.
 function congested_stations(player, ox, oy)
 {
 	local size = world.get_size()
 	local right = min(ox + GRID_STEP, size.x - 1)
 	local bottom = min(oy + GRID_STEP, size.y - 1)
-	local seen = {}
-	local found = []
+	local halts = {}
 	for (local y = oy; y <= bottom; y++) {
-		for (local x = ox; x <= right; x++) {
-			local halt = square_x(x, y).get_player_halt(player)
-			if (!halt || halt.id in seen) continue
-			seen[halt.id] <- true
-			if (is_congested(halt)) found.append(halt)
-		}
+		for (local x = ox; x <= right; x++) collect_stations(player, square_x(x, y), halts)
 	}
-	return found
+	local congested = []
+	foreach (halt in halts) {
+		if (is_congested(halt)) congested.append(halt)
+	}
+	return congested
 }
 
 // Whether the stop takes the good.

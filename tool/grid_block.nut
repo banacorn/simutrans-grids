@@ -1041,8 +1041,9 @@ function estimate_cost(plan)
 		local kind = grid_kinds[key]
 		local tile = square_x(plan.ox + kind.x, plan.oy + kind.y).get_ground_tile()
 		cost += clearing_cost(tile)
-		// The tiles of a freed side have a road. Removing it costs as much as laying it.
-		if (key in freed) cost += tile.get_way(wt_road).get_desc().get_cost()
+		// Removing a road costs as much as laying it. The road can go while the game pauses the script.
+		local old_road = key in freed ? tile.get_way(wt_road) : null
+		if (old_road != null) cost += old_road.get_desc().get_cost()
 	}
 	// the passes of build_block, in its order
 	local current = clone plan.roads

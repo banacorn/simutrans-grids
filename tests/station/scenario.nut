@@ -531,6 +531,31 @@ function test_steep()
 	level_block()
 }
 
+// Lowering a corner of the land beside a tower leaves a cliff of 6 levels, but a change of a slope cannot
+// leave one of more than 4. So the track tile at the cliff cannot move by one level.
+function test_high_cliffs()
+{
+	foreach (c in [
+		// the track tile, which is the tower, and the far corner of the tile next to it
+		["low tile to the north", 4, 1, 4, 0], ["low tile to the west", 4, 6, 3, 6],
+		["low tile to the east", 8, 6, 10, 6], ["low tile to the south", 4, 11, 4, 13],
+		// the tower next to the track tile, and the far corner of the track tile
+		["tower to the north", 4, 0, 4, 2], ["tower to the west", 3, 6, 5, 6],
+		["tower to the east", 9, 6, 8, 6], ["tower to the south", 4, 12, 4, 11]
+	]) {
+		local what = c[0]
+		raise(LEFT + c[1], TOP + c[2], 4)
+		for (local i = 0; i < 2; i++) {
+			assert_equal(command_x.grid_lower(player_x(1), at(c[3], c[4])), null, what + ", lower the corner")
+		}
+		assert_no_station(1, 1, "The land is too steep for a train station", what)
+		for (local i = 0; i < 2; i++) {
+			assert_equal(command_x.grid_raise(player_x(1), at(c[3], c[4])), null, what + ", raise the corner")
+		}
+		level_block()
+	}
+}
+
 // The last track built with the rail tool was an elevated one, so the station gets the
 // slowest track on the ground.
 function test_track()
@@ -1032,5 +1057,5 @@ function start()
 	pl.book_cash(100000000000)
 	load_tool("grid_station")
 	run_tests([test_station, test_turned, test_slopes, test_ends, test_other_heights, test_left_out, test_steep, test_track, test_pauses, test_money, test_messages, test_in_the_way, test_below_zero, test_water,
-		test_public_player, test_signals, test_pre_signals, test_cheapest_height, test_cliff_at_end, test_tree_on_left_out_end, test_preview, test_road_in_the_way])
+		test_public_player, test_signals, test_pre_signals, test_cheapest_height, test_cliff_at_end, test_high_cliffs, test_tree_on_left_out_end, test_preview, test_road_in_the_way])
 }

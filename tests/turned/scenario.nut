@@ -84,6 +84,25 @@ function share_right_side()
 		sleep()
 	}
 
+	// The game can pause a preview, and the shared road can go before the tool looks for its price.
+	local estimate = estimate_cost
+	estimate_cost = function(plan) {
+		local err = command_x(tool_remove_way).work(pl, ground(12, 12), ground(12, 18), "" + wt_road)
+		assert_equal(err, null, "remove the shared road")
+		return estimate(plan)
+	}
+	local shown = null
+	try {
+		shown = preview(13, 13)
+	}
+	catch (error) {
+		// the game would open a window with it
+		shown = "error: " + error
+	}
+	assert_equal(shown, "null: Grid block: about 20,091 credits (18,18)", "right block, preview without the shared road")
+	estimate_cost = estimate
+	assert_equal(command_x.build_road(pl, ground(12, 12), ground(12, 18), road, true, true), null, "build the shared road again")
+
 	assert_equal(preview(13, 13), "null: Grid block: about 20,096 credits (18,18)", "right block, preview")
 	local money = pl.get_current_net_wealth()
 	assert_equal(build_at(13, 13, "right block"), null, "right block, result")

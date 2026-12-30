@@ -42,18 +42,26 @@ TIMEOUT=600
 PID=
 
 # Kill the game without asking it to stop first. It would save the map, which nobody
-# needs, and it ignores a normal stop while a startup dialog is open. The game is the
-# only background job of a run_job. PID is still empty right after the game has started.
+# needs, and it ignores a normal stop while a startup dialog is open. The jobs of a
+# run_job are the game and the command it waits for, such as sleep. PID is still empty
+# right after the game has started. Without kill and wait for each PID in one redirected
+# loop, bash prints a line about some of the killed games.
 stop_game() {
-	jobs -p | xargs kill -9 2>/dev/null
-	wait 2>/dev/null
+	local pid
+	for pid in $(jobs -p); do
+		kill -9 "$pid"
+		wait "$pid"
+	done 2>/dev/null
 	PID=
 }
 
 # Stop every run_job in the background, which stops its game.
 stop_all() {
-	jobs -p | xargs kill 2>/dev/null
-	wait 2>/dev/null
+	local pid
+	for pid in $(jobs -p); do
+		kill "$pid"
+		wait "$pid"
+	done 2>/dev/null
 }
 trap stop_all EXIT
 # Without this, Ctrl-C can get lost while the shell waits for sleep.

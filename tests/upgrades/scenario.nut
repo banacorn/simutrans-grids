@@ -144,6 +144,21 @@ function test_lowest()
 	remove_stops()
 }
 
+// Without the money for every stop, none of them goes up.
+function test_money()
+{
+	build_stops(SMALL, 3, 5, 30)
+	let_wait(3, 30, 0, 1000)
+	local before = buildings()
+	local wealth = pl.get_current_net_wealth()
+	pl.book_cash(3 * SMALL_TO_MEDIUM - 1 - wealth)
+	assert_upgrade(1, 25, before, 0, "no money", "[Not enough money: the station upgrade costs 2,250 credits (6,30)]")
+	pl.book_cash(1)
+	assert_upgrade(1, 25, kinds(MEDIUM, 3, 5, 30), 3 * SMALL_TO_MEDIUM, "just enough money")
+	pl.book_cash(wealth)
+	remove_stops()
+}
+
 function stop_kind(x, y)
 {
 	return ground(x, y).find_object(mo_building).get_desc().get_name()
@@ -202,6 +217,6 @@ function start()
 	::waiting_at <- function(halt, good) {
 		return halt.id in waiting && waiting[halt.id].category == good.get_catg_index() ? waiting[halt.id].amount : 0
 	}
-	run_tests([test_upgrade, test_two_stations, test_other_players, test_lowest,
+	run_tests([test_upgrade, test_two_stations, test_other_players, test_lowest, test_money,
 		test_waiting_passengers])
 }

@@ -168,7 +168,9 @@ function preview_upgrade(player, ox, oy)
 	outline = []
 	foreach (upgrade in plan.upgrades) outline.append(upgrade.tile)
 	mark_outline()
-	return "Station upgrade: about " + credits_text(plan.cost)
+	// credits_text writes no negative amounts
+	return "Station upgrade: " + (plan.cost < 0 ? "pays back about " + credits_text(-plan.cost)
+		: "about " + credits_text(plan.cost))
 }
 
 // The game calls this for a click on the tile at pos. There is no second click, see is_valid_pos.

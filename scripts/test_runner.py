@@ -96,7 +96,8 @@ class RunnerTest(unittest.TestCase):
         runner.communicate()
         running = most = 0
         folders = []
-        for event, *folder in map(str.split, self.events()):
+        for line in self.events():
+            event, *folder = line.split(maxsplit=1)
             running += 1 if event == "start" else -1
             most = max(most, running)
             folders += folder

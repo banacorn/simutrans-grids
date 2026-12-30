@@ -129,8 +129,10 @@ function test_lowest()
 	// 40000 for each loading bay, and 30000 for each platform
 	assert_upgrade(1, 25, kinds("freightstation_old", 8, 11, 30) + kinds("Bahnhof_Hochbahn_1", 10, 15, 31),
 		2 * 40000 + 4 * 30000, "mixed kinds")
-	assert_upgrade(1, 25, kinds("freightstation_liquids", 8, 11, 30) + kinds("station_track_Bahnsteig_1900_1", 10, 15, 31),
-		4 * 75000 + 6 * 150000, "even kinds")
+	// The platform with the next higher capacity, 96, costs 180000. Two larger ones cost 60000, and this
+	// one has the lower capacity of them.
+	assert_upgrade(1, 25, kinds("freightstation_liquids", 8, 11, 30) + kinds("Bahnhof_Hochbahn_3", 10, 15, 31),
+		4 * 75000 + 6 * 30000, "even kinds")
 	remove_stops()
 
 	// The lowest kind that can go up is the platform. There is no larger letter box, and the larger
@@ -196,8 +198,8 @@ function test_preview()
 function test_removed_station()
 {
 	build_stops(SMALL, 3, 4, 30)
-	local count = waiting_at
-	::waiting_at <- function(halt, good) {
+	local count = most_waiting
+	::most_waiting <- function(halt, goods) {
 		if (ground(3, 30).get_halt()) remove_stops()
 		return 1000
 	}
@@ -209,7 +211,7 @@ function test_removed_station()
 	catch (error) {
 		failure = error
 	}
-	::waiting_at <- count
+	::most_waiting <- count
 	assert_equal(failure, null, "removed station, error")
 	assert_equal(shown_news(), "[Something changed during the click. Click again (6,30)]", "removed station, news")
 }
@@ -235,13 +237,35 @@ function test_two_levels()
 	assert_equal(shown_news(), "", "two levels, news")
 	assert_equal(buildings(), kinds(SMALL, 4, 5, 30), "two levels, public stops")
 	foreach (tile in platforms) {
-		assert_equal(tile.find_object(mo_building).get_desc().get_name(), "station_track_Bahnsteig_1900_1", "platform after the click")
+		assert_equal(tile.find_object(mo_building).get_desc().get_name(), "Bahnhof_Hochbahn_3", "platform after the click")
 	}
 
 	foreach (tile in platforms) assert_equal(command_x(tool_remover).work(pl, tile), null, "remove a platform")
 	local first = square_x(3, 30).get_tile_at_height(1)
 	local last = square_x(8, 30).get_tile_at_height(1)
 	assert_equal(command_x(tool_remove_way).work(pl, first, last, "" + wt_narrowgauge), null, "remove the elevated railway")
+	remove_stops()
+}
+
+// More stations are near a tile than the game keeps in the list of the tile. The tool finds those of
+// the player all the same. A click in the block next to them, which they only come near, does nothing.
+function test_many_stations()
+{
+	for (local x = 1; x <= 8; x++) {
+		foreach (y in [27, 30]) build_stops(SMALL, x, x, y, x % 2 ? pl : company)
+		if (x % 2) build_stops("sandbahnsteig", x, x, 31, player_x(1))
+	}
+	foreach (y in [27, 30]) {
+		for (local x = 1; x <= 7; x += 2) let_wait(x, y, 0, 1000)
+	}
+	local before = buildings()
+	assert_upgrade(1, 13, before, 0, "many stations, click in the next block")
+	local expected = ""
+	foreach (y in [27, 30]) {
+		for (local x = 1; x <= 8; x++) expected += kinds(x % 2 ? MEDIUM : SMALL, x, x, y)
+	}
+	for (local x = 1; x <= 7; x += 2) expected += kinds("sandbahnsteig", x, x, 31)
+	assert_upgrade(1, 25, expected, 8 * SMALL_TO_MEDIUM, "many stations")
 	remove_stops()
 }
 
@@ -273,7 +297,7 @@ function test_waiting_passengers()
 	depot.start_convoy(pl, convoy)
 	foreach (town in towns) town.change_size(1500)
 
-	// without the stand-in for waiting_at
+	// without the stand-in for most_waiting
 	load_tool("grid_upgrade")
 	news.clear()
 	local halt = places[0].get_halt()
@@ -300,9 +324,9 @@ function start()
 	local rail = way_desc_x.get_available_ways(wt_narrowgauge, st_flat)[0]
 	assert_equal(command_x.build_way(pl, ground(1, 31), ground(22, 31), rail, true), null, "railway")
 	load_tool("grid_upgrade")
-	::waiting_at <- function(halt, good) {
-		return halt.id in waiting && waiting[halt.id].category == good.get_catg_index() ? waiting[halt.id].amount : 0
+	::most_waiting <- function(halt, goods) {
+		return halt.id in waiting && waiting[halt.id].category == goods[0].get_catg_index() ? waiting[halt.id].amount : 0
 	}
 	run_tests([test_upgrade, test_two_stations, test_other_players, test_lowest, test_money, test_refund,
-		test_preview, test_removed_station, test_two_levels, test_waiting_passengers])
+		test_preview, test_removed_station, test_two_levels, test_many_stations, test_waiting_passengers])
 }

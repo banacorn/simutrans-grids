@@ -332,3 +332,53 @@ function measure_line_tool()
 	click("9 blocks, one without a road to the others", 35, 35, 7)
 	remove_line()
 }
+
+// Click with the station upgrade tool on blocks of a 40x40 map whose timeline is 1930, and print what
+// that costs. Each case has a block of its own.
+function measure_upgrade_tool()
+{
+	local small = "road_busstop1845small_post"
+	local rail = way_desc_x.get_available_ways(wt_narrowgauge, st_flat)[0]
+	local road = way_desc_x.get_default_way_desc(wt_road)
+	foreach (top in [0, 12, 24]) {
+		assert_equal(command_x.build_road(pl, ground(1, top + 6), ground(38, top + 6), road, true, true), null, "road")
+		assert_equal(command_x.build_way(pl, ground(1, top + 7), ground(38, top + 7), rail, true), null, "railway")
+	}
+	load_tool("grid_upgrade")
+	// as the game does while the tool is selected
+	step()
+	// the category of the good that waits, by the id of the station
+	local waiting = {}
+	::most_waiting <- @(halt, goods) halt.id in waiting && goods[0].get_catg_index() == waiting[halt.id] ? 1000 : 0
+
+	// Build the stops in stops, and click on the block. They are [kind, x1, x2, y], counted from the corner
+	// of the block. crowded holds [x, y, category]: 1000 of a good of the category wait at the station there.
+	local click = function(name, left, top, stops, crowded, keys = 0) {
+		foreach (row in stops) {
+			for (local x = row[1]; x <= row[2]; x++) {
+				assert_equal(command_x.build_station(pl, ground(left + x, top + row[3]), building_desc_x(row[0])), null, name + ", stop")
+			}
+		}
+		foreach (p in crowded) waiting[ground(left + p[0], top + p[1]).get_halt().id] <- p[2]
+		news.clear()
+		// so that a case does not depend on the operations that the last one left
+		wait_for_operations()
+		local money = pl.get_current_net_wealth()
+		local operations = get_ops_total()
+		local result = work(pl, ground(left + 5, top + 5), keys)
+		operations = get_ops_total() - operations
+		local credits = (money - pl.get_current_net_wealth()) / 100
+		assert_equal(result, null, name + ", result")
+		assert_equal(shown_news(), keys & ctrl_pressed
+			? "[Station upgrade: about 3,000 credits (" + (left + 6) + "," + (top + 6) + ")]" : "", name + ", news")
+		print("benchmark: " + name + ": " + credits + " credits, " + operations + " operations")
+	}
+	click("no station", 0, 0, [], [])
+	click("4 bus stops, not congested", 12, 0, [[small, 3, 6, 6]], [])
+	click("4 bus stops", 24, 0, [[small, 3, 6, 6]], [[3, 6, 0]])
+	click("4 bus stops, preview", 0, 12, [[small, 3, 6, 6]], [[3, 6, 0]], ctrl_pressed)
+	click("2 bus stops and 2 freight stops, two stations", 12, 12,
+		[[small, 2, 3, 6], ["freightstation_old", 8, 9, 6]], [[2, 6, 0], [8, 6, 5]])
+	click("6 platforms", 24, 12, [["Bahnhof_Hochbahn_1", 3, 8, 7]], [[3, 7, 0]])
+	click("4 bus stops and 6 platforms", 0, 24, [[small, 3, 6, 6], ["Bahnhof_Hochbahn_1", 3, 8, 7]], [[3, 6, 0]])
+}

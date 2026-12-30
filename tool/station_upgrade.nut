@@ -1,21 +1,61 @@
 // The logic of the tool that upgrades the congested stations of a grid block.
 // grids.md describes it. tool/grid_upgrade/tool.nut includes this file after shared.nut.
 
-// How much of the good waits at the station. Scripts can only ask for the amount that goes to a
-// given next station, and the connections of the station are all of those.
-function waiting_at(halt, good)
+// A good that every pakset has. It stands for all goods but passengers and mail, because the same stops
+// take all of those.
+const FREIGHT = "None"
+
+// The goods of each category but passengers and mail, by its index. Goods of one category wait at the
+// same stops and go to the same next stations. Null until the tool needs them, see freight_goods.
+freight_categories <- null
+
+function freight_goods()
 {
-	local amount = 0
-	foreach (next in halt.get_connections(good)) amount += halt.get_freight_to_halt(good, next)
-	return amount
+	if (freight_categories == null) {
+		local categories = {}
+		foreach (good in good_desc_list_x()) {
+			local category = good.get_catg_index()
+			// 0 is passengers, and 1 is mail
+			if (category < 2) continue
+			if (category in categories) categories[category].append(good)
+			else categories[category] <- [good]
+		}
+		// not before all are there, because the player can choose another tool during a pause
+		freight_categories = categories
+	}
+	return freight_categories
+}
+
+// The largest amount of one of these goods that waits at the station. All of them are of one
+// category. Scripts can only ask for the amount that goes to a given next station, and the
+// connections of the station are all of those.
+function most_waiting(halt, goods)
+{
+	local connections = halt.get_connections(goods[0])
+	if (connections.len() == 0) return 0
+	local most = 0
+	foreach (good in goods) {
+		local amount = 0
+		foreach (next in connections) amount += halt.get_freight_to_halt(good, next)
+		if (amount > most) most = amount
+	}
+	return most
 }
 
 // Whether more of some good waits at the station than it has room for. This is when the game
 // calls a station overcrowded.
 function is_congested(halt)
 {
-	foreach (good in good_desc_list_x()) {
-		if (halt.accepts_good(good) && waiting_at(halt, good) > halt.get_capacity(good)) return true
+	local good = good_desc_x.passenger
+	if (halt.accepts_good(good) && most_waiting(halt, [good]) > halt.get_capacity(good)) return true
+	good = good_desc_x.mail
+	if (halt.accepts_good(good) && most_waiting(halt, [good]) > halt.get_capacity(good)) return true
+	// a station takes all other goods or none of them, and has the same room for each
+	local freight = good_desc_x(FREIGHT)
+	if (!halt.accepts_good(freight)) return false
+	local room = halt.get_capacity(freight)
+	foreach (goods in freight_goods()) {
+		if (most_waiting(halt, goods) > room) return true
 	}
 	return false
 }
@@ -45,89 +85,147 @@ function collect_stations(player, square, halts)
 	}
 }
 
-// The congested stations with a tile in the block at (ox,oy) that the player can use.
+// Whether one of the tiles is in the block at (ox,oy), its outer roads included.
+function is_in_block(tiles, ox, oy)
+{
+	foreach (tile in tiles) {
+		local x = tile.x - ox
+		local y = tile.y - oy
+		if (x >= 0 && x <= GRID_STEP && y >= 0 && y <= GRID_STEP) return true
+	}
+	return false
+}
+
+// The most stations that the game keeps in the list of a tile on some computers (MAX_PLAN_SIZE in
+// simplan.h).
+const FULL_LIST = 15
+
+// The stations near the block at (ox,oy), by their id. Those with a tile in it that the player can use
+// are among them. right and bottom are its last tiles on the map.
+function nearby_stations(player, ox, oy, right, bottom)
+{
+	// The game keeps a list of the stations that reach a tile, at every height. So a station with a tile
+	// in a square is in the list of the tile in its middle. Squares of this width cover the block.
+	local reach = settings.get_station_coverage()
+	local width = 2 * reach + 1
+	local halts = {}
+	local square = square_x(0, 0)
+	for (local y = oy + reach; y - reach <= bottom; y += width) {
+		square.y = min(y, bottom)
+		for (local x = ox + reach; x - reach <= right; x += width) {
+			square.x = min(x, right)
+			local list = square.get_halt_list()
+			// a full list can leave out stations
+			if (list.len() >= FULL_LIST) return scan_stations(player, ox, oy, right, bottom)
+			foreach (halt in list) halts[halt.id] <- halt
+		}
+	}
+	return halts
+}
+
+// The same from every tile of the block, which takes more operations.
+function scan_stations(player, ox, oy, right, bottom)
+{
+	local halts = {}
+	for (local y = oy; y <= bottom; y++) {
+		for (local x = ox; x <= right; x++) collect_stations(player, square_x(x, y), halts)
+	}
+	return halts
+}
+
+// The tiles of each congested station that has a tile in the block at (ox,oy) and that the player can
+// use, as one list for each station.
 function congested_stations(player, ox, oy)
 {
 	local size = world.get_size()
 	local right = min(ox + GRID_STEP, size.x - 1)
 	local bottom = min(oy + GRID_STEP, size.y - 1)
-	local halts = {}
-	for (local y = oy; y <= bottom; y++) {
-		for (local x = ox; x <= right; x++) collect_stations(player, square_x(x, y), halts)
-	}
 	local congested = []
-	foreach (halt in halts) {
-		if (is_congested(halt)) congested.append(halt)
+	foreach (halt in nearby_stations(player, ox, oy, right, bottom)) {
+		if (!halt.can_use_halt(player)) continue
+		local tiles = halt.get_tile_list()
+		// first the tiles, because counting the goods of a freight station takes many operations
+		if (is_in_block(tiles, ox, oy) && is_congested(halt)) congested.append(tiles)
 	}
 	return congested
 }
 
-// Whether the stop takes the good.
-function takes_good(desc, good)
-{
-	// 0 is passengers, 1 is mail, and all others use the same stops
-	switch (good.get_catg_index()) {
-		case 0: return desc.enables_pax()
-		case 1: return desc.enables_mail()
-	}
-	return desc.enables_freight()
-}
-
-// The stop with the next higher capacity that can replace this one now, or null. It takes all that
-// this one takes. Of several with the same capacity, it is the cheapest one.
+// The cheapest stop with a higher capacity that can replace this one now, or null. It takes all that
+// this one takes. Of several with the same price, it is the one with the lowest capacity.
 function next_kind(desc, underground)
 {
-	local kinds = []
-	foreach (good in good_desc_list_x()) {
-		if (takes_good(desc, good)) {
-			kinds = building_desc_x.get_available_stations(building_desc_x.station, desc.get_waytype(), good)
-			break
-		}
-	}
+	local pax = desc.enables_pax()
+	local mail = desc.enables_mail()
+	local freight = desc.enables_freight()
+	local good = null
+	if (pax) good = good_desc_x.passenger
+	else if (mail) good = good_desc_x.mail
+	else if (freight) good = good_desc_x(FREIGHT)
+	if (good == null) return null
+	local capacity = desc.get_capacity()
+	local terminus = desc.is_terminus()
 	local best = null
-	foreach (kind in kinds) {
-		if (kind.get_capacity() <= desc.get_capacity() || kind.is_terminus() != desc.is_terminus()
-			|| (desc.enables_pax() && !kind.enables_pax()) || (desc.enables_mail() && !kind.enables_mail())
-			|| (desc.enables_freight() && !kind.enables_freight())
+	local best_cost = 0
+	local best_capacity = 0
+	// all of these take the good
+	foreach (kind in building_desc_x.get_available_stations(building_desc_x.station, desc.get_waytype(), good)) {
+		local room = kind.get_capacity()
+		if (room <= capacity) continue
+		local cost = kind.get_cost()
+		if (best != null && (cost > best_cost || (cost == best_cost && room >= best_capacity))) continue
+		if (kind.is_terminus() != terminus || (mail && !kind.enables_mail()) || (freight && !kind.enables_freight())
 			|| !(underground ? kind.can_be_built_underground() : kind.can_be_built_aboveground())) {
 			continue
 		}
-		if (best == null || kind.get_capacity() < best.get_capacity()
-			|| (kind.get_capacity() == best.get_capacity() && kind.get_cost() < best.get_cost())) {
-			best = kind
-		}
+		best = kind
+		best_cost = cost
+		best_capacity = room
 	}
 	return best
 }
 
-// The stops and platforms of the player in this station that go up one step, as { tile, old, kind }.
-// Those are the ones with the lowest capacity on each type of way, out of those that can go up. So
-// bus stops and platforms do not wait for each other.
-function station_upgrades(player, halt)
+// How a stop of this kind goes up: the new kind, the price in 1/100 credits, and the capacity and the type
+// of way of the old one. Returns null if it cannot go up.
+function upgrade_step(desc, underground)
 {
-	// the next kind of each kind
-	local kinds = {}
-	// the upgrades of the lowest stops, by the type of way
+	if (desc.get_type() != building_desc_x.station) return null
+	local kind = next_kind(desc, underground)
+	if (kind == null) return null
+	// the game takes off half the price of the old stop
+	local price = kind.get_cost() - desc.get_cost() / 2
+	return { kind = kind, price = price, capacity = desc.get_capacity(), waytype = desc.get_waytype() }
+}
+
+// The stops and platforms of the player on the tiles of a station that go up one step, as
+// { tile, kind, price }. Those are the ones with the lowest capacity on each type of way, out of those
+// that can go up. So bus stops and platforms do not wait for each other.
+function station_upgrades(player, tiles)
+{
+	local nr = player.nr
+	local building_type = mo_building
+	// what the tool knows about each kind of stop, by its name, or null if it cannot go up
+	local steps = {}
+	// the lowest capacity and the upgrades of the stops that have it, by the type of way
 	local lowest = {}
-	foreach (tile in halt.get_tile_list()) {
-		local building = tile.find_object(mo_building)
-		if (building == null || building.get_owner().nr != player.nr) continue
+	foreach (tile in tiles) {
+		local building = tile.find_object(building_type)
+		if (building == null || building.get_owner().nr != nr) continue
 		local desc = building.get_desc()
-		if (desc.get_type() != building_desc_x.station) continue
 		local underground = tile.is_tunnel()
-		local key = desc.get_name() + underground
-		if (!(key in kinds)) kinds[key] <- next_kind(desc, underground)
-		if (kinds[key] == null) continue
-		local upgrade = { tile = tile, old = desc, kind = kinds[key] }
-		local waytype = desc.get_waytype()
-		local capacity = desc.get_capacity()
-		if (!(waytype in lowest) || capacity < lowest[waytype][0].old.get_capacity()) {
-			lowest[waytype] <- [upgrade]
+		local key = desc.get_name()
+		if (underground) key += " underground"
+		if (!(key in steps)) steps[key] <- upgrade_step(desc, underground)
+		local step = steps[key]
+		if (step == null) continue
+		local upgrade = { tile = tile, kind = step.kind, price = step.price }
+		local waytype = step.waytype
+		if (!(waytype in lowest) || step.capacity < lowest[waytype].capacity) {
+			lowest[waytype] <- { capacity = step.capacity, upgrades = [upgrade] }
 		}
-		else if (capacity == lowest[waytype][0].old.get_capacity()) lowest[waytype].append(upgrade)
+		else if (step.capacity == lowest[waytype].capacity) lowest[waytype].upgrades.append(upgrade)
 	}
 	local upgrades = []
-	foreach (list in lowest) upgrades.extend(list)
+	foreach (group in lowest) upgrades.extend(group.upgrades)
 	return upgrades
 }
 
@@ -136,13 +234,12 @@ function station_upgrades(player, halt)
 function design_upgrade(player, ox, oy)
 {
 	local upgrades = []
-	foreach (halt in congested_stations(player, ox, oy)) upgrades.extend(station_upgrades(player, halt))
+	foreach (tiles in congested_stations(player, ox, oy)) upgrades.extend(station_upgrades(player, tiles))
 	if (upgrades.len() == 0) {
 		return null
 	}
 	local cost = 0
-	// the game takes off half the price of the old stop
-	foreach (upgrade in upgrades) cost += upgrade.kind.get_cost() - upgrade.old.get_cost() / 2
+	foreach (upgrade in upgrades) cost += upgrade.price
 	return { upgrades = upgrades, cost = cost }
 }
 
@@ -194,6 +291,14 @@ function preview_upgrade(player, ox, oy)
 	// credits_text writes no negative amounts
 	return "Station upgrade: " + (plan.cost < 0 ? "pays back about " + credits_text(-plan.cost)
 		: "about " + credits_text(plan.cost))
+}
+
+// The game calls this all the time while the tool is selected. This sorts the goods before the first
+// click needs them. It replaces the function of shared.nut.
+function step()
+{
+	restore_outline()
+	freight_goods()
 }
 
 // The game calls this for a click on the tile at pos. There is no second click, see is_valid_pos.

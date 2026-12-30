@@ -220,6 +220,23 @@ The `cheaper-cut-off-block` branch made such a click cost **24,864 operations**,
 
 The tool now keeps the short ways that worked, and follows roads only from the blocks that they do not join to the largest group. It stops there as soon as it reaches this group. Keeping the groups makes the other clicks a little dearer. In a city with many missing roads, many short ways fail first, and a click can cost more than before. The most on random maps of 9 blocks was about 9,000 operations more. On random maps with missing roads, private roads and more stops, the old and the new tool chose the same stops in all 2,520 comparisons, 1,421 of them with blocks left out. The scripts for these maps are not in the repository.
 
+The `cheaper-upgrades` branch made a click of the station upgrade tool cost **1,800 credits and 998 operations** on average, down from 3,857 credits and 4,757 operations. `make benchmark` measures it on 7 clicks in the year 1930, and `benchmark/upgrade-results.txt` has every click.
+
+| Clicks | Credits before | Credits after | Change | Operations before | Operations after | Change |
+|---|---|---|---|---|---|---|
+| no station | 0 | 0 | 0% | 3,807 | 329 | −91.4% |
+| 4 bus stops, not congested | 0 | 0 | 0% | 4,444 | 465 | −89.5% |
+| 4 bus stops | 3,000 | 3,000 | 0% | 4,533 | 942 | −79.2% |
+| 4 bus stops, preview | 0 | 0 | 0% | 4,634 | 1,043 | −77.5% |
+| 2 bus stops and 2 freight stops, two stations | 3,000 | 3,000 | 0% | 5,064 | 1,283 | −74.7% |
+| 6 platforms | 9,000 | 1,800 | −80.0% | 5,095 | 1,229 | −75.9% |
+| 4 bus stops and 6 platforms | 12,000 | 4,800 | −60.0% | 5,721 | 1,697 | −70.3% |
+| All 7 | 3,857 | 1,800 | −53.3% | 4,757 | 998 | −79.0% |
+
+All of the saved credits come from platforms. Each stop now goes to the cheapest larger kind, and no longer to the one with the next higher capacity, which can cost three times as much. For the bus and freight stops of the benchmark, both are the same kind.
+
+Most of the operations went into asking all 169 tiles of the block for a station. The tool now reads the lists of stations that the game keeps for a few tiles, as the bus line tool does. On x86, the game keeps at most 15 stations in such a list, so if one has 15 or more, the tool asks all tiles as before. It also works out the next kind once for each kind of stop, and asks for the connections of each category of goods once. The operations do not count the sorting of the goods into categories, which `step()` does once when the tool is chosen, about 900. On random stations of three players, the old and the new tool, both with the new choice of the kind, planned the same upgrades in all 400 comparisons, 73 of them with upgrades. The scripts for these are not in the repository.
+
 ## Keeping it fast
 
 After the first click, which also works out the grid, a click is instant if two things hold: at least 40,000 operations are left when `save_operations` looks, a few operations after the click, which is normal while the tool is selected, and the planning leaves enough of them for the building. Fewer operations than now do not make such a click faster. Before building, `has_operations` reserves 300 operations for the check and setup, 80 for each road command (including removals) and 35 for each slope change. The plan lists the commands, so the reserve also covers lines split by gaps or by roads of another type.

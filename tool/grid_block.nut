@@ -1191,7 +1191,10 @@ function build_block(player, plan)
 	// Moving these costs fewer operations than making new ones for every command.
 	local pos = tile_x(0, 0, 0)
 	local end = coord3d(0, 0, 0)
-	if (plan.posts.len()) remove_posts(player, plan.posts, true)
+	local err = plan.posts.len() ? remove_posts(player, plan.posts) : null
+	if (err != null) {
+		return err
+	}
 	// The junctions at the ends keep their heights, so the plan knows them already.
 	if (plan.freed.len()) {
 		local way_remover = command_x(tool_remove_way)
@@ -1204,7 +1207,7 @@ function build_block(player, plan)
 			end.x = ox + b.x
 			end.y = oy + b.y
 			end.z = zs[b.key]
-			local err = way_remover.work(player, pos, end, "" + wt_road)
+			err = way_remover.work(player, pos, end, "" + wt_road)
 			if (err != null) {
 				return err
 			}
@@ -1212,7 +1215,7 @@ function build_block(player, plan)
 	}
 
 	// Once a tile has its road, it is fixed, so the land comes first.
-	local err = change_land(player, ox, oy, plan.changes)
+	err = change_land(player, ox, oy, plan.changes)
 	if (err != null) {
 		return err
 	}

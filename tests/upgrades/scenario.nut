@@ -159,6 +159,25 @@ function test_money()
 	remove_stops()
 }
 
+// A click with Ctrl marks the stops that would go up and shows the price, also without the money,
+// and builds nothing.
+function test_preview()
+{
+	build_stops(SMALL, 10, 14, 30)
+	assert_equal(preview(1, 25), "null: ", "preview, not congested")
+	assert_equal(marked_tiles(), "", "preview, not congested, marked tiles")
+	let_wait(10, 30, 0, 1000)
+	local wealth = pl.get_current_net_wealth()
+	pl.book_cash(10000 - wealth)
+	local before = map_state()
+	local money = pl.get_current_net_wealth()
+	assert_equal(preview(1, 25), "null: Station upgrade: about 3,750 credits (6,30)", "preview")
+	assert_equal(marked_tiles(), "(10,30)(11,30)(12,30)(13,30)(14,30)", "preview, marked tiles")
+	assert_map_unchanged(before, money, "preview")
+	pl.book_cash(wealth - 10000)
+	remove_stops()
+}
+
 function stop_kind(x, y)
 {
 	return ground(x, y).find_object(mo_building).get_desc().get_name()
@@ -217,6 +236,6 @@ function start()
 	::waiting_at <- function(halt, good) {
 		return halt.id in waiting && waiting[halt.id].category == good.get_catg_index() ? waiting[halt.id].amount : 0
 	}
-	run_tests([test_upgrade, test_two_stations, test_other_players, test_lowest, test_money,
+	run_tests([test_upgrade, test_two_stations, test_other_players, test_lowest, test_money, test_preview,
 		test_waiting_passengers])
 }

@@ -345,9 +345,11 @@ function measure_upgrade_tool()
 		assert_equal(command_x.build_way(pl, ground(1, top + 7), ground(38, top + 7), rail, true), null, "railway")
 	}
 	load_tool("grid_upgrade")
+	// as the game does while the tool is selected
+	step()
 	// the category of the good that waits, by the id of the station
 	local waiting = {}
-	::waiting_at <- @(halt, good) halt.id in waiting && good.get_catg_index() == waiting[halt.id] ? 1000 : 0
+	::most_waiting <- @(halt, goods) halt.id in waiting && goods[0].get_catg_index() == waiting[halt.id] ? 1000 : 0
 
 	// Build the stops in stops, and click on the block. They are [kind, x1, x2, y], counted from the corner
 	// of the block. crowded holds [x, y, category]: 1000 of a good of the category wait at the station there.

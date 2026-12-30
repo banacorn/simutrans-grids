@@ -198,8 +198,8 @@ function test_preview()
 function test_removed_station()
 {
 	build_stops(SMALL, 3, 4, 30)
-	local count = waiting_at
-	::waiting_at <- function(halt, good) {
+	local count = most_waiting
+	::most_waiting <- function(halt, goods) {
 		if (ground(3, 30).get_halt()) remove_stops()
 		return 1000
 	}
@@ -211,7 +211,7 @@ function test_removed_station()
 	catch (error) {
 		failure = error
 	}
-	::waiting_at <- count
+	::most_waiting <- count
 	assert_equal(failure, null, "removed station, error")
 	assert_equal(shown_news(), "[Something changed during the click. Click again (6,30)]", "removed station, news")
 }
@@ -275,7 +275,7 @@ function test_waiting_passengers()
 	depot.start_convoy(pl, convoy)
 	foreach (town in towns) town.change_size(1500)
 
-	// without the stand-in for waiting_at
+	// without the stand-in for most_waiting
 	load_tool("grid_upgrade")
 	news.clear()
 	local halt = places[0].get_halt()
@@ -302,8 +302,8 @@ function start()
 	local rail = way_desc_x.get_available_ways(wt_narrowgauge, st_flat)[0]
 	assert_equal(command_x.build_way(pl, ground(1, 31), ground(22, 31), rail, true), null, "railway")
 	load_tool("grid_upgrade")
-	::waiting_at <- function(halt, good) {
-		return halt.id in waiting && waiting[halt.id].category == good.get_catg_index() ? waiting[halt.id].amount : 0
+	::most_waiting <- function(halt, goods) {
+		return halt.id in waiting && waiting[halt.id].category == goods[0].get_catg_index() ? waiting[halt.id].amount : 0
 	}
 	run_tests([test_upgrade, test_two_stations, test_other_players, test_lowest, test_money, test_refund,
 		test_preview, test_removed_station, test_two_levels, test_waiting_passengers])

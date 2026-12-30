@@ -1,6 +1,6 @@
-// The logic that the border post tools share: where posts can stand, how the land changes for them,
-// what they cost, and how they are built. grids.md describes it. The tools include this file after
-// grid_block.nut and grid_map.nut, and block_posts.nut after it.
+// How border posts are built: where they can stand, how the land changes for them, and what they cost.
+// grids.md describes it. tool/grid_block_posts/tool.nut includes this file after post_places.nut, and
+// block_posts.nut after it.
 
 // The border posts of pak192.comic, which the game treats as a kind of track that nothing
 // drives on. Returns a message if there are none.

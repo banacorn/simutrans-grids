@@ -1,3 +1,6 @@
+// The game compiles all of a file before it runs the includes in it, so the constants of
+// shared.nut are missing in this file. The code that needs them is in grid_block.nut.
+include("../shared")
 include("../grid_block")
 
 // The game calls this for a click on the tile at pos. keys says whether Shift and Ctrl

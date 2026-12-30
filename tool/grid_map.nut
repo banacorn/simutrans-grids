@@ -1,6 +1,6 @@
 // Facts about the map that the border post tools and the bus line tool share: which blocks have their
 // roads, and where the cities are. grids.md describes the grid. The tools include this file after
-// grid_block.nut.
+// shared.nut.
 
 // The places for the stops of a block, in block coordinates. They are roads in a block of
 // either direction and beside a train station, and no other block has them.

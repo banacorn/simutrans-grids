@@ -19,4 +19,6 @@ jobs:
       - run: make
       - run: make check
       - run: make test
+      - run: make benchmark
+      - run: git diff --exit-code -- benchmark
       - run: make test-pakset

@@ -124,10 +124,33 @@ function test_few_operations_area()
 	assert_equal(used < 6000, true, "area, fewer than 6000 operations and not " + used)
 }
 
+// The outer roads belong to the block, so a click on it also takes the posts in their gaps.
+function test_outer_roads()
+{
+	local remover = command_x(tool_remover)
+	local posts = way_desc_x.get_available_ways(wt_rail, 255).filter(@(i, way) way.get_name() == "posts")[0]
+	// a gap of two tiles on each side of the block
+	foreach (gap in [[14, 12, 15, 12], [14, 24, 15, 24], [12, 14, 12, 15], [24, 14, 24, 15]]) {
+		local first = ground(gap[0], gap[1])
+		local last = ground(gap[2], gap[3])
+		foreach (tile in [first, last]) assert_equal(remover.work(pl, tile), null, "remove a road")
+		assert_equal(command_x.build_way(pl, first, last, posts, true), null, "posts in the gap")
+	}
+	assert_equal(rail_row(12), "..............28........................", "posts, row 12")
+	assert_equal(rail_row(14), "............4...........4...............", "posts, row 14")
+	assert_equal(rail_row(15), "............1...........1...............", "posts, row 15")
+	assert_equal(rail_row(24), "..............28........................", "posts, row 24")
+
+	assert_equal(work(pl, ground(13, 13)), null, "outer roads, result")
+	for (local y = 12; y <= 24; y++) {
+		assert_equal(rail_row(y), "........................................", "outer roads, row " + y)
+	}
+}
+
 function start()
 {
 	load_tool("grid_roads")
 	// in 1/100 credits: enough for the test
 	pl.book_cash(100000000000)
-	run_tests([test_remove, test_beside, test_few_operations_block, test_few_operations_area])
+	run_tests([test_remove, test_beside, test_few_operations_block, test_few_operations_area, test_outer_roads])
 }

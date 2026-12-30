@@ -214,6 +214,37 @@ function test_removed_station()
 	assert_equal(shown_news(), "[Something changed during the click. Click again (6,30)]", "removed station, news")
 }
 
+// A company's public stop is below each platform of an elevated station. The tool finds the station
+// all the same, and leaves the public stops.
+function test_two_levels()
+{
+	local rail = way_desc_x.get_available_ways(wt_narrowgauge, st_elevated)[0]
+	assert_equal(command_x.build_way(pl, ground(3, 30), ground(8, 30), rail, true), null, "elevated railway")
+	local platforms = [4, 5].map(@(x) square_x(x, 30).get_tile_at_height(1))
+	foreach (tile in platforms) {
+		assert_equal(command_x.build_station(pl, tile, building_desc_x("Bahnhof_Hochbahn_1")), null, "platform")
+	}
+	build_stops(SMALL, 4, 5, 30, company)
+	assert_equal(command_x(tool_make_stop_public).work(company, ground(4, 30)), null, "public stops")
+	local station = platforms[0].get_halt().id
+	assert_equal(square_x(4, 30).get_player_halt(pl).id != station, true, "the game finds the public station")
+
+	waiting[station] <- { category = 0, amount = 1000 }
+	news.clear()
+	assert_equal(work(pl, ground(1, 25)), null, "two levels, result")
+	assert_equal(shown_news(), "", "two levels, news")
+	assert_equal(buildings(), kinds(SMALL, 4, 5, 30), "two levels, public stops")
+	foreach (tile in platforms) {
+		assert_equal(tile.find_object(mo_building).get_desc().get_name(), "station_track_Bahnsteig_1900_1", "platform after the click")
+	}
+
+	foreach (tile in platforms) assert_equal(command_x(tool_remover).work(pl, tile), null, "remove a platform")
+	local first = square_x(3, 30).get_tile_at_height(1)
+	local last = square_x(8, 30).get_tile_at_height(1)
+	assert_equal(command_x(tool_remove_way).work(pl, first, last, "" + wt_narrowgauge), null, "remove the elevated railway")
+	remove_stops()
+}
+
 function stop_kind(x, y)
 {
 	return ground(x, y).find_object(mo_building).get_desc().get_name()
@@ -273,5 +304,5 @@ function start()
 		return halt.id in waiting && waiting[halt.id].category == good.get_catg_index() ? waiting[halt.id].amount : 0
 	}
 	run_tests([test_upgrade, test_two_stations, test_other_players, test_lowest, test_money, test_refund,
-		test_preview, test_removed_station, test_waiting_passengers])
+		test_preview, test_removed_station, test_two_levels, test_waiting_passengers])
 }

@@ -142,9 +142,10 @@ function congested_stations(player, ox, oy)
 	local bottom = min(oy + GRID_STEP, size.y - 1)
 	local congested = []
 	foreach (halt in nearby_stations(player, ox, oy, right, bottom)) {
-		if (!halt.can_use_halt(player) || !is_congested(halt)) continue
+		if (!halt.can_use_halt(player)) continue
 		local tiles = halt.get_tile_list()
-		if (is_in_block(tiles, ox, oy)) congested.append(tiles)
+		// first the tiles, because counting the goods of a freight station takes many operations
+		if (is_in_block(tiles, ox, oy) && is_congested(halt)) congested.append(tiles)
 	}
 	return congested
 }

@@ -220,18 +220,18 @@ The `cheaper-cut-off-block` branch made such a click cost **24,864 operations**,
 
 The tool now keeps the short ways that worked, and follows roads only from the blocks that they do not join to the largest group. It stops there as soon as it reaches this group. Keeping the groups makes the other clicks a little dearer. In a city with many missing roads, many short ways fail first, and a click can cost more than before. The most on random maps of 9 blocks was about 9,000 operations more. On random maps with missing roads, private roads and more stops, the old and the new tool chose the same stops in all 2,520 comparisons, 1,421 of them with blocks left out. The scripts for these maps are not in the repository.
 
-The `cheaper-upgrades` branch made a click of the station upgrade tool cost **1,800 credits and 991 operations** on average, down from 3,857 credits and 4,757 operations. `make benchmark` measures it on 7 clicks in the year 1930, and `benchmark/upgrade-results.txt` has every click.
+The `cheaper-upgrades` branch made a click of the station upgrade tool cost **1,800 credits and 998 operations** on average, down from 3,857 credits and 4,757 operations. `make benchmark` measures it on 7 clicks in the year 1930, and `benchmark/upgrade-results.txt` has every click.
 
 | Clicks | Credits before | Credits after | Change | Operations before | Operations after | Change |
 |---|---|---|---|---|---|---|
 | no station | 0 | 0 | 0% | 3,807 | 329 | −91.4% |
-| 4 bus stops, not congested | 0 | 0 | 0% | 4,444 | 408 | −90.8% |
-| 4 bus stops | 3,000 | 3,000 | 0% | 4,533 | 943 | −79.2% |
-| 4 bus stops, preview | 0 | 0 | 0% | 4,634 | 1,044 | −77.5% |
-| 2 bus stops and 2 freight stops, two stations | 3,000 | 3,000 | 0% | 5,064 | 1,285 | −74.6% |
-| 6 platforms | 9,000 | 1,800 | −80.0% | 5,095 | 1,230 | −75.9% |
-| 4 bus stops and 6 platforms | 12,000 | 4,800 | −60.0% | 5,721 | 1,698 | −70.3% |
-| All 7 | 3,857 | 1,800 | −53.3% | 4,757 | 991 | −79.2% |
+| 4 bus stops, not congested | 0 | 0 | 0% | 4,444 | 465 | −89.5% |
+| 4 bus stops | 3,000 | 3,000 | 0% | 4,533 | 942 | −79.2% |
+| 4 bus stops, preview | 0 | 0 | 0% | 4,634 | 1,043 | −77.5% |
+| 2 bus stops and 2 freight stops, two stations | 3,000 | 3,000 | 0% | 5,064 | 1,283 | −74.7% |
+| 6 platforms | 9,000 | 1,800 | −80.0% | 5,095 | 1,229 | −75.9% |
+| 4 bus stops and 6 platforms | 12,000 | 4,800 | −60.0% | 5,721 | 1,697 | −70.3% |
+| All 7 | 3,857 | 1,800 | −53.3% | 4,757 | 998 | −79.0% |
 
 All of the saved credits come from platforms. Each stop now goes to the cheapest larger kind, and no longer to the one with the next higher capacity, which can cost three times as much. For the bus and freight stops of the benchmark, both are the same kind.
 

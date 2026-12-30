@@ -153,55 +153,78 @@ function congested_stations(player, ox, oy)
 // this one takes. Of several with the same price, it is the one with the lowest capacity.
 function next_kind(desc, underground)
 {
+	local pax = desc.enables_pax()
+	local mail = desc.enables_mail()
+	local freight = desc.enables_freight()
 	local good = null
-	if (desc.enables_pax()) good = good_desc_x.passenger
-	else if (desc.enables_mail()) good = good_desc_x.mail
-	else if (desc.enables_freight()) good = good_desc_x(FREIGHT)
+	if (pax) good = good_desc_x.passenger
+	else if (mail) good = good_desc_x.mail
+	else if (freight) good = good_desc_x(FREIGHT)
 	if (good == null) return null
+	local capacity = desc.get_capacity()
+	local terminus = desc.is_terminus()
 	local best = null
+	local best_cost = 0
+	local best_capacity = 0
+	// all of these take the good
 	foreach (kind in building_desc_x.get_available_stations(building_desc_x.station, desc.get_waytype(), good)) {
-		if (kind.get_capacity() <= desc.get_capacity() || kind.is_terminus() != desc.is_terminus()
-			|| (desc.enables_pax() && !kind.enables_pax()) || (desc.enables_mail() && !kind.enables_mail())
-			|| (desc.enables_freight() && !kind.enables_freight())
+		local room = kind.get_capacity()
+		if (room <= capacity) continue
+		local cost = kind.get_cost()
+		if (best != null && (cost > best_cost || (cost == best_cost && room >= best_capacity))) continue
+		if (kind.is_terminus() != terminus || (mail && !kind.enables_mail()) || (freight && !kind.enables_freight())
 			|| !(underground ? kind.can_be_built_underground() : kind.can_be_built_aboveground())) {
 			continue
 		}
-		if (best == null || kind.get_cost() < best.get_cost()
-			|| (kind.get_cost() == best.get_cost() && kind.get_capacity() < best.get_capacity())) {
-			best = kind
-		}
+		best = kind
+		best_cost = cost
+		best_capacity = room
 	}
 	return best
 }
 
-// The stops and platforms of the player on the tiles of a station that go up one step, as { tile, old, kind }.
-// Those are the ones with the lowest capacity on each type of way, out of those that can go up. So
-// bus stops and platforms do not wait for each other.
+// How a stop of this kind goes up: the new kind, the price in 1/100 credits, and the capacity and the type
+// of way of the old one. Returns null if it cannot go up.
+function upgrade_step(desc, underground)
+{
+	if (desc.get_type() != building_desc_x.station) return null
+	local kind = next_kind(desc, underground)
+	if (kind == null) return null
+	// the game takes off half the price of the old stop
+	local price = kind.get_cost() - desc.get_cost() / 2
+	return { kind = kind, price = price, capacity = desc.get_capacity(), waytype = desc.get_waytype() }
+}
+
+// The stops and platforms of the player on the tiles of a station that go up one step, as
+// { tile, kind, price }. Those are the ones with the lowest capacity on each type of way, out of those
+// that can go up. So bus stops and platforms do not wait for each other.
 function station_upgrades(player, tiles)
 {
-	// the next kind of each kind
-	local kinds = {}
-	// the upgrades of the lowest stops, by the type of way
+	local nr = player.nr
+	local building_type = mo_building
+	// what the tool knows about each kind of stop, by its name, or null if it cannot go up
+	local steps = {}
+	// the lowest capacity and the upgrades of the stops that have it, by the type of way
 	local lowest = {}
 	foreach (tile in tiles) {
-		local building = tile.find_object(mo_building)
-		if (building == null || building.get_owner().nr != player.nr) continue
+		local building = tile.find_object(building_type)
+		if (building == null || building.get_owner().nr != nr) continue
 		local desc = building.get_desc()
-		if (desc.get_type() != building_desc_x.station) continue
 		local underground = tile.is_tunnel()
-		local key = desc.get_name() + underground
-		if (!(key in kinds)) kinds[key] <- next_kind(desc, underground)
-		if (kinds[key] == null) continue
-		local upgrade = { tile = tile, old = desc, kind = kinds[key] }
-		local waytype = desc.get_waytype()
-		local capacity = desc.get_capacity()
-		if (!(waytype in lowest) || capacity < lowest[waytype][0].old.get_capacity()) {
-			lowest[waytype] <- [upgrade]
+		local key = desc.get_name()
+		if (underground) key += " underground"
+		if (!(key in steps)) steps[key] <- upgrade_step(desc, underground)
+		local step = steps[key]
+		if (step == null) continue
+		local upgrade = { tile = tile, kind = step.kind, price = step.price }
+		local waytype = step.waytype
+		if (!(waytype in lowest) || step.capacity < lowest[waytype].capacity) {
+			lowest[waytype] <- { capacity = step.capacity, upgrades = [upgrade] }
 		}
-		else if (capacity == lowest[waytype][0].old.get_capacity()) lowest[waytype].append(upgrade)
+		else if (step.capacity == lowest[waytype].capacity) lowest[waytype].upgrades.append(upgrade)
 	}
 	local upgrades = []
-	foreach (list in lowest) upgrades.extend(list)
+	foreach (group in lowest) upgrades.extend(group.upgrades)
 	return upgrades
 }
 
@@ -215,8 +238,7 @@ function design_upgrade(player, ox, oy)
 		return null
 	}
 	local cost = 0
-	// the game takes off half the price of the old stop
-	foreach (upgrade in upgrades) cost += upgrade.kind.get_cost() - upgrade.old.get_cost() / 2
+	foreach (upgrade in upgrades) cost += upgrade.price
 	return { upgrades = upgrades, cost = cost }
 }
 

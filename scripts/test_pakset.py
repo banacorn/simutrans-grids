@@ -21,6 +21,7 @@ FROM_REPO = {
         "tool/post_ring.nut",
         "tool/shared.nut",
         "tool/station_block.nut",
+        "tool/station_upgrade.nut",
         "tool/stop_block.nut",
         "tool/grid_block_posts/description.tab",
         "tool/grid_block_posts/tool.nut",
@@ -34,6 +35,8 @@ FROM_REPO = {
         "tool/grid_station/tool.nut",
         "tool/grid_stops/description.tab",
         "tool/grid_stops/tool.nut",
+        "tool/grid_upgrade/description.tab",
+        "tool/grid_upgrade/tool.nut",
     )},
 }
 

@@ -34,6 +34,12 @@ image[0]=grids.0.0
 image[1]=grids.0.7
 image[2]=grids.0.2
 ---
+obj=cursor
+name=GridsUpgrade
+image[0]=grids.0.0
+image[1]=grids.0.8
+image[2]=grids.0.2
+---
 obj=menu
 name=GridsMenu
 image[0]=grids.0.1

@@ -162,23 +162,14 @@ for (local x = 0; x <= GRID_STEP; x++) stop_columns.append(1 << x)
 //   land_price rounded cost of land in road pieces, for the search
 //   land_cost, road_cost prices including removal, for comparing whole trees
 //   roads     the keys of the tiles inside the outer roads that were ON_ROAD
-//
-// This goes over every tile, so it is written for few script operations: the tiles
-// with nothing on them and the roads with nothing else on them need no closer look.
 function read_tiles(player, ox, oy)
 {
-	local tiles = array(ROW * ROW)
-	local kinds = array(ROW * ROW, 0)
-	local open = array(GRID_STEP + 1, 0)
-	local free = array(WORDS, 0)
-	local on_roads = array(WORDS, 0)
-	local roads = []
-	local starts = []
 	local extension = pick_extension()
 	local block = {
-		ox = ox, oy = oy, station = null, starts = starts, stop = null, extension = extension,
-		tiles = tiles, kinds = kinds, open = open, free = free, roads = roads, road_piece = pick_road_piece(),
-		on_roads = on_roads, land_price = 1, road_cost = 1, land_cost = 1
+		ox = ox, oy = oy, station = null, starts = [], stop = null, extension = extension,
+		tiles = array(ROW * ROW), kinds = array(ROW * ROW, 0), open = array(GRID_STEP + 1, 0),
+		free = array(WORDS, 0), roads = [], road_piece = pick_road_piece(),
+		on_roads = array(WORDS, 0), land_price = 1, road_cost = 1, land_cost = 1
 	}
 	if (extension != null && block.road_piece != null) {
 		local road_cost = block.road_piece.get_cost() + REMOVE_STOP_COST
@@ -186,12 +177,53 @@ function read_tiles(player, ox, oy)
 		block.land_cost = extension.get_cost() + REMOVE_STOP_COST
 		block.land_price = max((block.land_cost + road_cost / 2) / road_cost, 1)
 	}
-	// the tiles with a station, as [key, the player's station or false, the station]
+	local found = scan_tiles(player, block)
+	local shared = find_station(player, block, found.halts)
+	if (typeof shared == "string") {
+		return shared
+	}
+	// A station may extend far outside this block. Use only the squares we read.
+	foreach (key in block.starts) cover(block, key % ROW - 1, key / ROW - 1)
+	foreach (entry in shared) {
+		if (entry[1]) cover(block, entry[0] % ROW - 1, entry[0] / ROW - 1)
+	}
+	block.stop = pick_block_stop(block)
+	if (block.stop == null) {
+		return block
+	}
+	add_busy_roads(player, block, found.busy_roads)
+	block.roads.sort()
+	// A piece next to the station of another block could join that one instead.
+	foreach (entry in shared) {
+		close_around(block, entry[0] % ROW - 1, entry[0] / ROW - 1)
+	}
+	read_ring(player, block)
+	return block
+}
+
+// Read the tiles of the block for read_tiles. Fills in its tiles, kinds, free, on_roads and roads, and
+// open as if there were no stops. Returns a table:
+//   halts       the tiles with a station, as [key, the player's station or null, the station]
+//   busy_roads  the flat, straight road tiles with something else on them, or with a road of another
+//               company, as [key, tile, whether the road is vertical]. They are not in kinds yet
+//
+// This goes over every tile, so it is written for few script operations: the tiles
+// with nothing on them and the roads with nothing else on them need no closer look.
+function scan_tiles(player, block)
+{
+	local ox = block.ox
+	local oy = block.oy
+	local tiles = block.tiles
+	local kinds = block.kinds
+	local open = block.open
+	local free = block.free
+	local on_roads = block.on_roads
+	local roads = block.roads
+	local extension = block.extension
 	local halts = []
+	local busy_roads = []
 	// the tiles of a row that are inside the outer roads, as bits
 	local inside = (1 << GRID_STEP) - 2
-	// the road tiles with something else on them, as [key, tile, whether the road is vertical]
-	local busy_roads = []
 	// A local variable costs fewer operations than a global one.
 	local player_nr = player.nr
 	local level = slope.flat
@@ -273,6 +305,13 @@ function read_tiles(player, ox, oy)
 			open[row] = open_row & inside
 		}
 	}
+	return { halts = halts, busy_roads = busy_roads }
+}
+
+// Find the station of the block among halts, those of scan_tiles. Fills in the station and the starts of
+// the block. Returns an error message, or the tiles with only stations of neighbouring blocks, as in halts.
+function find_station(player, block, halts)
+{
 	local station = null
 	foreach (entry in halts) {
 		if (!is_inside(entry[0])) {
@@ -289,11 +328,10 @@ function read_tiles(player, ox, oy)
 			block.station = halt.id
 		}
 	}
-	// the tiles with only stations of neighbouring blocks, as in halts
 	local shared = []
 	foreach (entry in halts) {
 		if (entry[1] && entry[1].id == block.station) {
-			starts.append(entry[0])
+			block.starts.append(entry[0])
 		}
 		else if (entry[2].id != block.station) {
 			shared.append(entry)
@@ -302,44 +340,49 @@ function read_tiles(player, ox, oy)
 	if (station != null && !station.can_use_halt(player)) {
 		return "The station in this block belongs to another company"
 	}
-	// A station may extend far outside this block. Use only the squares we read.
-	foreach (key in starts) {
-		cover(block, key % ROW - 1, key / ROW - 1)
-		if (block.stop == null) {
-			local tile = tiles[key]
-			if (tile.has_way(wt_road) && tile.get_halt() && tile.get_halt().id == block.station) {
-				block.stop = pick_same_stop(tile.find_object(mo_building).get_desc().get_name())
-			}
+	return shared
+}
+
+// The kind of stop to build in the block: the same as its station has, or DEFAULT_STOP, or else the
+// cheapest. Returns null if there is none that can be built now.
+function pick_block_stop(block)
+{
+	local stop = null
+	foreach (key in block.starts) {
+		local tile = block.tiles[key]
+		if (tile.has_way(wt_road) && tile.get_halt() && tile.get_halt().id == block.station) {
+			stop = pick_same_stop(tile.find_object(mo_building).get_desc().get_name())
+			if (stop != null) return stop
 		}
 	}
-	foreach (entry in shared) {
-		if (entry[1]) cover(block, entry[0] % ROW - 1, entry[0] / ROW - 1)
-	}
-	if (block.stop == null) {
-		block.stop = pick_same_stop(DEFAULT_STOP)
-	}
-	if (block.stop == null) {
-		block.stop = pick_any_stop()
-	}
-	if (block.stop == null) {
-		return block
-	}
+	stop = pick_same_stop(DEFAULT_STOP)
+	return stop != null ? stop : pick_any_stop()
+}
+
+// Add those of busy_roads, the road tiles of scan_tiles, where nothing is in the way of a stop.
+function add_busy_roads(player, block, busy_roads)
+{
+	local free = block.free
+	local on_roads = block.on_roads
 	foreach (road in busy_roads) {
 		local kind = { junction = false, vertical = road[2] }
 		if (find_obstacle(player, road[1], kind, true) == 0) {
 			local key = road[0]
 			local bit = 1 << key % WORD
-			kinds[key] = road_kind
+			block.kinds[key] = ON_ROAD
 			free[key / WORD] = free[key / WORD] | bit
 			on_roads[key / WORD] = on_roads[key / WORD] | bit
-			if ((key / ROW - 1) % GRID_STEP && 1 << key % ROW - 1 & inside) roads.append(key)
+			if (is_inside(key)) block.roads.append(key)
 		}
 	}
-	roads.sort()
-	// A piece next to the station of another block could join that one instead.
-	foreach (entry in shared) {
-		close_around(block, entry[0] % ROW - 1, entry[0] / ROW - 1)
-	}
+}
+
+// Look for the player's stations on the tiles around the block, see check_neighbour.
+function read_ring(player, block)
+{
+	local ox = block.ox
+	local oy = block.oy
+	local square = square_x(0, 0)
 	local size = world.get_size()
 	// Walk each side once. Clip the ends before looking up squares.
 	local left = ox > 0 ? -1 : 0
@@ -366,7 +409,6 @@ function read_tiles(player, ox, oy)
 			if (halt) check_neighbour(halt, block, x, y)
 		}
 	}
-	return block
 }
 
 // A stop of the block's own station in the ring covers land. Next to the station of

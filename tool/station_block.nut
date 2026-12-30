@@ -453,30 +453,23 @@ function has_cliff(zs, spots)
 	return false
 }
 
-// Work out how the track tiles of the station come to one height. The track ends that do
-// not fit it come to it too, if the game can reshape them. The others are left out. Of the
-// heights that work, this takes one that leaves out the fewest ends, and of those, one that
-// needs the fewest slope changes. On a tie, it is the one that is nearest to halfway between
-// the lowest and the highest track tile, rounded up, and the higher one of two.
-// Track tiles with a way cannot change, so the station has to be at their height.
-// Returns a message, null if a way is on a tile that has to change or a station beside the track
-// tiles is in the way of new platforms, or a table:
-//   height    the height of the station
-//   spots     the places that come to this height, if they are not flat there already
-//   level_ends  the track ends among them
-//   changes   the changes of order_changes, if their order matters, or null
-//   count     the number of slope changes
-//   left_out  the ends for leave_out_ends
-function shape_station(land, layout, ox, oy)
+// Count the track tiles without the four track ends by height. Returns null if their ways are not all flat
+// at one height, or a table:
+//   flats, tilted    how many tiles are flat, and how many are not, at each height
+//   lowest, highest  the height of the lowest tile, and that of the highest corner
+//   way_height       the height of the ways, or null without any
+//   low, high        the heights that the track tiles can have before, between and after the changes, and
+//                    those of the track ends that cannot change
+//   count            how many tiles are in flats and tilted
+// read_ends adds all track ends to low and high, and those that can change also to flats, tilted and count.
+function read_heights(land, layout)
 {
-	if (land.level) return { height = land.height, spots = [], level_ends = [], changes = null, count = 0, left_out = [] }
 	local zs = land.zs
 	local slopes = land.slopes
 	local rails = land.rails
 	local lowest = NO_LIMIT
 	local highest = -NO_LIMIT
 	local way_height = null
-	// how many tiles are flat, and how many are not, at each height
 	local flats = {}
 	local tilted = {}
 	local tops = slope_tops
@@ -498,11 +491,25 @@ function shape_station(land, layout, ox, oy)
 		else flats[z] <- 1
 		if (z > highest) highest = z
 	}
-	// the heights that the track tiles can have before, between and after the changes, and those of
-	// the track ends that cannot change
-	local low = lowest
-	local high = highest
-	local count = layout.inner.len()
+	return {
+		flats = flats, tilted = tilted, lowest = lowest, highest = highest, way_height = way_height,
+		low = lowest, high = highest, count = layout.inner.len()
+	}
+}
+
+// Sort the track ends into those that the game can reshape, free, and the others, fixed. Returns these two
+// lists of { end, fit }: fit is the height of the station that the end meets as it is, or null. Adds the
+// ends to heights, which read_heights returned.
+function read_ends(land, layout, ox, oy, heights)
+{
+	local zs = land.zs
+	local slopes = land.slopes
+	local rails = land.rails
+	local flats = heights.flats
+	local tilted = heights.tilted
+	local low = heights.low
+	local high = heights.high
+	local count = heights.count
 	local size = world.get_size()
 	local fixed = []
 	local free = []
@@ -535,14 +542,37 @@ function shape_station(land, layout, ox, oy)
 		else if (z in flats) flats[z]++
 		else flats[z] <- 1
 	}
-	local beside = read_beside(land, layout, ox, oy, free)
-	if (beside == null) return null
-	// Squirrel divides towards zero, so divide the difference, which is not negative.
-	local halfway = way_height != null ? way_height : lowest + (highest - lowest + 1) / 2
+	heights.low = low
+	heights.high = high
+	heights.count = count
+	return { fixed = fixed, free = free }
+}
+
+// Rate the heights that the station can have, from the height first on. heights, ends and beside are what
+// read_heights, read_ends and read_beside returned. Returns a table:
+//   first   the first height
+//   counts  the number of slope changes for each height
+//   scores  how bad each height is, or null if it is too far from the land beside the track tiles. The
+//           height halfway between lowest and highest always has a score
+// With a way, its height is the only one.
+function score_heights(land, heights, ends, beside)
+{
+	local flats = heights.flats
+	local tilted = heights.tilted
+	local count = heights.count
+	local slopes = land.slopes
+	local halfway = heights.way_height
 	// the heights that are within a cliff of all land that touches the track tiles
-	local least = way_height != null ? way_height : beside.bound_high - MAX_CLIFF
-	local most = way_height != null ? way_height : beside.bound_low + MAX_CLIFF
-	if (least > most) least = most = halfway
+	local least = halfway
+	local most = halfway
+	if (halfway == null) {
+		// Squirrel divides towards zero, so divide the difference, which is not negative.
+		local lowest = heights.lowest
+		halfway = lowest + (heights.highest - lowest + 1) / 2
+		least = beside.bound_high - MAX_CLIFF
+		most = beside.bound_low + MAX_CLIFF
+		if (least > most) least = most = halfway
+	}
 	local first = halfway < least ? halfway : least
 	local last = halfway > most ? halfway : most
 
@@ -578,17 +608,85 @@ function shape_station(land, layout, ox, oy)
 		if (height + 1 in flats) below += flats[height + 1]
 	}
 	// An end that fits as a ramp needs no change, where a flat one needs one.
-	foreach (f in free) {
-		if (f.fit != null && slopes[f.end.key] && f.fit >= first && f.fit <= last && scores[f.fit - first] != null) {
-			counts[f.fit - first]--
-			scores[f.fit - first] -= 100
+	foreach (f in ends.free) {
+		local fit = f.fit
+		if (fit != null && slopes[f.end.key] && fit >= first && fit <= last && scores[fit - first] != null) {
+			counts[fit - first]--
+			scores[fit - first] -= 100
 		}
 	}
-	foreach (f in fixed) {
-		if (f.fit != null && f.fit >= first && f.fit <= last && scores[f.fit - first] != null) {
-			scores[f.fit - first] -= 1000000
+	foreach (f in ends.fixed) {
+		local fit = f.fit
+		if (fit != null && fit >= first && fit <= last && scores[fit - first] != null) {
+			scores[fit - first] -= 1000000
 		}
 	}
+	return { first = first, counts = counts, scores = scores }
+}
+
+// Plan the land of a station at this height, with count slope changes if their order does not matter.
+// Returns the table of shape_station, or null if a tile would become water or the land is too steep.
+function shape_at(land, layout, heights, ends, beside, height, count)
+{
+	local zs = land.zs
+	local slopes = land.slopes
+	local low = heights.low
+	local high = heights.high
+	local spots = clone layout.inner
+	local level_ends = []
+	foreach (f in ends.free) {
+		if (f.fit != height) level_ends.append(f.end)
+	}
+	spots.extend(level_ends)
+	local changes = null
+	if (beside.water.len() > 0 && is_flooded(land, beside.water, spots.filter(@(i, spot) zs[spot.key] != height || slopes[spot.key]), height)) return null
+	// The order matters only if a track tile can come more than a cliff away from a tile
+	// next to it.
+	local least_z = height < low ? height : low
+	local most_z = height > high ? height : high
+	if ((most_z - least_z > MAX_CLIFF || most_z - beside.low > MAX_CLIFF || beside.high - least_z > MAX_CLIFF)
+		&& (high - height > MAX_CLIFF || height - low > MAX_CLIFF || beside.high - height > MAX_CLIFF
+			|| height - beside.low > MAX_CLIFF || has_cliff(zs, spots))) {
+		local shapes = []
+		foreach (spot in spots) {
+			local key = spot.key
+			if (zs[key] != height || slopes[key]) shapes.append({ key = key, z = height, slope = slope.flat })
+		}
+		changes = []
+		count = order_changes(clone zs, clone slopes, shapes, changes)
+		if (count == null) return null
+	}
+	local left_out = []
+	foreach (f in ends.fixed) {
+		if (f.fit != height) left_out.append(f.end)
+	}
+	return { height = height, spots = spots, level_ends = level_ends, changes = changes, count = count, left_out = left_out }
+}
+
+// Work out how the track tiles of the station come to one height. The track ends that do
+// not fit it come to it too, if the game can reshape them. The others are left out. Of the
+// heights that work, this takes one that leaves out the fewest ends, and of those, one that
+// needs the fewest slope changes. On a tie, it is the one that is nearest to halfway between
+// the lowest and the highest track tile, rounded up, and the higher one of two.
+// Track tiles with a way cannot change, so the station has to be at their height.
+// Returns a message, null if a way is on a tile that has to change or a station beside the track
+// tiles is in the way of new platforms, or a table:
+//   height    the height of the station
+//   spots     the places that come to this height, if they are not flat there already
+//   level_ends  the track ends among them
+//   changes   the changes of order_changes, if their order matters, or null
+//   count     the number of slope changes
+//   left_out  the ends for leave_out_ends
+function shape_station(land, layout, ox, oy)
+{
+	if (land.level) return { height = land.height, spots = [], level_ends = [], changes = null, count = 0, left_out = [] }
+	local heights = read_heights(land, layout)
+	if (heights == null) return null
+	local ends = read_ends(land, layout, ox, oy, heights)
+	local beside = read_beside(land, layout, ox, oy, ends.free)
+	if (beside == null) return null
+	local rated = score_heights(land, heights, ends, beside)
+	local scores = rated.scores
 	while (true) {
 		local best = null
 		foreach (i, score in scores) {
@@ -596,37 +694,8 @@ function shape_station(land, layout, ox, oy)
 		}
 		if (best == null) return "The land is too steep for a train station"
 		scores[best] = null
-		local height = first + best
-		local spots = clone layout.inner
-		local level_ends = []
-		foreach (f in free) {
-			if (f.fit != height) level_ends.append(f.end)
-		}
-		spots.extend(level_ends)
-		local changes = null
-		local count = counts[best]
-		if (beside.water.len() > 0 && is_flooded(land, beside.water, spots.filter(@(i, spot) zs[spot.key] != height || slopes[spot.key]), height)) continue
-		// The order matters only if a track tile can come more than a cliff away from a tile
-		// next to it.
-		local least_z = height < low ? height : low
-		local most_z = height > high ? height : high
-		if ((most_z - least_z > MAX_CLIFF || most_z - beside.low > MAX_CLIFF || beside.high - least_z > MAX_CLIFF)
-			&& (high - height > MAX_CLIFF || height - low > MAX_CLIFF || beside.high - height > MAX_CLIFF
-				|| height - beside.low > MAX_CLIFF || has_cliff(zs, spots))) {
-			local shapes = []
-			foreach (spot in spots) {
-				local key = spot.key
-				if (zs[key] != height || slopes[key]) shapes.append({ key = key, z = height, slope = slope.flat })
-			}
-			changes = []
-			count = order_changes(clone zs, clone slopes, shapes, changes)
-			if (count == null) continue
-		}
-		local left_out = []
-		foreach (f in fixed) {
-			if (f.fit != height) left_out.append(f.end)
-		}
-		return { height = height, spots = spots, level_ends = level_ends, changes = changes, count = count, left_out = left_out }
+		local shape = shape_at(land, layout, heights, ends, beside, rated.first + best, rated.counts[best])
+		if (shape != null) return shape
 	}
 }
 

@@ -88,6 +88,20 @@ function test_new_line()
 	remove_lines()
 }
 
+// A block is in the city also if the limits only reach its outer road, on any side.
+function test_limits_on_outer_road()
+{
+	local assert_line = function(what) {
+		line_click(12, 12, what)
+		assert_equal(lines(), town.get_name() + " Bus: (3,3) (15,3) (15,15) (3,15)", what + ", lines")
+		remove_lines()
+	}
+	set_limits(1, 1, 12, 12)
+	assert_line("limits that end on an outer road")
+	set_limits(12, 12, 23, 23)
+	assert_line("limits that start on an outer road")
+}
+
 // The places of a square of blocks in the grid.
 function square_of_blocks(width)
 {
@@ -502,6 +516,6 @@ function start()
 		}
 	}
 	load_tool("grid_bus_line")
-	run_tests([test_new_line, test_loop, test_update, test_changed_line, test_removed_station, test_preview, test_few_operations_stops, test_few_operations_click, test_few_operations_roads, test_one_loop,
+	run_tests([test_new_line, test_limits_on_outer_road, test_loop, test_update, test_changed_line, test_removed_station, test_preview, test_few_operations_stops, test_few_operations_click, test_few_operations_roads, test_one_loop,
 		test_tram_platform, test_bridge, test_cut_off, test_few_operations_cut_off, test_private_road, test_detour, test_many_stops, test_large_station, test_long_line])
 }

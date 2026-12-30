@@ -552,7 +552,9 @@ function read_ends(land, layout, ox, oy, heights)
 // read_heights, read_ends and read_beside returned. Returns a table:
 //   first   the first height
 //   counts  the number of slope changes for each height
-//   scores  how bad each height is, or null if it is too far from the land beside the track tiles
+//   scores  how bad each height is, or null if it is too far from the land beside the track tiles. The
+//           height halfway between lowest and highest always has a score
+// With a way, its height is the only one.
 function score_heights(land, heights, ends, beside)
 {
 	local flats = heights.flats

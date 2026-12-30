@@ -26,7 +26,7 @@ done
 source "$USER_DIR/addons/pak192.comic/scenario/$NAME/scenario.nut"
 """
 PASS = "echo 'All grid tests passed.' >&2\n"
-FAIL = "printf 'Script: Error:\\t%s\\n' \"$NAME is broken\" '</error>' >&2\nsleep 5\n"
+FAIL = "printf 'Script: Error:\\t%s\\n' \"$NAME is broken\" '</error>' >&2\nexec sleep 5\n"
 
 
 def is_alive(pid):
@@ -106,7 +106,7 @@ class RunnerTest(unittest.TestCase):
 
     def test_ctrl_c_stops_all_games(self):
         for name in ("a", "b", "c", "d", "e"):
-            self.scenario(name, 'echo $$ >> "$EVENTS"\nsleep 30\n')
+            self.scenario(name, 'echo $$ >> "$EVENTS"\nexec sleep 30\n')
         # A shell cannot trap a signal that was ignored when it started.
         runner = self.start("tests", preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
         deadline = time.monotonic() + 5

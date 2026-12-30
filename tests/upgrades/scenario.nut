@@ -159,6 +159,19 @@ function test_money()
 	remove_stops()
 }
 
+// The next platform costs less than half the old one, so the player gets money back. A player in debt
+// can upgrade too.
+function test_refund()
+{
+	build_stops("station_track_Bahnsteig_1900_1", 10, 13, 31)
+	let_wait(10, 31, 0, 1000)
+	local wealth = pl.get_current_net_wealth()
+	pl.book_cash(-200000 - wealth)
+	assert_upgrade(1, 25, kinds("Bahnhof_Hochbahn_3", 10, 13, 31), -4 * 30000, "refund")
+	pl.book_cash(wealth)
+	remove_stops()
+}
+
 // A click with Ctrl marks the stops that would go up and shows the price, also without the money,
 // and builds nothing.
 function test_preview()
@@ -258,6 +271,6 @@ function start()
 	::waiting_at <- function(halt, good) {
 		return halt.id in waiting && waiting[halt.id].category == good.get_catg_index() ? waiting[halt.id].amount : 0
 	}
-	run_tests([test_upgrade, test_two_stations, test_other_players, test_lowest, test_money, test_preview,
-		test_removed_station, test_waiting_passengers])
+	run_tests([test_upgrade, test_two_stations, test_other_players, test_lowest, test_money, test_refund,
+		test_preview, test_removed_station, test_waiting_passengers])
 }

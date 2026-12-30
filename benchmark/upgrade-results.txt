@@ -1,0 +1,7 @@
+no station: 0 credits, 3807 operations
+4 bus stops, not congested: 0 credits, 4444 operations
+4 bus stops: 3000 credits, 4533 operations
+4 bus stops, preview: 0 credits, 4634 operations
+2 bus stops and 2 freight stops, two stations: 3000 credits, 5064 operations
+6 platforms: 9000 credits, 5095 operations
+4 bus stops and 6 platforms: 12000 credits, 5721 operations

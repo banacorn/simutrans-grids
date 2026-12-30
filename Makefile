@@ -125,6 +125,8 @@ benchmark: all $(GAME) | $(GAME_DIR)
 	cat benchmark/post-results.txt
 	sed -n 's/^.*benchmark: //p' build/test-line_cost_flat.log > benchmark/line-results.txt
 	cat benchmark/line-results.txt
+	sed -n 's/^.*benchmark: //p' build/test-upgrade_cost_flat.log > benchmark/upgrade-results.txt
+	cat benchmark/upgrade-results.txt
 
 install: all
 	scripts/install.sh install

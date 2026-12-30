@@ -203,7 +203,7 @@ function read_tiles(player, ox, oy)
 
 // Read the tiles of the block for read_tiles. Fills in its tiles, kinds, free, on_roads and roads, and
 // open as if there were no stops. Returns a table:
-//   halts       the tiles with a station, as [key, the player's station or false, the station]
+//   halts       the tiles with a station, as [key, the player's station or null, the station]
 //   busy_roads  the flat, straight road tiles with something else on them, or with a road of another
 //               company, as [key, tile, whether the road is vertical]. They are not in kinds yet
 //

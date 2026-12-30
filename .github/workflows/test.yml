@@ -15,8 +15,22 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+      # The Makefile holds the version of the game, its compiler options and the pakset URLs.
+      - uses: actions/cache@v6
+        id: cache
+        with:
+          path: |
+            build/simutrans-src
+            build/makeobj
+            build/simutrans
+            build/game
+            build/serverset
+          key: build-ubuntu-24.04-${{ hashFiles('Makefile') }}
+      # The checkout makes the Makefile newer than the game, so make would build the game again.
+      - if: steps.cache.outputs.cache-hit == 'true'
+        run: touch build/simutrans
       - run: sudo apt-get update && sudo apt-get install -y libpng-dev libbz2-dev
-      - run: make
+      - run: make all build/simutrans build/game build/serverset
       - run: make check
       - run: make test
       - run: make benchmark

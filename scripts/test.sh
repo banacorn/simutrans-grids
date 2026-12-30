@@ -3,7 +3,7 @@
 # at the end.
 #
 #   test.sh                          run them in the Steam game, which opens a
-#                                    window for each
+#                                    window for each, one at a time
 #   test.sh <program> <game folder>  run them in another build of the game, with
 #                                    the pakset and base data in that folder.
 #                                    make test uses a build without graphics,
@@ -16,8 +16,8 @@
 #                                    only check the toolbars of a pakset that has the
 #                                    mod in it, such as the one of make pakset
 #
-# The game gets its own user folder, build/test-user, so your settings, saves and
-# addons are not touched.
+# Other builds run four scenarios at a time. Each game gets its own user folder in
+# build/test-user, so your settings, saves and addons are not touched.
 set -uo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -25,6 +25,7 @@ STEAM="$HOME/Library/Application Support/Steam"
 GAME="$STEAM/steamapps/common/Simutrans"
 PROGRAM="$GAME/simutrans.app/Contents/MacOS/simutrans"
 PAKSET=(-objects pak192.comic/ -addons)
+JOBS=1
 ONLY_PAKSET=
 if [ "${1:-}" = --pakset ]; then
 	ONLY_PAKSET=1
@@ -34,9 +35,8 @@ fi
 if [ $# -gt 0 ]; then
 	PROGRAM="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 	GAME="$(cd "$2" && pwd)"
+	JOBS=4
 fi
-USER_DIR="$REPO/build/test-user"
-SCENARIOS="$USER_DIR/addons/pak192.comic/scenario"
 FOLDER="$REPO/${3:-tests}"
 TIMEOUT=600
 PID=
@@ -49,13 +49,24 @@ stop_game() {
 	wait "$PID" 2>/dev/null
 	PID=
 }
-trap stop_game EXIT
 
-# clean_start <log>: no files, settings or log from an earlier run
+# Stop the game of this shell and the scenarios in the background, which stop theirs.
+stop_all() {
+	stop_game
+	jobs -p | xargs kill 2>/dev/null
+	wait 2>/dev/null
+}
+trap stop_all EXIT
+# Without this, Ctrl-C can get lost while the shell waits for sleep.
+trap 'exit 130' INT
+
+# clean_start <name> <log>: a user folder of its own for the game, with no files,
+# settings or log from an earlier run
 clean_start() {
+	USER_DIR="$REPO/build/test-user/$1"
 	rm -rf "$USER_DIR" || return 1
 	mkdir -p "$USER_DIR" || return 1
-	: > "$1" || return 1
+	: > "$2" || return 1
 	# Without a font the game opens its font selector and waits for a click.
 	# The other lines let fast forward run as fast as the computer can.
 	printf '%s\n' 'fontname = font/Prop-Latin1.bdf' 'fast_forward = 10000' \
@@ -100,19 +111,20 @@ wait_for() {
 
 # run_scenario <name>: returns 0 if all its tests passed
 run_scenario() {
-	local name="$1" log="$REPO/build/test-$1.log" freeplay=
-	clean_start "$log" || return 1
-	mkdir -p "$SCENARIOS/$name" || return 1
+	local name="$1" log="$REPO/build/test-$1.log" scenarios freeplay=
+	clean_start "$name" "$log" || return 1
+	scenarios="$USER_DIR/addons/pak192.comic/scenario"
+	mkdir -p "$scenarios/$name" || return 1
 
 	# The scenarios include "../helpers" and the tools "../grid_block" and
 	# "../stop_block", so they go next to the scenario folder.
-	cp "$REPO"/tool/*.nut "$REPO/tests/helpers.nut" "$SCENARIOS/" || return 1
-	cp "$FOLDER/$name"/* "$REPO/build/simutrans-src/tests/empty-16x16.sve" "$SCENARIOS/$name/" || return 1
+	cp "$REPO"/tool/*.nut "$REPO/tests/helpers.nut" "$scenarios/" || return 1
+	cp "$FOLDER/$name"/* "$REPO/build/simutrans-src/tests/empty-16x16.sve" "$scenarios/$name/" || return 1
 	if [ -f "$FOLDER/measure.nut" ]; then
-		cp "$FOLDER/measure.nut" "$SCENARIOS/" || return 1
+		cp "$FOLDER/measure.nut" "$scenarios/" || return 1
 	fi
 	for tool in "$REPO"/tool/*/tool.nut; do
-		cp "$tool" "$SCENARIOS/$name/$(basename "$(dirname "$tool")").nut" || return 1
+		cp "$tool" "$scenarios/$name/$(basename "$(dirname "$tool")").nut" || return 1
 	done
 
 	# Scripts cannot switch the free play mode on.
@@ -123,6 +135,17 @@ run_scenario() {
 	start_game "$log" -scenario "$name" -debug 2 -until 999999 ${freeplay:+-freeplay}
 	wait_for "$name" "$log" 'All grid tests passed.' || return 1
 	echo "ok: $name"
+}
+
+# run_job <name>: run a scenario in the background, and print its output in one go
+run_job() {
+	local output="$REPO/build/test-$1.out" result=0
+	trap stop_game EXIT
+	run_scenario "$1" > "$output" 2>&1 || result=1
+	stop_game
+	cat "$output"
+	rm "$output"
+	exit "$result"
 }
 
 # install_grids install|uninstall: run the installer on the game folder
@@ -186,7 +209,7 @@ compare_toolbars() {
 # run_toolbar: install the mod, start the game, and compare the toolbars that it builds
 run_toolbar() {
 	local log="$REPO/build/test-toolbar.log" result=0
-	clean_start "$log" || return 1
+	clean_start toolbar "$log" || return 1
 	if install_grids install; then
 		start_toolbars toolbar "$log" || result=1
 	else
@@ -205,7 +228,7 @@ run_toolbar() {
 # toolbars that it builds
 run_pakset() {
 	local log="$REPO/build/test-pakset.log"
-	clean_start "$log" || return 1
+	clean_start pakset "$log" || return 1
 	start_toolbars pakset "$log" || return 1
 	compare_toolbars pakset "$log"
 }
@@ -219,10 +242,19 @@ failed=()
 if [ $# -eq 2 ]; then
 	run_toolbar || failed+=(toolbar)
 fi
+names=()
+pids=()
 for folder in "$FOLDER"/*/; do
+	while [ "$(jobs -rp | wc -l)" -ge "$JOBS" ]; do
+		sleep 0.05
+	done
 	name="$(basename "$folder")"
-	run_scenario "$name" || failed+=("$name")
-	stop_game
+	run_job "$name" &
+	names+=("$name")
+	pids+=($!)
+done
+for i in "${!pids[@]}"; do
+	wait "${pids[i]}" || failed+=("${names[i]}")
 done
 if [ "${#failed[@]}" -gt 0 ]; then
 	list="$(printf ', %s' "${failed[@]}")"

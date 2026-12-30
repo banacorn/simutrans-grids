@@ -1,0 +1,220 @@
+// The logic of the tool that upgrades the congested stations of a grid block.
+// grids.md describes it. tool/grid_upgrade/tool.nut includes this file after shared.nut.
+
+// How much of the good waits at the station. Scripts can only ask for the amount that goes to a
+// given next station, and the connections of the station are all of those.
+function waiting_at(halt, good)
+{
+	local amount = 0
+	foreach (next in halt.get_connections(good)) amount += halt.get_freight_to_halt(good, next)
+	return amount
+}
+
+// Whether more of some good waits at the station than it has room for. This is when the game
+// calls a station overcrowded.
+function is_congested(halt)
+{
+	foreach (good in good_desc_list_x()) {
+		if (halt.accepts_good(good) && waiting_at(halt, good) > halt.get_capacity(good)) return true
+	}
+	return false
+}
+
+// The lowest and the highest tile that a map can have.
+const LOWEST_TILE = -127
+const HIGHEST_TILE = 127
+
+// Add the stations of the square that the player can use to halts, by their id.
+function collect_stations(player, square, halts)
+{
+	// This returns only one of the stations, and null if there is none at any height.
+	local first = square.get_player_halt(player)
+	if (!first) return
+	halts[first.id] <- first
+	// The list has every station of the square, and those near it.
+	local complete = true
+	foreach (halt in square.get_halt_list()) {
+		if (!(halt.id in halts) && halt.can_use_halt(player)) complete = false
+	}
+	if (complete) return
+	// One of them can be above or below the first one, such as an underground station.
+	for (local z = LOWEST_TILE; z <= HIGHEST_TILE; z++) {
+		local tile = square.get_tile_at_height(z)
+		local halt = tile ? tile.get_halt() : null
+		if (halt && halt.can_use_halt(player)) halts[halt.id] <- halt
+	}
+}
+
+// The congested stations with a tile in the block at (ox,oy) that the player can use.
+function congested_stations(player, ox, oy)
+{
+	local size = world.get_size()
+	local right = min(ox + GRID_STEP, size.x - 1)
+	local bottom = min(oy + GRID_STEP, size.y - 1)
+	local halts = {}
+	for (local y = oy; y <= bottom; y++) {
+		for (local x = ox; x <= right; x++) collect_stations(player, square_x(x, y), halts)
+	}
+	local congested = []
+	foreach (halt in halts) {
+		if (is_congested(halt)) congested.append(halt)
+	}
+	return congested
+}
+
+// Whether the stop takes the good.
+function takes_good(desc, good)
+{
+	// 0 is passengers, 1 is mail, and all others use the same stops
+	switch (good.get_catg_index()) {
+		case 0: return desc.enables_pax()
+		case 1: return desc.enables_mail()
+	}
+	return desc.enables_freight()
+}
+
+// The stop with the next higher capacity that can replace this one now, or null. It takes all that
+// this one takes. Of several with the same capacity, it is the cheapest one.
+function next_kind(desc, underground)
+{
+	local kinds = []
+	foreach (good in good_desc_list_x()) {
+		if (takes_good(desc, good)) {
+			kinds = building_desc_x.get_available_stations(building_desc_x.station, desc.get_waytype(), good)
+			break
+		}
+	}
+	local best = null
+	foreach (kind in kinds) {
+		if (kind.get_capacity() <= desc.get_capacity() || kind.is_terminus() != desc.is_terminus()
+			|| (desc.enables_pax() && !kind.enables_pax()) || (desc.enables_mail() && !kind.enables_mail())
+			|| (desc.enables_freight() && !kind.enables_freight())
+			|| !(underground ? kind.can_be_built_underground() : kind.can_be_built_aboveground())) {
+			continue
+		}
+		if (best == null || kind.get_capacity() < best.get_capacity()
+			|| (kind.get_capacity() == best.get_capacity() && kind.get_cost() < best.get_cost())) {
+			best = kind
+		}
+	}
+	return best
+}
+
+// The stops and platforms of the player in this station that go up one step, as { tile, old, kind }.
+// Those are the ones with the lowest capacity on each type of way, out of those that can go up. So
+// bus stops and platforms do not wait for each other.
+function station_upgrades(player, halt)
+{
+	// the next kind of each kind
+	local kinds = {}
+	// the upgrades of the lowest stops, by the type of way
+	local lowest = {}
+	foreach (tile in halt.get_tile_list()) {
+		local building = tile.find_object(mo_building)
+		if (building == null || building.get_owner().nr != player.nr) continue
+		local desc = building.get_desc()
+		if (desc.get_type() != building_desc_x.station) continue
+		local underground = tile.is_tunnel()
+		local key = desc.get_name() + underground
+		if (!(key in kinds)) kinds[key] <- next_kind(desc, underground)
+		if (kinds[key] == null) continue
+		local upgrade = { tile = tile, old = desc, kind = kinds[key] }
+		local waytype = desc.get_waytype()
+		local capacity = desc.get_capacity()
+		if (!(waytype in lowest) || capacity < lowest[waytype][0].old.get_capacity()) {
+			lowest[waytype] <- [upgrade]
+		}
+		else if (capacity == lowest[waytype][0].old.get_capacity()) lowest[waytype].append(upgrade)
+	}
+	local upgrades = []
+	foreach (list in lowest) upgrades.extend(list)
+	return upgrades
+}
+
+// Work out the upgrades of all congested stations in the block at (ox,oy), and what they cost in
+// 1/100 credits. Returns null if there are none.
+function design_upgrade(player, ox, oy)
+{
+	local upgrades = []
+	foreach (halt in congested_stations(player, ox, oy)) upgrades.extend(station_upgrades(player, halt))
+	if (upgrades.len() == 0) {
+		return null
+	}
+	local cost = 0
+	// the game takes off half the price of the old stop
+	foreach (upgrade in upgrades) cost += upgrade.kind.get_cost() - upgrade.old.get_cost() / 2
+	return { upgrades = upgrades, cost = cost }
+}
+
+// The same, or a message for the news line if the player does not have the money for all of it.
+function plan_upgrade(player, ox, oy)
+{
+	local plan = design_upgrade(player, ox, oy)
+	// Player 1 is public, and the game does not limit its money. An upgrade can also pay money back,
+	// and then a player in debt can make it.
+	if (plan == null || player.nr == 1 || plan.cost <= 0 || plan.cost <= player.get_current_net_wealth()) {
+		return plan
+	}
+	return "Not enough money: the station upgrade costs " + credits_text(plan.cost)
+}
+
+// Script operations for the setup, and for each stop.
+const UPGRADE_OPS = 100
+const UPGRADE_STOP_OPS = 40
+
+// Upgrade the congested stations in the block at (ox,oy).
+// Returns null, or a message for the news line.
+function click_upgrade(player, ox, oy)
+{
+	save_operations()
+	local plan = plan_in_one_go(@(last) plan_upgrade(player, ox, oy),
+		@(plan) get_ops_remaining() >= UPGRADE_OPS + UPGRADE_STOP_OPS * plan.upgrades.len())
+	if (typeof plan != "table") {
+		return plan
+	}
+	foreach (upgrade in plan.upgrades) {
+		local err = command_x.build_station(player, upgrade.tile, upgrade.kind)
+		if (err != null) return err
+	}
+	return null
+}
+
+// Mark the stops and platforms that a click would upgrade, and build nothing.
+// Returns a message for the news line about what the click costs, or null if it does nothing.
+function preview_upgrade(player, ox, oy)
+{
+	save_operations()
+	local plan = design_upgrade(player, ox, oy)
+	if (plan == null) {
+		return null
+	}
+	outline = []
+	foreach (upgrade in plan.upgrades) outline.append(upgrade.tile)
+	mark_outline()
+	// credits_text writes no negative amounts
+	return "Station upgrade: " + (plan.cost < 0 ? "pays back about " + credits_text(-plan.cost)
+		: "about " + credits_text(plan.cost))
+}
+
+// The game calls this for a click on the tile at pos. There is no second click, see is_valid_pos.
+// With Ctrl, or Command on a Mac, it only shows a preview.
+// This always returns null, because the game shows any other result in a window. Messages
+// go to the news line.
+function do_work(player, pos, end, keys)
+{
+	local ox = block_start(pos.x)
+	local oy = block_start(pos.y)
+	outline = null
+	local text
+	try {
+		text = keys & ctrl_pressed ? preview_upgrade(player, ox, oy) : click_upgrade(player, ox, oy)
+	}
+	catch (error) {
+		// The game goes on while it pauses the script, so a station that the tool read before can be
+		// gone by now. Without this, the game would open a window with the error.
+		print("station upgrade: " + error)
+		text = "Something changed during the click. Click again"
+	}
+	show_refusal(player, text, ox, oy)
+	return null
+}

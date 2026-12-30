@@ -37,7 +37,7 @@ A block is 13×13 tiles, counted from (0, 0) at its top left corner. `#` is road
 - **Building land:** 8 slots of 5×2 tiles, 80 tiles in total.
 - **Stops:** (3, 3), (9, 3), (3, 9) and (9, 9). Each stop covers 5×5 tiles, so together they cover every slot, with no overlap.
 - **Spacing:** neighbouring blocks share their outer road, so the grid repeats every 12 tiles.
-- **Snap point:** the grid starts at map coordinate (0, 0). The Grids toolbar has six buttons. With "Grid block: train station", a click lays a train station in a block, before its roads. With "Grid block: roads", clicking a tile inside a block builds the roads of that whole block. With "Grid block: stops", a second click adds the stops. "Grid block: border posts" keeps a city from growing out of its grid, one block at a time. "Grid block: remove border posts" takes them off again, also one piece at a time. "City grid: bus line" is for the bus line of a city.
+- **Snap point:** the grid starts at map coordinate (0, 0). The Grids toolbar has seven buttons. With "Grid block: train station", a click lays a train station in a block, before its roads. With "Grid block: roads", clicking a tile inside a block builds the roads of that whole block. With "Grid block: stops", a second click adds the stops. "Grid block: border posts" keeps a city from growing out of its grid, one block at a time. "Grid block: remove border posts" takes them off again, also one piece at a time. "City grid: bus line" is for the bus line of a city. "Grid block: upgrade stations" makes the congested stations of a block larger.
 - **Turned blocks:** a click with Shift builds the block turned by 90 degrees, with x and y swapped. Its roads are x = 0, 3, 6, 9, 12 and y = 0, 6, 12, and its slots are 2×5 tiles. The places for the stops are the same. In a block with a train station, the station sets the direction instead, see The train station.
 
 ## Slopes
@@ -192,6 +192,19 @@ The stops of a block become one station, the same way as by hand: a new stop tha
 - **Too few stations:** with stations in fewer than 2 blocks that roads join, the tool makes no line and says so in the news line. A line that is there stays as it is.
 - **Preview:** a click with Ctrl, or with Command on a Mac, makes and changes no line. It puts red and white posts on the stops of the line. The news line says the same as for a click. The red and white posts go away at the next click.
 - **No windows:** the tool never opens a window. The news line says how many stops the line has, or why there is none. A click on a city of 9 blocks takes about 18,000 script operations, or about 27,000 to 34,000 if no road joins one of the blocks to the others, and more in a larger city. The game pauses the tool for a moment, because the tool saves up operations before it lists the tiles of a station and before it changes the line. If you take stations or roads away in such a pause, the news line can ask you to click again, but the tool does not notice every change: the line can get a stop that is gone or that no road joins any more. Another click then corrects the line, or says that too few stations are left.
+
+## Upgrading the stations
+
+"Grid block: upgrade stations" gives the congested stations of a block larger stops and platforms.
+
+- **Congested:** a station is congested if more passengers, mail or goods of one kind wait there than it has room for. This is when the game calls a station overcrowded.
+- **Which stations:** all congested ones with a stop or platform in the block, its outer roads included. The tool does not look at the rest of the city. If no station of the block is congested, a click changes nothing and stays silent.
+- **The whole station:** a click upgrades the bus stops and the platforms of the station, also those outside the block. Station buildings beside the road or track, docks, and the stops of other players stay.
+- **One step:** each stop becomes the kind with the next higher capacity that can be built now and that takes everything the old one takes, such as mail. Of several with the same capacity, it is the cheapest one. If there is no such kind, the stop stays as it is, and the tool stays silent. Another click goes one step further if the station is still congested.
+- **Mixed kinds:** if the station has bus stops of several kinds, only those with the lowest capacity go up, out of those that can. So a few clicks make them even. Platforms are compared with platforms only, and each type of track by itself.
+- **Money:** the game takes the price of the new stop, less half the price of the old one. If the new one is much cheaper, you get money back, and can make the upgrade also in debt. If you do not have the money for the whole click, the tool changes nothing and says in the news line what it costs. The public player does not need the money. In freeplay you still do, because scripts cannot tell that a game is in freeplay.
+- **Preview:** a click with Ctrl, or with Command on a Mac, builds nothing. It puts red and white posts on the stops and platforms that the click would upgrade, and shows about what that costs or pays back in the news line. If the click would do nothing, the preview stays silent. The player's money does not matter for this. The red and white posts go away at the next click.
+- **No windows:** the tool never opens a window with a message. If the game refuses an upgrade, the tool stops and writes the game's reason in the news line. The game can pause the tool while it reads the stations. If you remove one of them in such a pause, the news line can ask you to click again.
 
 ## Preview
 

@@ -11,6 +11,7 @@ tool/shared.nut               the helpers that all tools share
 tool/grid_block.nut           the logic of the road tool of a block
 tool/stop_block.nut           the logic of the stop tool
 tool/station_block.nut        the logic of the train station tool
+tool/station_upgrade.nut      the logic of the station upgrade tool
 tool/grid_map.nut             the facts about the map that the border post and bus line tools share
 tool/post_places.nut          the places of border posts, which the two border post tools share
 tool/post_ring.nut            how border posts change the land, what they cost, and how they are built

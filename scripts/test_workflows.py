@@ -9,7 +9,7 @@ REPO = Path(__file__).resolve().parent.parent
 
 class WorkflowsTest(unittest.TestCase):
     def setUp(self):
-        self.text = "".join(path.read_text() for path in sorted((REPO / ".github/workflows").glob("*.yml")))
+        self.text = "".join(path.read_text() for path in sorted((REPO / ".github/workflows").glob("*.y*ml")))
 
     def test_actions(self):
         """Each action is pinned to a commit, because a tag can move to other code."""

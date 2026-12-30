@@ -108,23 +108,30 @@ function station_upgrades(player, halt)
 	return upgrades
 }
 
-// Work out the upgrades of all congested stations in the block at (ox,oy). Returns null if there are
-// none, or a message for the news line if the player does not have the money for all of them.
-function plan_upgrade(player, ox, oy)
+// Work out the upgrades of all congested stations in the block at (ox,oy), and what they cost in
+// 1/100 credits. Returns null if there are none.
+function design_upgrade(player, ox, oy)
 {
 	local upgrades = []
 	foreach (halt in congested_stations(player, ox, oy)) upgrades.extend(station_upgrades(player, halt))
 	if (upgrades.len() == 0) {
 		return null
 	}
-	// In 1/100 credits. The game takes off half the price of the old stop.
 	local cost = 0
+	// the game takes off half the price of the old stop
 	foreach (upgrade in upgrades) cost += upgrade.kind.get_cost() - upgrade.old.get_cost() / 2
+	return { upgrades = upgrades, cost = cost }
+}
+
+// The same, or a message for the news line if the player does not have the money for all of it.
+function plan_upgrade(player, ox, oy)
+{
+	local plan = design_upgrade(player, ox, oy)
 	// Player 1 is public, and the game does not limit its money.
-	if (player.nr != 1 && cost > player.get_current_net_wealth()) {
-		return "Not enough money: the station upgrade costs " + credits_text(cost)
+	if (plan == null || player.nr == 1 || plan.cost <= player.get_current_net_wealth()) {
+		return plan
 	}
-	return { upgrades = upgrades }
+	return "Not enough money: the station upgrade costs " + credits_text(plan.cost)
 }
 
 // Script operations for the setup, and for each stop.
@@ -148,13 +155,31 @@ function click_upgrade(player, ox, oy)
 	return null
 }
 
+// Mark the stops and platforms that a click would upgrade, and build nothing.
+// Returns a message for the news line about what the click costs, or null if it does nothing.
+function preview_upgrade(player, ox, oy)
+{
+	save_operations()
+	local plan = design_upgrade(player, ox, oy)
+	if (plan == null) {
+		return null
+	}
+	outline = []
+	foreach (upgrade in plan.upgrades) outline.append(upgrade.tile)
+	mark_outline()
+	return "Station upgrade: about " + credits_text(plan.cost)
+}
+
 // The game calls this for a click on the tile at pos. There is no second click, see is_valid_pos.
+// With Ctrl, or Command on a Mac, it only shows a preview.
 // This always returns null, because the game shows any other result in a window. Messages
 // go to the news line.
 function do_work(player, pos, end, keys)
 {
 	local ox = block_start(pos.x)
 	local oy = block_start(pos.y)
-	show_refusal(player, click_upgrade(player, ox, oy), ox, oy)
+	outline = null
+	local text = keys & ctrl_pressed ? preview_upgrade(player, ox, oy) : click_upgrade(player, ox, oy)
+	show_refusal(player, text, ox, oy)
 	return null
 }

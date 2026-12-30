@@ -23,9 +23,6 @@ station_signals <- [[4, 2, 2], [5, 2, 2], [7, 2, 3], [8, 2, 3], [4, 10, 2], [5, 
 station_entries <- [[5, 0, 2], [7, 12, 3]]
 station_turned_entries <- [[5, 12, 2], [7, 0, 3]]
 
-// The steps from the key of a tile to the tiles around it, first those that share a side.
-station_around <- [-ROW, -1, 1, ROW, -ROW - 1, -ROW + 1, ROW - 1, ROW + 1]
-
 // The layout of the station, with x and y swapped if turned:
 //   lines      the lines of track, as { a, b } with the keys of tile_key and the places
 //   rows       the two rows of platforms, as lists of places
@@ -170,31 +167,16 @@ function prepare_station(turned)
 // player has built any. Returns the rail, or a message if there is none.
 function choose_rail()
 {
-	local rail = way_desc_x.get_default_way_desc(wt_rail)
-	local slowest = null
-	foreach (other in way_desc_x.get_available_ways(wt_rail, st_flat)) {
-		if (rail != null && other.get_name() == rail.get_name()) {
-			return rail
-		}
-		if (slowest == null || other.get_topspeed() < slowest.get_topspeed()) {
-			slowest = other
-		}
-	}
-	return slowest != null ? slowest : "Choose a track on the ground with the rail tool first"
+	local rail = pick_way(wt_rail, way_desc_x.get_default_way_desc(wt_rail))
+	return rail != null ? rail : "Choose a track on the ground with the rail tool first"
 }
 
 // The cheapest platform for passengers that trains can go through and that is one tile,
 // or why there is none.
 function pick_platform()
 {
-	local best = null
-	foreach (desc in building_desc_x.get_available_stations(building_desc_x.station, wt_rail, good_desc_x.passenger)) {
-		local size = desc.get_size(0)
-		if (!desc.is_terminus() && desc.can_be_built_aboveground() && size.x == 1 && size.y == 1
-			&& (best == null || desc.get_cost() < best.get_cost())) {
-			best = desc
-		}
-	}
+	local best = cheapest_building(building_desc_x.get_available_stations(building_desc_x.station, wt_rail,
+		good_desc_x.passenger), @(desc) !desc.is_terminus() && desc.can_be_built_aboveground() && is_one_tile(desc))
 	return best != null ? best : "No platform for a train station can be built now"
 }
 
@@ -300,9 +282,7 @@ function read_station(player, ox, oy, layout, platform)
 					continue
 				}
 				if (type in harmless && harmless[type]) {
-					local price = 0
-					if (type == mo_tree) price = tree_desc_x.get_price()
-					else if (type == mo_groundobj || type == mo_moving_object) price = STONE_COST
+					local price = clearing_price(type)
 					if (price) clearing[spot.key] <- price + (spot.key in clearing ? clearing[spot.key] : 0)
 					continue
 				}
@@ -361,13 +341,6 @@ function has_road_in_way(ox, oy, layout)
 		}
 	}
 	return false
-}
-
-// The highest corner of each slope, in levels above the tile. The slope holds the height of
-// each corner as a digit in base 3.
-station_tops <- array(81, 0)
-for (local s = 1; s < 81; s++) {
-	station_tops[s] = s % 3 == 2 || s / 3 % 3 == 2 || s / 9 % 3 == 2 || s / 27 == 2 ? 2 : 1
 }
 
 // The four ends of the through tracks, as { x, y, key, vertical, first, up, down, outside }:
@@ -452,7 +425,7 @@ function read_beside(land, layout, ox, oy, free)
 function is_flooded(land, water, spots, height)
 {
 	foreach (spot in spots) {
-		foreach (d in station_around) {
+		foreach (d in neighbour_keys) {
 			local key = spot.key + d
 			if (key in water && height <= land.zs[key]) return true
 		}
@@ -506,7 +479,7 @@ function shape_station(land, layout, ox, oy)
 	// how many tiles are flat, and how many are not, at each height
 	local flats = {}
 	local tilted = {}
-	local tops = station_tops
+	local tops = slope_tops
 	foreach (spot in layout.inner) {
 		local key = spot.key
 		local z = zs[key]
@@ -686,21 +659,9 @@ function change_station_land(player, plan)
 {
 	local ox = plan.ox
 	local oy = plan.oy
+	if (plan.changes != null) return change_land(player, ox, oy, plan.changes)
 	local pos = coord3d(0, 0, 0)
 	local set_slope = command_x.set_slope
-	if (plan.changes != null) {
-		foreach (change in plan.changes) {
-			pos.x = ox + change.key % ROW - 1
-			pos.y = oy + change.key / ROW - 1
-			pos.z = change.z
-			for (local i = 0; i < change.count; i++) {
-				local err = set_slope(player, pos, change.slope)
-				if (err) return err
-				pos.z += change.dz
-			}
-		}
-		return null
-	}
 	local zs = plan.zs
 	local slopes = plan.slopes
 	local height = plan.height
@@ -748,7 +709,7 @@ function change_station_land(player, plan)
 //   posts      the tiles whose border posts have to go first
 function design_station(player, ox, oy, turned)
 {
-	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
+	if (!is_block_on_map(ox, oy)) {
 		return null
 	}
 	local rail = choose_rail()
@@ -906,15 +867,10 @@ function build_station(player, plan)
 	local ox = plan.ox
 	local oy = plan.oy
 	// The game treats posts as a kind of track, and does not reshape a tile with them.
-	if (plan.posts.len()) {
-		local post_remover = command_x(tool_remove_way)
-		foreach (tile in plan.posts) {
-			local err = post_remover.work(player, tile, tile, "" + wt_rail)
-			if (err) return err
-		}
-	}
+	local err = plan.posts.len() ? remove_posts(player, plan.posts) : null
+	if (err) return err
 	// Once a tile has its track, it is fixed, so the land comes first.
-	local err = change_station_land(player, plan)
+	err = change_station_land(player, plan)
 	if (err != null) {
 		return err
 	}
@@ -1014,8 +970,8 @@ function preview_station(player, ox, oy, turned)
 // go to the news line.
 function do_work(player, pos, end, keys)
 {
-	local ox = pos.x / GRID_STEP * GRID_STEP
-	local oy = pos.y / GRID_STEP * GRID_STEP
+	local ox = block_start(pos.x)
+	local oy = block_start(pos.y)
 	outline = null
 	local turned = (keys & shift_pressed) != 0
 	local text = keys & ctrl_pressed ? preview_station(player, ox, oy, turned) : click_station(player, ox, oy, turned)

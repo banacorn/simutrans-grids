@@ -19,12 +19,6 @@ const SAVED_OPS = 49000
 const WORD = 60
 const WORDS = 4
 
-neighbour_keys <- [-ROW, -1, 1, ROW, -ROW - 1, -ROW + 1, ROW - 1, ROW + 1]
-
-// The middles of the quarters of a block. A quarter is the 5x5 tiles around its middle.
-// The tiles between the quarters belong to none of them.
-QUARTERS <- [[3, 3], [9, 3], [3, 9], [9, 9]]
-
 // The land that no stop covers is a list with a number for each row of a block. Its bits
 // are the tiles of the row, with the lowest for x = 0. Only the tiles inside the outer
 // roads have to be covered: the outer roads belong to the neighbouring blocks too. Stops can
@@ -69,86 +63,62 @@ function pick_same_stop(name)
 	return pick_stop(names)
 }
 
+// Whether the stop can stand on a road that goes on. A terminus cannot.
+function is_through_stop(desc)
+{
+	return !desc.is_terminus() && desc.can_be_built_aboveground()
+}
+
 // The cheapest stop for passengers that can be built now on a road that goes on, or null.
 function pick_any_stop()
 {
-	local best = null
-	foreach (desc in building_desc_x.get_available_stations(building_desc_x.station, wt_road, good_desc_x.passenger)) {
-		if (!desc.is_terminus() && desc.can_be_built_aboveground() && (best == null || desc.get_cost() < best.get_cost())) {
-			best = desc
-		}
-	}
-	return best
+	return cheapest_building(building_desc_x.get_available_stations(building_desc_x.station, wt_road,
+		good_desc_x.passenger), is_through_stop)
 }
 
 // Available buildings depend on the timeline month, or stay fixed
 // without a timeline. Cache descriptors only, never tiles or stations.
-road_month <- null
-extension_month <- null
-temporary_road <- null
-temporary_extension <- null
+temporary_month <- null
+temporary_pieces <- {}
 
-// The cheapest stop that can be built on a road now. It is only for temporary pieces, so
-// it does not matter what it is for or how much fits in. A terminus cannot stand on a
-// road that goes on.
-function pick_road_piece()
+// The cheapest building of this type for which fits(building) holds, for a temporary piece of
+// station, or null. It does not matter what a piece is for or how much fits in.
+function pick_temporary(type, waytype, fits)
 {
 	local month = world.use_timeline() ? world.get_time().raw : -1
-	if (road_month == month) return temporary_road
+	if (temporary_month != month) {
+		temporary_month = month
+		temporary_pieces = {}
+	}
+	if (type in temporary_pieces) return temporary_pieces[type]
 	local best = null
 	foreach (good in good_desc_list_x()) {
-		local group = good.get_catg_index()
-		foreach (desc in building_desc_x.get_available_stations(building_desc_x.station, wt_road, good)) {
-			if (!desc.is_terminus() && desc.can_be_built_aboveground() && (best == null || desc.get_cost() < best.get_cost())) {
-				best = desc
-			}
-		}
-		if (group > 1) {
-			break
-		}
+		best = cheapest_building(building_desc_x.get_available_stations(type, waytype, good), fits, best)
+		// 0 is passengers, 1 is mail, and all others use the same buildings
+		if (good.get_catg_index() > 1) break
 	}
-	road_month = month
-	temporary_road = best
+	temporary_pieces[type] <- best
 	return best
 }
 
-// The ground of the tile with this key.
-function tile_of(block, key)
+// The cheapest stop that can be built on a road now.
+function pick_road_piece()
 {
-	return square_x(block.ox + key % ROW - 1, block.oy + key / ROW - 1).get_ground_tile()
+	return pick_temporary(building_desc_x.station, wt_road, is_through_stop)
 }
 
 // The cheapest building of one tile that can extend a station now, or null. Freight
 // ones are the cheapest in pak192.comic.
 function pick_extension()
 {
-	local month = world.use_timeline() ? world.get_time().raw : -1
-	if (extension_month == month) return temporary_extension
-	local best = null
-	foreach (good in good_desc_list_x()) {
-		// 0 is passengers, 1 is mail, and all others use the same buildings
-		local group = good.get_catg_index()
-		foreach (desc in building_desc_x.get_available_stations(building_desc_x.station_extension, wt_all, good)) {
-			local size = desc.get_size(0)
-			if (size.x == 1 && size.y == 1 && desc.can_be_built_aboveground()
-				&& (best == null || desc.get_cost() < best.get_cost())) {
-				best = desc
-			}
-		}
-		if (group > 1) {
-			break
-		}
-	}
-	extension_month = month
-	temporary_extension = best
-	return best
+	return pick_temporary(building_desc_x.station_extension, wt_all,
+		@(desc) is_one_tile(desc) && desc.can_be_built_aboveground())
 }
 
-// A slope needs space above it for a foundation. Each corner height
-// is a digit in base 3. A height of two needs a second level clear.
-stop_steep <- []
-for (local s = 0; s < 81; s++) {
-	stop_steep.append(s % 3 == 2 || s / 3 % 3 == 2 || s / 9 % 3 == 2 || s / 27 == 2)
+// The ground of the tile with this key.
+function tile_of(block, key)
+{
+	return square_x(block.ox + key % ROW - 1, block.oy + key / ROW - 1).get_ground_tile()
 }
 
 // Any combination of directions on a single axis is straight.
@@ -234,7 +204,7 @@ function read_tiles(player, ox, oy)
 	local object_count = tile_object_list_x.get_count
 	local way = mo_way, building = mo_building, one = 1
 	local columns = stop_columns
-	local bend = stop_bend, steep = stop_steep
+	local bend = stop_bend, tops = slope_tops
 	local land = ON_LAND, road_kind = ON_ROAD
 	for (local row = 0; row <= GRID_STEP; row++) {
 		square.y = oy + row
@@ -266,7 +236,8 @@ function read_tiles(player, ox, oy)
 					local corners = tile.get_slope()
 					if (corners != level) {
 						if (square.get_tile_at_height(tile.z + 1)) continue
-						if (steep[corners] && square.get_tile_at_height(tile.z + 2)) continue
+						// a foundation as high as the highest corner
+						if (tops[corners] == 2 && square.get_tile_at_height(tile.z + 2)) continue
 					}
 					kinds[key] = land
 					land_row = land_row | bit
@@ -1136,7 +1107,7 @@ function stops_cost(plan)
 // Returns a message for show_refusal: about what the click costs, or why it cannot build.
 function preview_stops(player, ox, oy)
 {
-	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
+	if (!is_block_on_map(ox, oy)) {
 		return SILENT
 	}
 	if (get_ops_remaining() < SAVED_OPS) {
@@ -1160,8 +1131,8 @@ function preview_stops(player, ox, oy)
 // is_valid_pos. With Ctrl, or Command on a Mac, it only shows a preview.
 function do_work(player, pos, end, keys)
 {
-	local ox = pos.x / GRID_STEP * GRID_STEP
-	local oy = pos.y / GRID_STEP * GRID_STEP
+	local ox = block_start(pos.x)
+	local oy = block_start(pos.y)
 	outline = null
 	local text = keys & ctrl_pressed ? preview_stops(player, ox, oy) : click_stop_block(player, ox, oy)
 	show_refusal(player, text, ox, oy)
@@ -1172,7 +1143,7 @@ function do_work(player, pos, end, keys)
 // show_refusal if the tool changes nothing.
 function click_stop_block(player, ox, oy)
 {
-	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
+	if (!is_block_on_map(ox, oy)) {
 		return SILENT
 	}
 	if (get_ops_remaining() < SAVED_OPS) {

@@ -556,7 +556,7 @@ function free_error(player, tile, along, junction)
 				return SILENT
 			}
 		}
-		else if (!(type in harmless_objects) || !harmless_objects[type]) {
+		else if (!is_harmless(type)) {
 			return SILENT
 		}
 	}
@@ -579,13 +579,12 @@ function free_sides(player, land, ox, oy)
 	if (freed.len() == 0) {
 		return null
 	}
-	local size = world.get_size()
 	local keys = {}
 	foreach (side in freed) {
 		local middle = grid_kinds[side.middle]
 		local x = ox + middle.x
 		local y = oy + middle.y
-		if (x == 0 || y == 0 || x == size.x - 1 || y == size.y - 1) {
+		if (is_map_edge(x, y)) {
 			return SILENT
 		}
 		local along = side.a.x == side.b.x ? dir.northsouth : dir.eastwest
@@ -1031,7 +1030,6 @@ function plan_roads(road, roads)
 // too many operations for a click that builds.
 function estimate_cost(plan)
 {
-	local tree_cost = tree_desc_x.get_price()
 	local cost = plan.change_count * command_x.slope_get_price(slope.flat) + posts_price(plan.posts)
 	local freed = {}
 	foreach (side in plan.freed) {
@@ -1041,23 +1039,11 @@ function estimate_cost(plan)
 	}
 	foreach (key in grid_road_keys) {
 		local kind = grid_kinds[key]
-		local old_road = null
-		foreach (object in square_x(plan.ox + kind.x, plan.oy + kind.y).get_ground_tile().get_objects()) {
-			local type = object.get_type()
-			if (type == mo_tree) {
-				cost += tree_cost
-			}
-			else if (type == mo_groundobj || type == mo_moving_object) {
-				cost += STONE_COST
-			}
-			else if (type == mo_way && object.get_waytype() == wt_road) {
-				old_road = object.get_desc()
-			}
-		}
-		if (old_road != null && key in freed) {
-			// removing a road costs as much as laying it
-			cost += old_road.get_cost()
-		}
+		local tile = square_x(plan.ox + kind.x, plan.oy + kind.y).get_ground_tile()
+		cost += clearing_cost(tile)
+		// Removing a road costs as much as laying it. The road can go while the game pauses the script.
+		local old_road = key in freed ? tile.get_way(wt_road) : null
+		if (old_road != null) cost += old_road.get_desc().get_cost()
 	}
 	// the passes of build_block, in its order
 	local current = clone plan.roads
@@ -1195,31 +1181,6 @@ function has_operations(plan)
 		+ POST_OPS * plan.posts.len()
 }
 
-// Make the changes that order_changes listed.
-// Returns null, or an error message.
-function change_land(player, ox, oy, changes)
-{
-	local pos = coord3d(0, 0, 0)
-	local kinds = grid_kinds
-	local set_slope = command_x.set_slope
-	foreach (change in changes) {
-		local kind = kinds[change.key]
-		pos.x = ox + kind.x
-		pos.y = oy + kind.y
-		pos.z = change.z
-		local remaining = change.count
-		while (true) {
-			local err = set_slope(player, pos, change.slope)
-			if (err != null) {
-				return err
-			}
-			if (--remaining == 0) break
-			pos.z += change.dz
-		}
-	}
-	return null
-}
-
 // Build the block that plan_block worked out. The plan knows the height of every
 // tile, so nothing has to be looked up on the map.
 // Returns null, or an error message.
@@ -1231,11 +1192,9 @@ function build_block(player, plan)
 	// Moving these costs fewer operations than making new ones for every command.
 	local pos = tile_x(0, 0, 0)
 	local end = coord3d(0, 0, 0)
-	if (plan.posts.len()) {
-		local post_remover = command_x(tool_remove_way)
-		foreach (tile in plan.posts) {
-			post_remover.work(player, tile, tile, "" + wt_rail)
-		}
+	local err = plan.posts.len() ? remove_posts(player, plan.posts) : null
+	if (err != null) {
+		return err
 	}
 	// The junctions at the ends keep their heights, so the plan knows them already.
 	if (plan.freed.len()) {
@@ -1249,7 +1208,7 @@ function build_block(player, plan)
 			end.x = ox + b.x
 			end.y = oy + b.y
 			end.z = zs[b.key]
-			local err = way_remover.work(player, pos, end, "" + wt_road)
+			err = way_remover.work(player, pos, end, "" + wt_road)
 			if (err != null) {
 				return err
 			}
@@ -1257,7 +1216,7 @@ function build_block(player, plan)
 	}
 
 	// Once a tile has its road, it is fixed, so the land comes first.
-	local err = change_land(player, ox, oy, plan.changes)
+	err = change_land(player, ox, oy, plan.changes)
 	if (err != null) {
 		return err
 	}
@@ -1287,20 +1246,11 @@ function build_block(player, plan)
 // Returns the road, or an error message.
 function choose_road(ox, oy)
 {
-	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
+	if (!is_block_on_map(ox, oy)) {
 		return SILENT
 	}
-	local road = default_road()
-	local slowest = null
-	foreach (other in way_desc_x.get_available_ways(wt_road, st_flat)) {
-		if (road != null && other.get_name() == road.get_name()) {
-			return road
-		}
-		if (slowest == null || other.get_topspeed() < slowest.get_topspeed()) {
-			slowest = other
-		}
-	}
-	return slowest != null ? slowest : "No road can be built on the ground now"
+	local road = pick_way(wt_road, default_road())
+	return road != null ? road : "No road can be built on the ground now"
 }
 
 // Mark the road tiles of the block, show in the news line about what the block
@@ -1334,7 +1284,7 @@ function preview_block(player, ox, oy)
 // platform. Only the platforms are read, and the first one that is missing settles it.
 function roads_beside_station(ox, oy)
 {
-	if (!square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
+	if (!is_block_on_map(ox, oy)) {
 		return null
 	}
 	foreach (turned in [true, false]) {
@@ -1369,8 +1319,8 @@ function prepare_direction(ox, oy, keys)
 function click_grid_block(player, pos, keys)
 {
 	outline = null
-	local ox = pos.x / GRID_STEP * GRID_STEP
-	local oy = pos.y / GRID_STEP * GRID_STEP
+	local ox = block_start(pos.x)
+	local oy = block_start(pos.y)
 	local text = null
 	if (keys & ctrl_pressed) {
 		prepare_direction(ox, oy, keys)

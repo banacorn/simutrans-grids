@@ -103,6 +103,23 @@ function test_refused_by_the_game()
 	build_block = build
 }
 
+// The game does not take border posts off, so the tool stops before it builds anything. Here a track
+// of another company, outside all blocks, stands in for them. The game refuses that without a reason.
+function test_refused_posts()
+{
+	world.create_player(2, 1)
+	player_x(2).book_cash(100000000)
+	build_way(player_x(2), rail(), 37, 38, 38, 38)
+	local make_plan = plan_block
+	plan_block = function(player, ox, oy, road) {
+		local plan = make_plan(player, ox, oy, road)
+		plan.posts = [ground(37, 38)]
+		return plan
+	}
+	assert_refused(12, 0, null, "posts that stay")
+	plan_block = make_plan
+}
+
 // The land changes in a pause after the tool has planned the block.
 function test_changed_land()
 {
@@ -211,5 +228,5 @@ function start()
 	load_tool("grid_roads")
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
-	run_tests([test_pauses, test_one_go, test_refused_by_the_game, test_changed_land, test_obstacles, test_no_pause, test_reserve])
+	run_tests([test_pauses, test_one_go, test_refused_by_the_game, test_refused_posts, test_changed_land, test_obstacles, test_no_pause, test_reserve])
 }

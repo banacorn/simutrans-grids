@@ -30,8 +30,8 @@ function area_sides(ax, ay)
 	local known = {}
 	local size = world.get_size()
 	// Only the tiles outside of these can be in another block.
-	local left = ax / GRID_STEP * GRID_STEP
-	local top = ay / GRID_STEP * GRID_STEP
+	local left = block_start(ax)
+	local top = block_start(ay)
 	local right = left + GRID_STEP
 	local bottom = top + GRID_STEP
 	// For each row, from the one above the area to the one below it, the columns with a road tile beside or on
@@ -138,8 +138,8 @@ function drop_lonely(player, plan, loose, is_outside)
 // Returns a message, or the table of finish_plan.
 function plan_posts(player, pos)
 {
-	local ox = pos.x / GRID_STEP * GRID_STEP
-	local oy = pos.y / GRID_STEP * GRID_STEP
+	local ox = block_start(pos.x)
+	local oy = block_start(pos.y)
 	local sides = null
 	local is_outside = @(x, y) true
 	if (is_grid_block(ox, oy)) {
@@ -151,7 +151,7 @@ function plan_posts(player, pos)
 		sides = area_sides(ax, ay)
 		is_outside = @(x, y) x < ax || y < ay || x > ax + AREA_STEP || y > ay + AREA_STEP
 		if (sides.road == null) {
-			local fits = square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()
+			local fits = is_block_on_map(ox, oy)
 			return fits ? "Click a block of the grid or an area with a road outside it" : SILENT
 		}
 	}
@@ -168,8 +168,8 @@ function plan_posts(player, pos)
 // go to the news line.
 function do_work(player, pos, end, keys)
 {
-	local ox = pos.x / GRID_STEP * GRID_STEP
-	local oy = pos.y / GRID_STEP * GRID_STEP
+	local ox = block_start(pos.x)
+	local oy = block_start(pos.y)
 	outline = null
 	local plan = plan_posts(player, pos)
 	local text = null

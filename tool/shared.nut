@@ -4,6 +4,18 @@
 // Neighbouring blocks share their outer road, so blocks repeat every 12 tiles.
 const GRID_STEP = 12
 
+// The first tile, on one axis, of the block that holds the tile at v.
+function block_start(v)
+{
+	return v / GRID_STEP * GRID_STEP
+}
+
+// Whether the block at (ox,oy) is on the map as a whole. ox and oy are not negative.
+function is_block_on_map(ox, oy)
+{
+	return square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()
+}
+
 // The two rows of platforms of a train station run from 2 to 10, on these columns. Turned,
 // x and y are swapped.
 station_platform_columns <- [4, 8]
@@ -24,6 +36,22 @@ function tile_key(x, y)
 	return (y + 1) * ROW + x + 1
 }
 
+// The steps from the key of a tile to the tiles around it, first those that share a side.
+neighbour_keys <- [-ROW, -1, 1, ROW, -ROW - 1, -ROW + 1, ROW - 1, ROW + 1]
+
+// The middles of the quarters of a block. A quarter is the 5x5 tiles around its middle.
+// The tiles between the quarters belong to none of them. The middles are the best places for
+// stops. They are roads in a block of either direction and beside a train station, and no other
+// block has them.
+QUARTERS <- [[3, 3], [9, 3], [3, 9], [9, 9]]
+
+// The highest corner of each slope, in levels above the tile. The slope holds the height of
+// each corner as a digit in base 3.
+slope_tops <- array(81, 0)
+for (local s = 1; s < 81; s++) {
+	slope_tops[s] = s % 3 == 2 || s / 3 % 3 == 2 || s / 9 % 3 == 2 || s / 27 == 2 ? 2 : 1
+}
+
 // The objects that can be on a road tile without being in the way: always if true,
 // and only where no stop goes if false. The tool that removes the temporary stops would
 // remove a sign first. Everything that is not listed is in the way, so that nothing can
@@ -40,6 +68,12 @@ harmless_objects <- {
 	[mo_roadsign] = false,
 	[mo_signal] = false,
 	[mo_wayobj] = false
+}
+
+// Whether an object of this type is always harmless, also where a stop goes.
+function is_harmless(type)
+{
+	return type in harmless_objects && harmless_objects[type]
 }
 
 // The name of the border posts of pak192.comic, which the game treats as a kind of track.
@@ -79,7 +113,7 @@ function has_loose_posts(player, tile)
 			// Player 1 is the public player, who may remove everything.
 			if (player.nr != 1 && object.get_owner().nr != player.nr) return false
 		}
-		else if (!(type in kept_over_posts) && (!(type in harmless_objects) || !harmless_objects[type])) return false
+		else if (!(type in kept_over_posts) && !is_harmless(type)) return false
 	}
 	return true
 }
@@ -94,7 +128,7 @@ function is_free(tile)
 	}
 	foreach (object in tile.get_objects()) {
 		local type = object.get_type()
-		if (type != mo_label && (!(type in harmless_objects) || !harmless_objects[type])) return false
+		if (type != mo_label && !is_harmless(type)) return false
 	}
 	return true
 }
@@ -259,6 +293,67 @@ function order_changes(zs, slopes, shapes, changes)
 	return total
 }
 
+// Make the changes that order_changes listed.
+// Returns null, or an error message.
+function change_land(player, ox, oy, changes)
+{
+	local pos = coord3d(0, 0, 0)
+	local set_slope = command_x.set_slope
+	// the tile with the key 0, and local copies, because this runs for every change
+	local left = ox - 1
+	local top = oy - 1
+	local row = ROW
+	foreach (change in changes) {
+		local key = change.key
+		pos.x = left + key % row
+		pos.y = top + key / row
+		pos.z = change.z
+		local remaining = change.count
+		while (true) {
+			local err = set_slope(player, pos, change.slope)
+			if (err != null) {
+				return err
+			}
+			if (--remaining == 0) break
+			pos.z += change.dz
+		}
+	}
+	return null
+}
+
+// The way preferred, if the game can build it on the ground now, or else the slowest one that it
+// can build there. preferred can be null. Returns null if there is none.
+function pick_way(waytype, preferred)
+{
+	local slowest = null
+	foreach (way in way_desc_x.get_available_ways(waytype, st_flat)) {
+		if (preferred != null && way.get_name() == preferred.get_name()) {
+			return preferred
+		}
+		if (slowest == null || way.get_topspeed() < slowest.get_topspeed()) {
+			slowest = way
+		}
+	}
+	return slowest
+}
+
+// Whether the building stands on a single tile.
+function is_one_tile(desc)
+{
+	local size = desc.get_size(0)
+	return size.x == 1 && size.y == 1
+}
+
+// The cheapest of these buildings for which fits(building) holds, and of the building best, if it is
+// not null. Of several that cost the same, it is the first one. Returns null if there is none.
+function cheapest_building(descs, fits, best = null)
+{
+	foreach (desc in descs) {
+		if (fits(desc) && (best == null || desc.get_cost() < best.get_cost())) best = desc
+	}
+	return best
+}
+
 // What laying this road on the tile with this key costs, as the game charges it, in
 // 1/100 credits. current holds the road on each tile, and is updated. keep_faster says
 // whether a faster road stays.
@@ -280,19 +375,18 @@ function lay_cost(current, key, road, keep_faster)
 // The price of the dearest stone in the pakset, in 1/100 credits.
 const STONE_COST = 100000
 
+// The price of removing an object of this type, in 1/100 credits: 0 if it is no tree or stone.
+function clearing_price(type)
+{
+	if (type == mo_tree) return tree_desc_x.get_price()
+	return type == mo_groundobj || type == mo_moving_object ? STONE_COST : 0
+}
+
 // The price of removing the trees and stones on the tile, in 1/100 credits.
 function clearing_cost(tile)
 {
 	local cost = 0
-	foreach (object in tile.get_objects()) {
-		local type = object.get_type()
-		if (type == mo_tree) {
-			cost += tree_desc_x.get_price()
-		}
-		else if (type == mo_groundobj || type == mo_moving_object) {
-			cost += STONE_COST
-		}
-	}
+	foreach (object in tile.get_objects()) cost += clearing_price(object.get_type())
 	return cost
 }
 
@@ -309,6 +403,19 @@ function posts_price(tiles)
 		price += tile.get_way(wt_rail).get_desc().get_cost()
 	}
 	return price
+}
+
+// Take the border posts off the tiles. If the game refuses a tile, stop there and return its reason,
+// or with go_on, go on with the other tiles. Returns null otherwise.
+function remove_posts(player, tiles, go_on = false)
+{
+	local remover = command_x(tool_remove_way)
+	local waytype = "" + wt_rail
+	foreach (tile in tiles) {
+		local err = remover.work(player, tile, tile, waytype)
+		if (err && !go_on) return err
+	}
+	return null
 }
 
 // An amount in 1/100 credits as text, such as "1,480,000 credits".

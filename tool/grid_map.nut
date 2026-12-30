@@ -2,10 +2,6 @@
 // roads, and where the cities are. grids.md describes the grid. The tools include this file after
 // shared.nut.
 
-// The places for the stops of a block, in block coordinates. They are roads in a block of
-// either direction and beside a train station, and no other block has them.
-block_marks <- [[3, 3], [9, 3], [3, 9], [9, 9]]
-
 // The key of a tile of the map, or of a block by its place in the grid.
 const KEY_STEP = 100000
 function map_key(x, y)
@@ -21,12 +17,12 @@ const NO_HEIGHT = -128
 // its 4 marks, and something in the way of the grid can take one.
 function is_grid_block(ox, oy)
 {
-	if (ox < 0 || oy < 0 || !square_x(ox + GRID_STEP, oy + GRID_STEP).is_valid()) {
+	if (ox < 0 || oy < 0 || !is_block_on_map(ox, oy)) {
 		return false
 	}
 	local tile = tile_x(0, 0, NO_HEIGHT)
 	local missing = false
-	foreach (mark in block_marks) {
+	foreach (mark in QUARTERS) {
 		tile.x = ox + mark[0]
 		tile.y = oy + mark[1]
 		if (tile.has_way(wt_road)) {
@@ -42,7 +38,7 @@ function is_grid_block(ox, oy)
 // The block has its roads.
 function block_road(ox, oy)
 {
-	foreach (mark in block_marks) {
+	foreach (mark in QUARTERS) {
 		local x = ox + mark[0]
 		local y = oy + mark[1]
 		if (square_x(x, y).get_ground_tile().has_way(wt_road)) return { x = x, y = y }

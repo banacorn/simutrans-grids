@@ -1,3 +1,4 @@
 build/
 script-exec-*.log
 squirrel_types_ai.awk
+workshop/node_modules/

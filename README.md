@@ -21,7 +21,7 @@ tool/<name>/tool.nut          a tool's script
 tool/<name>/description.tab   a tool's settings: title, tooltip, type, menu, icon
 icons/                        icon images and their makeobj definition (*.dat)
 scripts/                      install, build and test scripts
-workshop/                     files for the pakset on the Steam Workshop
+workshop/                     files for the pakset on the Steam Workshop, and the npm packages of its release
 tests/<name>/scenario.nut     an in-game test scenario, with its own map
 tests/helpers.nut             the helpers that the scenarios share
 benchmark/                    scenarios that measure the tools, and their results

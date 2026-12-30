@@ -76,12 +76,16 @@ class RunnerTest(unittest.TestCase):
 
     def test_prints_nothing_about_killed_games(self):
         # With a slow kill program, bash always notices the dead game before the runner waits for it.
+        # Bash reads BASH_ENV before the runner, and then uses the program and not its own kill.
         kill = self.repo / "bin/kill"
         kill.parent.mkdir()
         kill.write_text('#!/bin/bash\n/bin/kill "$@"\nsleep 0.2\n')
         kill.chmod(0o755)
+        no_builtin = self.repo / "bin/no-builtin-kill"
+        no_builtin.write_text("enable -n kill\n")
         self.scenario("quick", PASS + "exec sleep 5\n")
-        runner = self.start("tests", env={"PATH": f"{kill.parent}:{os.environ['PATH']}"}, stderr=subprocess.PIPE)
+        runner = self.start("tests", stderr=subprocess.PIPE,
+                            env={"PATH": f"{kill.parent}:{os.environ['PATH']}", "BASH_ENV": str(no_builtin)})
         output, errors = runner.communicate()
         self.assertEqual((runner.returncode, output, errors), (0, "ok: quick\n", ""))
 

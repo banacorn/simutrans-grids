@@ -763,20 +763,13 @@ function reached_roads(block, keys, centers = null)
 	return { roads = roads, reached = reached }
 }
 
-// The keys of the cheapest chain from the pieces with these keys to one of the goals, with
-// the goal as the last one, or null if there is no way.
+// The keys of the cheapest chain from the pieces in tree to one of the goals, with the goal as
+// the last one, or null if there is no way. tree holds the pieces as bits in four words, like
+// block.free.
 //
 // The search goes over the tiles in the order of their price, counted in pieces on roads.
 // A piece on land costs as much as some of them, so the search comes to it as many steps
 // later.
-function find_chain(block, keys, goals, diagonal = false, shared = null)
-{
-	local tree = array(WORDS, 0)
-	foreach (key in keys) tree[key / WORD] = tree[key / WORD] | 1 << key % WORD
-	return chain_from_tree(block, tree, goals, diagonal, shared)
-}
-
-// The tree is already packed into the same four words as block.free.
 function chain_from_tree(block, tree, goals, diagonal, shared)
 {
 	// Literal array indices cost a load on each use in Squirrel.

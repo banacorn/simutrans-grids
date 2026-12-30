@@ -73,8 +73,8 @@ function takes_good(desc, good)
 	return desc.enables_freight()
 }
 
-// The stop with the next higher capacity that can replace this one now, or null. It takes all that
-// this one takes. Of several with the same capacity, it is the cheapest one.
+// The cheapest stop with a higher capacity that can replace this one now, or null. It takes all that
+// this one takes. Of several with the same price, it is the one with the lowest capacity.
 function next_kind(desc, underground)
 {
 	local kinds = []
@@ -92,8 +92,8 @@ function next_kind(desc, underground)
 			|| !(underground ? kind.can_be_built_underground() : kind.can_be_built_aboveground())) {
 			continue
 		}
-		if (best == null || kind.get_capacity() < best.get_capacity()
-			|| (kind.get_capacity() == best.get_capacity() && kind.get_cost() < best.get_cost())) {
+		if (best == null || kind.get_cost() < best.get_cost()
+			|| (kind.get_cost() == best.get_cost() && kind.get_capacity() < best.get_capacity())) {
 			best = kind
 		}
 	}

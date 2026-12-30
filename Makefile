@@ -7,9 +7,11 @@ ICONS_PAK := build/grids-icons.pak
 GAME := build/simutrans
 GAME_DIR := build/game
 PAKSET_URL := https://github.com/Flemmbrav/Pak192.Comic/releases/download/V0.7.2/pak192-comic.zip
+PAKSET_SHA256 := eb9d0d4c0b791fc40b41b5b476bee57f4f29dd56147af869f723e18a11ed9b5b
 
 SERVERSET := build/serverset
 SERVERSET_URL := https://github.com/Flemmbrav/Pak192.Comic/releases/download/V0.7.2/pak192.comic-serverset.zip
+SERVERSET_SHA256 := 0551dfc1c5cb9a89eb7db1355c99bb62f045956d16267ca53284eefafed529ed
 PAKSET := build/workshop/pak192.comic-grids
 
 .DEFAULT_GOAL := all
@@ -49,6 +51,7 @@ $(GAME_DIR): | $(SRC)
 	rm -rf build/game.part
 	mkdir -p build/game.part
 	curl -fL -o build/pak192-comic.zip $(PAKSET_URL)
+	echo "$(PAKSET_SHA256)  build/pak192-comic.zip" | shasum -a 256 -c -
 	cp -R $(SRC)/simutrans/. build/game.part/
 	unzip -q build/pak192-comic.zip -d build/game.part
 	rm build/pak192-comic.zip
@@ -59,6 +62,7 @@ $(SERVERSET):
 	rm -rf build/serverset.part
 	mkdir -p build/serverset.part
 	curl -fL -o build/pak192.comic-serverset.zip $(SERVERSET_URL)
+	echo "$(SERVERSET_SHA256)  build/pak192.comic-serverset.zip" | shasum -a 256 -c -
 	unzip -q build/pak192.comic-serverset.zip -d build/serverset.part
 	rm build/pak192.comic-serverset.zip
 	mv build/serverset.part/pak192.comic-serverset $(SERVERSET)
@@ -91,7 +95,9 @@ check: all
 	@python3 -B scripts/test_install.py
 	@python3 -B scripts/test_runner.py
 	@python3 -B scripts/test_pakset.py
+	@python3 -B scripts/test_downloads.py
 	@python3 -B scripts/test_workshop_item.py
+	@python3 -B scripts/test_workflows.py
 
 test: all $(GAME) | $(GAME_DIR)
 	scripts/test.sh $(GAME) $(GAME_DIR)

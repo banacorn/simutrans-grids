@@ -19,7 +19,7 @@ jobs:
       first: ${{ steps.item.outputs.first }}
       id: ${{ steps.upload.outputs.id }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - run: sudo apt-get update && sudo apt-get install -y libpng-dev libbz2-dev lib32gcc-s1
       - run: make pakset
       - name: Describe the item
@@ -61,8 +61,12 @@ jobs:
     if: needs.upload.outputs.first == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: workshop
     steps:
-      - run: npm install --no-save --ignore-scripts semantic-release-steam@3.2.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: npm ci --ignore-scripts
       - name: Set the tag (approve the sign-in in the Steam app on your phone)
         shell: bash
         env:

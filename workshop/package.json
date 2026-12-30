@@ -1,0 +1,6 @@
+{
+  "private": true,
+  "dependencies": {
+    "semantic-release-steam": "3.2.0"
+  }
+}

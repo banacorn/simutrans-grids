@@ -63,79 +63,62 @@ function pick_same_stop(name)
 	return pick_stop(names)
 }
 
+// Whether the stop can stand on a road that goes on. A terminus cannot.
+function is_through_stop(desc)
+{
+	return !desc.is_terminus() && desc.can_be_built_aboveground()
+}
+
 // The cheapest stop for passengers that can be built now on a road that goes on, or null.
 function pick_any_stop()
 {
-	local best = null
-	foreach (desc in building_desc_x.get_available_stations(building_desc_x.station, wt_road, good_desc_x.passenger)) {
-		if (!desc.is_terminus() && desc.can_be_built_aboveground() && (best == null || desc.get_cost() < best.get_cost())) {
-			best = desc
-		}
-	}
-	return best
+	return cheapest_building(building_desc_x.get_available_stations(building_desc_x.station, wt_road,
+		good_desc_x.passenger), is_through_stop)
 }
 
 // Available buildings depend on the timeline month, or stay fixed
 // without a timeline. Cache descriptors only, never tiles or stations.
-road_month <- null
-extension_month <- null
-temporary_road <- null
-temporary_extension <- null
+temporary_month <- null
+temporary_pieces <- {}
 
-// The cheapest stop that can be built on a road now. It is only for temporary pieces, so
-// it does not matter what it is for or how much fits in. A terminus cannot stand on a
-// road that goes on.
-function pick_road_piece()
+// The cheapest building of this type for which fits(building) holds, for a temporary piece of
+// station, or null. It does not matter what a piece is for or how much fits in.
+function pick_temporary(type, waytype, fits)
 {
 	local month = world.use_timeline() ? world.get_time().raw : -1
-	if (road_month == month) return temporary_road
+	if (temporary_month != month) {
+		temporary_month = month
+		temporary_pieces = {}
+	}
+	if (type in temporary_pieces) return temporary_pieces[type]
 	local best = null
 	foreach (good in good_desc_list_x()) {
-		local group = good.get_catg_index()
-		foreach (desc in building_desc_x.get_available_stations(building_desc_x.station, wt_road, good)) {
-			if (!desc.is_terminus() && desc.can_be_built_aboveground() && (best == null || desc.get_cost() < best.get_cost())) {
-				best = desc
-			}
-		}
-		if (group > 1) {
-			break
-		}
+		best = cheapest_building(building_desc_x.get_available_stations(type, waytype, good), fits, best)
+		// 0 is passengers, 1 is mail, and all others use the same buildings
+		if (good.get_catg_index() > 1) break
 	}
-	road_month = month
-	temporary_road = best
+	temporary_pieces[type] <- best
 	return best
 }
 
-// The ground of the tile with this key.
-function tile_of(block, key)
+// The cheapest stop that can be built on a road now.
+function pick_road_piece()
 {
-	return square_x(block.ox + key % ROW - 1, block.oy + key / ROW - 1).get_ground_tile()
+	return pick_temporary(building_desc_x.station, wt_road, is_through_stop)
 }
 
 // The cheapest building of one tile that can extend a station now, or null. Freight
 // ones are the cheapest in pak192.comic.
 function pick_extension()
 {
-	local month = world.use_timeline() ? world.get_time().raw : -1
-	if (extension_month == month) return temporary_extension
-	local best = null
-	foreach (good in good_desc_list_x()) {
-		// 0 is passengers, 1 is mail, and all others use the same buildings
-		local group = good.get_catg_index()
-		foreach (desc in building_desc_x.get_available_stations(building_desc_x.station_extension, wt_all, good)) {
-			local size = desc.get_size(0)
-			if (size.x == 1 && size.y == 1 && desc.can_be_built_aboveground()
-				&& (best == null || desc.get_cost() < best.get_cost())) {
-				best = desc
-			}
-		}
-		if (group > 1) {
-			break
-		}
-	}
-	extension_month = month
-	temporary_extension = best
-	return best
+	return pick_temporary(building_desc_x.station_extension, wt_all,
+		@(desc) is_one_tile(desc) && desc.can_be_built_aboveground())
+}
+
+// The ground of the tile with this key.
+function tile_of(block, key)
+{
+	return square_x(block.ox + key % ROW - 1, block.oy + key / ROW - 1).get_ground_tile()
 }
 
 // Any combination of directions on a single axis is straight.

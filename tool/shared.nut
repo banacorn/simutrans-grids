@@ -309,6 +309,23 @@ function pick_way(waytype, preferred)
 	return slowest
 }
 
+// Whether the building stands on a single tile.
+function is_one_tile(desc)
+{
+	local size = desc.get_size(0)
+	return size.x == 1 && size.y == 1
+}
+
+// The cheapest of these buildings for which fits(building) holds, and of the building best, if it is
+// not null. Of several that cost the same, it is the first one. Returns null if there is none.
+function cheapest_building(descs, fits, best = null)
+{
+	foreach (desc in descs) {
+		if (fits(desc) && (best == null || desc.get_cost() < best.get_cost())) best = desc
+	}
+	return best
+}
+
 // What laying this road on the tile with this key costs, as the game charges it, in
 // 1/100 credits. current holds the road on each tile, and is updated. keep_faster says
 // whether a faster road stays.

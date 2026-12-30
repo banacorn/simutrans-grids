@@ -175,14 +175,8 @@ function choose_rail()
 // or why there is none.
 function pick_platform()
 {
-	local best = null
-	foreach (desc in building_desc_x.get_available_stations(building_desc_x.station, wt_rail, good_desc_x.passenger)) {
-		local size = desc.get_size(0)
-		if (!desc.is_terminus() && desc.can_be_built_aboveground() && size.x == 1 && size.y == 1
-			&& (best == null || desc.get_cost() < best.get_cost())) {
-			best = desc
-		}
-	}
+	local best = cheapest_building(building_desc_x.get_available_stations(building_desc_x.station, wt_rail,
+		good_desc_x.passenger), @(desc) !desc.is_terminus() && desc.can_be_built_aboveground() && is_one_tile(desc))
 	return best != null ? best : "No platform for a train station can be built now"
 }
 

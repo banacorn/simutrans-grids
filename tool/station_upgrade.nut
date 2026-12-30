@@ -127,8 +127,9 @@ function design_upgrade(player, ox, oy)
 function plan_upgrade(player, ox, oy)
 {
 	local plan = design_upgrade(player, ox, oy)
-	// Player 1 is public, and the game does not limit its money.
-	if (plan == null || player.nr == 1 || plan.cost <= player.get_current_net_wealth()) {
+	// Player 1 is public, and the game does not limit its money. An upgrade can also pay money back,
+	// and then a player in debt can make it.
+	if (plan == null || player.nr == 1 || plan.cost <= 0 || plan.cost <= player.get_current_net_wealth()) {
 		return plan
 	}
 	return "Not enough money: the station upgrade costs " + credits_text(plan.cost)

@@ -2,8 +2,10 @@
 
 import os
 import shutil
+import signal
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 
@@ -25,6 +27,14 @@ source "$USER_DIR/addons/pak192.comic/scenario/$NAME/scenario.nut"
 """
 PASS = "echo 'All grid tests passed.' >&2\n"
 FAIL = "printf 'Script: Error:\\t%s\\n' \"$NAME is broken\" '</error>' >&2\nsleep 5\n"
+
+
+def is_alive(pid):
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    return True
 
 
 class RunnerTest(unittest.TestCase):
@@ -77,6 +87,41 @@ class RunnerTest(unittest.TestCase):
             "ok: b_passes",
             "FAIL: c_fails", "Script: Error:\tc_fails is broken", "Script: Error:\t</error>",
         ]), "failed: toolbar, a_fails, c_fails"))
+
+    def test_runs_four_at_a_time(self):
+        names = ["a", "b", "c", "d", "e"]
+        for name in names:
+            self.scenario(name, 'echo "start $USER_DIR" >> "$EVENTS"\nsleep 1\necho end >> "$EVENTS"\n' + PASS)
+        runner = self.start("tests")
+        runner.communicate()
+        running = most = 0
+        folders = []
+        for event, *folder in map(str.split, self.events()):
+            running += 1 if event == "start" else -1
+            most = max(most, running)
+            folders += folder
+        self.assertEqual((runner.returncode, most, sorted(folders)),
+                         (0, 4, [f"{self.repo}/build/test-user/{name}/" for name in names]))
+
+    def test_ctrl_c_stops_all_games(self):
+        for name in ("a", "b", "c", "d", "e"):
+            self.scenario(name, 'echo $$ >> "$EVENTS"\nsleep 30\n')
+        # A shell cannot trap a signal that was ignored when it started.
+        runner = self.start("tests", preexec_fn=lambda: signal.signal(signal.SIGINT, signal.SIG_DFL))
+        deadline = time.monotonic() + 5
+        while len(self.events()) < 4 and time.monotonic() < deadline:
+            time.sleep(0.05)
+        runner.send_signal(signal.SIGINT)
+        try:
+            runner.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            runner.kill()
+            runner.communicate()
+        games = [int(pid) for pid in self.events()]
+        alive = [pid for pid in games if is_alive(pid)]
+        for pid in alive:
+            os.kill(pid, signal.SIGKILL)
+        self.assertEqual((runner.returncode, len(games), alive), (130, 4, []))
 
 
 if __name__ == "__main__":

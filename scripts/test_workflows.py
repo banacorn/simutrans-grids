@@ -13,7 +13,7 @@ class WorkflowsTest(unittest.TestCase):
 
     def test_actions(self):
         """Each action is pinned to a commit, because a tag can move to other code."""
-        actions = re.findall(r"\buses: (\S+)", self.text)
+        actions = re.findall(r"\buses:\s+(\S+)", self.text)
         self.assertEqual([action for action in actions
                           if not action.startswith("./") and not re.search(r"@[0-9a-f]{40}$", action)], [])
 

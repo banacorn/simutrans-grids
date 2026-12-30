@@ -41,6 +41,7 @@ Requirements: a C++ compiler (Apple clang, or g++ on Linux), `make`, `pkg-config
 |---|---|
 | `make` | Fetches the Simutrans 125.0.1 source into `build/` if missing, builds `makeobj`, and compiles the icon pak. |
 | `make pakset` | Builds `build/workshop/pak192.comic-grids`: pak192.comic 0.7.2 as Steam ships it, with the tools and the Grids toolbar in it. The first run downloads the pakset (173 MB). |
+| `make lint` | Checks the shell scripts with `shellcheck` and the GitHub workflows with `actionlint`. It needs both programs: `brew install shellcheck actionlint`. |
 | `make check` | Checks the build output, the toolbar script, the installer, the test runner and the pakset script by exact comparison. The scripts run on a temporary folder. |
 | `make install` | Links the tools and the icon pak into the user addons folder and adds the Grids toolbar. Safe to run again. |
 | `make uninstall` | Removes the links and restores `menuconf.tab` from its backup. |
@@ -49,7 +50,7 @@ Requirements: a C++ compiler (Apple clang, or g++ on Linux), `make`, `pkg-config
 | `make benchmark` | Measures credits and script operations per click on 18 blocks for the grid and the stop tool, 36 for the station tool, 18 clicks of the two border post tools for a block, and 7 clicks of the bus line tool. Grid results go to `benchmark/grid-results.txt`, stop results to `benchmark/results.txt`, station results to `benchmark/station-results.txt`, border post results to `benchmark/post-results.txt` and bus line results to `benchmark/line-results.txt`. Run it after a change to one of these tools so `git diff` shows what got cheaper or dearer. It uses the same game as `make test`, and takes a few seconds. |
 | `make test-steam` | Runs the same scenarios in the Steam game, one at a time. A game window opens for a few seconds per scenario. |
 
-GitHub runs `make check`, `make test`, `make benchmark` and `make test-pakset` on every push to a branch other than `master` (`.github/workflows/test.yml`). On `master` it only builds, to fill the cache of the game and the paksets that all branches use. The run fails if the benchmark results in git do not match, so commit the new results with the change to the tool. A failed run keeps the logs of the games as the artifact `test-logs`.
+GitHub runs `make lint`, `make check`, `make test`, `make benchmark` and `make test-pakset` on every push to a branch other than `master` (`.github/workflows/test.yml`). On `master` it only builds, to fill the cache of the game and the paksets that all branches use. The run fails if the benchmark results in git do not match, so commit the new results with the change to the tool. A failed run keeps the logs of the games as the artifact `test-logs`.
 
 ### Releasing
 

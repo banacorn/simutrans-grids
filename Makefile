@@ -13,7 +13,7 @@ SERVERSET_URL := https://github.com/Flemmbrav/Pak192.Comic/releases/download/V0.
 PAKSET := build/workshop/pak192.comic-grids
 
 .DEFAULT_GOAL := all
-.PHONY: all pakset check test test-pakset test-steam benchmark install uninstall
+.PHONY: all pakset lint check test test-pakset test-steam benchmark install uninstall
 
 all: $(MAKEOBJ) $(ICONS_PAK)
 
@@ -70,6 +70,11 @@ pakset: all | $(SERVERSET)
 
 $(ICONS_PAK): icons/grids-icons.dat icons/grids.png $(MAKEOBJ)
 	$(MAKEOBJ) pak192 $@ icons/grids-icons.dat
+
+# actionlint also runs shellcheck on the scripts inside the workflows.
+lint:
+	shellcheck scripts/*.sh
+	actionlint
 
 check: all
 	@expected="Makeobj version $$(sed -n 's/^#define MAKEOBJ_VERSION "\(.*\)"$$/\1/p' $(SRC)/src/simutrans/simversion.h) for Simutrans $(SIMUTRANS_TAG) and higher"; \

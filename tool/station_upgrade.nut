@@ -108,12 +108,23 @@ function station_upgrades(player, halt)
 	return upgrades
 }
 
-// The upgrades of all congested stations in the block at (ox,oy), or null if there are none.
+// Work out the upgrades of all congested stations in the block at (ox,oy). Returns null if there are
+// none, or a message for the news line if the player does not have the money for all of them.
 function plan_upgrade(player, ox, oy)
 {
 	local upgrades = []
 	foreach (halt in congested_stations(player, ox, oy)) upgrades.extend(station_upgrades(player, halt))
-	return upgrades.len() > 0 ? { upgrades = upgrades } : null
+	if (upgrades.len() == 0) {
+		return null
+	}
+	// In 1/100 credits. The game takes off half the price of the old stop.
+	local cost = 0
+	foreach (upgrade in upgrades) cost += upgrade.kind.get_cost() - upgrade.old.get_cost() / 2
+	// Player 1 is public, and the game does not limit its money.
+	if (player.nr != 1 && cost > player.get_current_net_wealth()) {
+		return "Not enough money: the station upgrade costs " + credits_text(cost)
+	}
+	return { upgrades = upgrades }
 }
 
 // Script operations for the setup, and for each stop.

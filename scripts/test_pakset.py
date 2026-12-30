@@ -18,6 +18,7 @@ FROM_REPO = {
         "tool/grid_block.nut",
         "tool/grid_map.nut",
         "tool/post_ring.nut",
+        "tool/shared.nut",
         "tool/station_block.nut",
         "tool/stop_block.nut",
         "tool/grid_block_posts/description.tab",

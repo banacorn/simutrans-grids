@@ -288,7 +288,7 @@ This script puts a mark after each part of the tool. It stops with an error if t
 import sys
 text = open(sys.argv[1]).read()
 marks = [
-    ("\t\tlocal received = received_operations()\n", "start"),
+    ("\t\tprepare_direction(ox, oy, keys)\n\t\tlocal road", "start"),
     ("\tlocal land = read_block(player, ox, oy)\n", "choose the road"),
     ("\tland.freed <- []\n", "read the block"),
     ("\t\tlocal heights = choose_heights(land, limits)\n", "fixed tiles"),

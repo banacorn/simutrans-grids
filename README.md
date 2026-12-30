@@ -7,7 +7,8 @@ A private Simutrans mod made of scripted tools, for Simutrans 125.0.1 from Steam
 ## Layout
 
 ```
-tool/grid_block.nut           the grid logic that the tools share
+tool/shared.nut               the helpers that all tools share
+tool/grid_block.nut           the logic of the road tool of a block
 tool/stop_block.nut           the logic of the stop tool
 tool/station_block.nut        the logic of the train station tool
 tool/grid_map.nut             the facts about the map that the border post and bus line tools share

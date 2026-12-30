@@ -1,31 +1,8 @@
-// Builds one block of the grid. grids.md describes the layout.
-// Shared by the grid tools: each tool.nut includes this file.
-
-// Neighbouring blocks share their outer road, so blocks repeat every 12 tiles.
-const GRID_STEP = 12
+// Builds the roads of one block of the grid. grids.md describes the layout.
+// tool/grid_roads/tool.nut includes this file after shared.nut.
 
 grid_road_xs <- [0, 6, 12]
 grid_road_ys <- [0, 3, 6, 9, 12]
-
-// The two rows of platforms of a train station run from 2 to 10, on these columns. Turned,
-// x and y are swapped.
-station_platform_columns <- [4, 8]
-
-// The game refuses to set a tile's slope if the tile then differs by more levels
-// than this from a tile to the north, east, south or west.
-const MAX_CLIFF = 4
-
-// More levels than any two tiles of a map are apart.
-const NO_LIMIT = 1000
-
-// The tiles of a block and of the ring of tiles around it, in one row.
-const ROW = 15
-
-// The key of a tile of the block, or of the ring of tiles around it.
-function tile_key(x, y)
-{
-	return (y + 1) * ROW + x + 1
-}
 
 // Facts about the grid that are the same for every block. prepare_grid works them
 // out on the first click for each direction of the grid, because the game cannot pause a script while it loads.
@@ -358,89 +335,6 @@ function leave_gaps(blocked, outward = {})
 	return null
 }
 
-// The objects that can be on a road tile without being in the way: always if true,
-// and only where no stop goes if false. The tool that removes the temporary stops would
-// remove a sign first. Everything that is not listed is in the way, so that nothing can
-// be forgotten.
-harmless_objects <- {
-	[mo_tree] = true,
-	[mo_groundobj] = true,
-	[mo_moving_object] = true,
-	[mo_pedestrian] = true,
-	[mo_city_car] = true,
-	[mo_car] = true,
-	[mo_cloud] = true,
-	[mo_pointer] = true,
-	[mo_roadsign] = false,
-	[mo_signal] = false,
-	[mo_wayobj] = false
-}
-
-// The name of the border posts of pak192.comic, which the game treats as a kind of track.
-const POSTS_NAME = "posts"
-
-// Whether the tile has border posts of the player.
-function has_own_posts(player, tile)
-{
-	local way = tile.get_way(wt_rail)
-	if (way == null || way.get_desc().get_name() != POSTS_NAME) {
-		return false
-	}
-	local owner = way.get_owner()
-	return owner != null && owner.is_valid() && owner.nr == player.nr
-}
-
-// What else can be on a tile with border posts, besides the harmless objects, because the way
-// remover of the game takes the posts and leaves it. An aircraft is there while it flies over.
-kept_over_posts <- {
-	[mo_way] = true,
-	[mo_powerline] = true,
-	[mo_pillar] = true,
-	[mo_airplane] = true
-}
-
-// Whether the tile has border posts of the player with nothing built on them. The way remover
-// of the game would also take a station, a signal or an overhead wire. It leaves a marker, but
-// it refuses a tile with a marker of another player.
-function has_loose_posts(player, tile)
-{
-	if (!has_own_posts(player, tile)) {
-		return false
-	}
-	foreach (object in tile.get_objects()) {
-		local type = object.get_type()
-		if (type == mo_label) {
-			// Player 1 is the public player, who may remove everything.
-			if (player.nr != 1 && object.get_owner().nr != player.nr) return false
-		}
-		else if (!(type in kept_over_posts) && (!(type in harmless_objects) || !harmless_objects[type])) return false
-	}
-	return true
-}
-
-// Whether the tile can get posts. A marker is not in their way, and a city would remove it.
-// Whatever else is on a tile stays, and keeps the city from building there too, or is the
-// city's already.
-function is_free(tile)
-{
-	if (tile.is_water()) {
-		return false
-	}
-	foreach (object in tile.get_objects()) {
-		local type = object.get_type()
-		if (type != mo_label && (!(type in harmless_objects) || !harmless_objects[type])) return false
-	}
-	return true
-}
-
-// Whether the tile (x,y) is at the edge of the map. The game does not reshape it, and no city
-// builds there.
-function is_map_edge(x, y)
-{
-	local size = world.get_size()
-	return x == 0 || y == 0 || x == size.x - 1 || y == size.y - 1
-}
-
 // Add the tiles between the roads of the block at (ox,oy) that have border posts of the player
 // with nothing built on them to the list posts. Every click does this, so it is written for few
 // script operations.
@@ -463,67 +357,11 @@ function add_slot_posts(player, ox, oy, posts)
 	}
 }
 
-// What something on a road tile keeps the game from building there.
-const NO_STOP = 1
-const NO_ROAD = 2
-
-// Look for something in the way on a road tile of the block. kind is its entry in
-// grid_kinds, and gets_stop says whether a stop goes there too. Returns NO_ROAD, NO_STOP
-// if only a stop cannot be built, or 0.
-function find_obstacle(player, tile, kind, gets_stop = false)
-{
-	local along = kind.vertical ? dir.northsouth : dir.eastwest
-	local dirs = tile.get_way_dirs(wt_road)
-	// A stop cannot be built on a junction.
-	local found = gets_stop && (dirs & ~along) != 0 ? NO_STOP : 0
-	foreach (object in tile.get_objects()) {
-		local type = object.get_type()
-		if (type in harmless_objects) {
-			if (gets_stop && !harmless_objects[type]) found = NO_STOP
-			continue
-		}
-		if (type == mo_way && object.get_waytype() == wt_road) {
-			// A stop cannot be built on another company's road. Player 1 is the
-			// public player.
-			local owner = object.get_owner()
-			if (gets_stop && owner.is_valid() && owner.nr != player.nr && owner.nr != 1) {
-				found = NO_STOP
-			}
-			continue
-		}
-		// another way, if the road already crosses it
-		if ((type == mo_way || type == mo_crossing) && !kind.junction && dirs == along
-			&& tile.find_object(mo_crossing) != null) {
-			if (gets_stop) found = NO_STOP
-			continue
-		}
-		// the player's own stop, if the road already goes straight through it
-		if (type == mo_building && !kind.junction && dirs == along && tile.get_halt() != null
-			&& object.get_owner().nr == player.nr) {
-			if (gets_stop) found = NO_STOP
-			continue
-		}
-		return NO_ROAD
-	}
-	return found
-}
-
-// The reason for a block that cannot be built if the news line shows none. The game also
-// gives this one if it refuses something without a reason.
-const SILENT = ""
-
 // How many levels more than the way height clearance a bridge or tunnel has to be
 // below or above a road tile. They are a little generous, because slopes take up
 // height too.
 const CLEAR_BELOW = 2
 const CLEAR_ABOVE = 1
-
-// Both square queries use only x and y. Share those coordinates with the
-// object iterator, setting z to the ground height before iterating.
-class road_square_x extends tile_object_list_x {
-	get_ground_tile = square_x.get_ground_tile
-	get_tile_at_height = square_x.get_tile_at_height
-}
 
 // Read the road tiles of the block. read_neighbours reads the rest, if it is needed.
 // ox and oy are the map coordinates of the block's tile (0,0).
@@ -1117,102 +955,6 @@ function find_changes(land, heights, ox, oy)
 	return shapes
 }
 
-// Put the slope changes that give the tiles these shapes in an order that the game
-// accepts, without making them. shapes holds { key, z, slope }. Every tile goes as
-// far as its neighbours allow, and then waits for them. zs and slopes are updated to
-// the result.
-// Appends { key, slope, z, dz, count } to changes: set this slope count times, first
-// at the height z and then dz further each time.
-// Returns how often a slope is set, or null if the land is too steep.
-function order_changes(zs, slopes, shapes, changes)
-{
-	local total = 0
-	local east = 1
-	local south = ROW
-	local cliff = MAX_CLIFF
-	local flat = slope.flat
-	while (shapes.len() > 0) {
-		local unfinished = []
-		local before = total
-		foreach (shape in shapes) {
-			local key = shape.key
-			local goal = shape.z
-			// A tile at the edge of the map never changes, so there are always four
-			// neighbours. "least" and "most" are what they allow.
-			local lowest = zs[key - south]
-			local highest = lowest
-			local z = zs[key - east]
-			if (z < lowest) lowest = z
-			else if (z > highest) highest = z
-			z = zs[key + east]
-			if (z < lowest) lowest = z
-			else if (z > highest) highest = z
-			z = zs[key + south]
-			if (z < lowest) lowest = z
-			else if (z > highest) highest = z
-			local least = highest - cliff
-			local most = lowest + cliff
-
-			z = zs[key]
-			// A tilt or flattening at the current height needs just one command.
-			if (z == goal) {
-				local top = shape.slope == flat ? z : z + 1
-				if (top < least || top > most) {
-					unfinished.append(shape)
-					continue
-				}
-				shape.dz <- 0
-				shape.count <- 1
-				changes.append(shape)
-				slopes[key] = shape.slope
-				total++
-				continue
-			}
-			local tile_slope = slopes[key]
-			if (z > goal) {
-				// a sloped tile first becomes flat at its own height
-				local to = goal < least ? least : goal
-				if (tile_slope != flat && z >= least && z <= most) {
-					changes.append({ key = key, slope = slope.all_down_slope, z = z, dz = 0, count = 1 })
-					slopes[key] = tile_slope = flat
-					total++
-				}
-				if (tile_slope == flat && z > to && z - 1 <= most) {
-					changes.append({ key = key, slope = slope.all_down_slope, z = z, dz = -1, count = z - to })
-					total += z - to
-					zs[key] = z = to
-				}
-			}
-			else {
-				local to = goal > most ? most : goal
-				if (z < to && z + 1 >= least) {
-					changes.append({ key = key, slope = slope.all_up_slope, z = z, dz = 1, count = to - z })
-					total += to - z
-					slopes[key] = tile_slope = flat
-					zs[key] = z = to
-				}
-			}
-			local goal_slope = shape.slope
-			if (z == goal && tile_slope != goal_slope) {
-				local top = goal_slope == flat ? z : z + 1
-				if (top >= least && top <= most) {
-					changes.append({ key = key, slope = goal_slope, z = z, dz = 0, count = 1 })
-					slopes[key] = tile_slope = goal_slope
-					total++
-				}
-			}
-			if (z != goal || tile_slope != goal_slope) {
-				unfinished.append(shape)
-			}
-		}
-		if (total == before) {
-			return null
-		}
-		shapes = unfinished
-	}
-	return total
-}
-
 // The most that clearing a tile costs, in 1/100 credits. Scripts cannot read all of the
 // prices: the dearest stone in the pakset and 4 trees cost 140000.
 const CLEAR_TILE_COST = 200000
@@ -1284,58 +1026,6 @@ function plan_roads(road, roads)
 	return commands
 }
 
-// What laying this road on the tile with this key costs, as the game charges it, in
-// 1/100 credits. current holds the road on each tile, and is updated. keep_faster says
-// whether a faster road stays.
-function lay_cost(current, key, road, keep_faster)
-{
-	if (!(key in current)) {
-		current[key] <- road
-		return road.get_cost()
-	}
-	local old = current[key]
-	if (old.get_name() == road.get_name() || (keep_faster && old.get_topspeed() > road.get_topspeed())) {
-		return 0
-	}
-	current[key] = road
-	// replacing a road costs the price of the dearer one
-	return max(old.get_cost(), road.get_cost())
-}
-
-// The price of the dearest stone in the pakset, in 1/100 credits.
-const STONE_COST = 100000
-
-// The price of removing the trees and stones on the tile, in 1/100 credits.
-function clearing_cost(tile)
-{
-	local cost = 0
-	foreach (object in tile.get_objects()) {
-		local type = object.get_type()
-		if (type == mo_tree) {
-			cost += tree_desc_x.get_price()
-		}
-		else if (type == mo_groundobj || type == mo_moving_object) {
-			cost += STONE_COST
-		}
-	}
-	return cost
-}
-
-// The price of removing a stop, in 1/100 credits, which scripts cannot read. It is
-// cost_multiply_remove_haus in the pakset's simuconf.tab.
-const REMOVE_STOP_COST = 100000
-
-// The price of removing the border posts from the tiles, in 1/100 credits. The game takes as
-// much for that as for laying them.
-function posts_price(tiles)
-{
-	local price = 0
-	foreach (tile in tiles) {
-		price += tile.get_way(wt_rail).get_desc().get_cost()
-	}
-	return price
-}
-
 // About what building a planned block costs, in 1/100 credits. It looks at every
 // tile, so it is closer than block_cost, and not less than the real cost. It takes
 // too many operations for a click that builds.
@@ -1379,18 +1069,6 @@ function estimate_cost(plan)
 		}
 	}
 	return cost
-}
-
-// An amount in 1/100 credits as text, such as "1,480,000 credits".
-function credits_text(amount)
-{
-	local digits = "" + (amount + 50) / 100
-	local text = ""
-	while (digits.len() > 3) {
-		text = "," + digits.slice(-3) + text
-		digits = digits.slice(0, -3)
-	}
-	return digits + text + " credits"
 }
 
 // Work out everything that building a block needs, without changing the map.
@@ -1498,69 +1176,10 @@ function shape_block(player, ox, oy, road)
 	}
 }
 
-// The game pauses a script that has no operations left. When it continues a script
-// that has fewer than FULL_OPS, it adds 10000.
-const FULL_OPS = 40000
-
-// Allow for the check and setup, then each road command (including removals),
-// each call to set_slope, and each tile whose border posts go. A gap or a slower road
-// can split a line.
+// Allow for the check and setup, then each road command (including removals). A gap or
+// a slower road can split a line.
 const BUILD_OPS = 300
 const ROAD_OPS = 80
-const CHANGE_OPS = 35
-const POST_OPS = 12
-
-// Wait until at least FULL_OPS are saved up. While a tool is selected, the game
-// saves them up between two clicks, so this rarely has to wait.
-function save_operations()
-{
-	while (get_ops_remaining() < FULL_OPS) {
-		sleep()
-	}
-}
-
-// Save up almost 50000 operations, the most that the game gives.
-function wait_for_operations()
-{
-	save_operations()
-	// go just below the limit, to get 10000 more
-	while (get_ops_remaining() >= FULL_OPS) {
-	}
-	sleep()
-}
-
-// All operations that the script has got so far. This changes only when the game
-// pauses the script and adds some.
-function received_operations()
-{
-	return get_ops_total() + get_ops_remaining()
-}
-
-// Plan a click so that it can be built without a pause after the planning.
-// make_plan(last) returns the plan, a table, or anything else if the click builds nothing. last is
-// what it returned before a pause, or null. has_operations_for(plan) says whether enough operations
-// are left to build the plan.
-// Returns what make_plan returned last. Build it at once.
-function plan_in_one_go(make_plan, has_operations_for)
-{
-	local plan = null
-	local waited = false
-	while (true) {
-		// Nothing can change on the map while the script is not paused. So the plan
-		// is good if there was no pause since here.
-		local received = received_operations()
-		plan = make_plan(plan)
-		// Look for a pause last: one could come before has_operations_for, but not after
-		// it, because then enough operations are left.
-		// After waiting once, build in any case: the game then pauses the script while it builds.
-		if (((typeof plan != "table" || has_operations_for(plan)) && received_operations() == received) || waited) {
-			return plan
-		}
-		// Plan again with as many operations as possible.
-		wait_for_operations()
-		waited = true
-	}
-}
 
 // The road last built with the normal road tool.
 function default_road()
@@ -1684,61 +1303,6 @@ function choose_road(ox, oy)
 	return slowest != null ? slowest : "No road can be built on the ground now"
 }
 
-// The tiles that the last preview marked, or null.
-outline <- null
-
-// Whether the game may have removed the markers of the outline.
-outline_lost <- false
-
-// Put a marker on the tiles of the last preview. Only tools with
-// type=two_click have mark_tile. The game removes the markers at the next click, or when
-// the player chooses another tool.
-function mark_outline()
-{
-	foreach (tile in outline) {
-		mark_tile(tile)
-	}
-}
-
-// The game calls this when the player chooses the tool, after a click for which the
-// script was paused, and also when the player chooses another tool. It has just removed
-// all markers. Do not mark anything here: after another tool was chosen, it would stay.
-function init(player)
-{
-	outline_lost = true
-	return true
-}
-
-// Put the markers of the last preview back if the game has removed them.
-function restore_outline()
-{
-	if (outline_lost) {
-		outline_lost = false
-		if (outline != null) {
-			mark_outline()
-		}
-	}
-}
-
-// The game calls this all the time while the tool is selected.
-function step()
-{
-	restore_outline()
-}
-
-// The game asks this for every click. 1 means that one click is enough.
-function is_valid_pos(player, pos, start)
-{
-	return 1
-}
-
-// Show a text in the news line at the bottom of the screen. The game also puts it in
-// the list of messages, with the place.
-function show_news(player, text, pos)
-{
-	gui.add_message_at(player, text, pos)
-}
-
 // Mark the road tiles of the block, show in the news line about what the block
 // costs, and build nothing.
 // Returns null, or why the block cannot be built.
@@ -1762,19 +1326,6 @@ function preview_block(player, ox, oy)
 	local middle = square_x(ox + GRID_STEP / 2, oy + GRID_STEP / 2).get_ground_tile()
 	show_news(player, "Grid block: about " + credits_text(estimate_cost(plan)), middle)
 	return null
-}
-
-// Show in the news line why the block at (ox,oy) cannot be built, or nothing if the text
-// is null or SILENT. A tool never returns the text to the game, which would open a window
-// with it. The news has a place: the middle of the block, or the nearest tile to it on the map.
-function show_refusal(player, text, ox, oy)
-{
-	if (text != null && text != SILENT) {
-		local size = world.get_size()
-		local x = min(ox + GRID_STEP / 2, size.x - 1)
-		local y = min(oy + GRID_STEP / 2, size.y - 1)
-		show_news(player, text, square_x(x, y).get_ground_tile())
-	}
 }
 
 // The direction of the roads that fits the train station in the block at (ox,oy): true if they

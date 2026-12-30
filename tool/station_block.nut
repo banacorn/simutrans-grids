@@ -1,5 +1,5 @@
 // Lays a train station in one block of the grid. grids.md describes it.
-// tool/grid_station/tool.nut includes this file after grid_block.nut.
+// tool/grid_station/tool.nut includes this file after shared.nut.
 
 // The lines of track of the station, as [x, y, x, y] from one end to the other, in
 // block coordinates.
@@ -1024,7 +1024,7 @@ function do_work(player, pos, end, keys)
 }
 
 // The game calls this all the time while the tool is selected. Works the layouts out before the
-// first click needs them. This replaces the function of grid_block.nut.
+// first click needs them. This replaces the function of shared.nut.
 function step()
 {
 	restore_outline()

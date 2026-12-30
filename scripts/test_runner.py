@@ -58,11 +58,11 @@ class RunnerTest(unittest.TestCase):
         (self.repo / "tests" / name).mkdir()
         (self.repo / "tests" / name / "scenario.nut").write_text(script)
 
-    def start(self, *arguments, **options):
+    def start(self, *arguments, env=None, **options):
         """Start test.sh. With the argument "tests" it leaves out the toolbar check."""
         return subprocess.Popen([self.repo / "scripts/test.sh", "build/simutrans", "build/game", *arguments],
                                 cwd=self.repo, stdout=subprocess.PIPE, text=True,
-                                env={**os.environ, "EVENTS": str(self.events_file)}, **options)
+                                env={**os.environ, "EVENTS": str(self.events_file), **(env or {})}, **options)
 
     def events(self):
         """The lines that the scenarios wrote to $EVENTS."""
@@ -73,6 +73,17 @@ class RunnerTest(unittest.TestCase):
         runner = self.start("tests")
         output = runner.communicate()[0]
         self.assertEqual((runner.returncode, output, self.events()), (0, "ok: quick\n", []))
+
+    def test_prints_nothing_about_killed_games(self):
+        # With a slow kill program, bash always notices the dead game before the runner waits for it.
+        kill = self.repo / "bin/kill"
+        kill.parent.mkdir()
+        kill.write_text('#!/bin/bash\n/bin/kill "$@"\nsleep 0.2\n')
+        kill.chmod(0o755)
+        self.scenario("quick", PASS + "exec sleep 5\n")
+        runner = self.start("tests", env={"PATH": f"{kill.parent}:{os.environ['PATH']}"}, stderr=subprocess.PIPE)
+        output, errors = runner.communicate()
+        self.assertEqual((runner.returncode, output, errors), (0, "ok: quick\n", ""))
 
     def test_reports_every_failure(self):
         self.scenario("a_fails", FAIL)

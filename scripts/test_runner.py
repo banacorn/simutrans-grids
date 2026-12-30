@@ -104,7 +104,7 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual((runner.returncode, most, sorted(folders)),
                          (0, 4, [f"{self.repo}/build/test-user/{name}/" for name in names]))
 
-    def test_ctrl_c_stops_all_games(self):
+    def assert_ctrl_c_stops_all_games(self):
         for name in ("a", "b", "c", "d", "e"):
             self.scenario(name, 'echo $$ >> "$EVENTS"\nexec sleep 30\n')
         # A shell cannot trap a signal that was ignored when it started.
@@ -123,6 +123,17 @@ class RunnerTest(unittest.TestCase):
         for pid in alive:
             os.kill(pid, signal.SIGKILL)
         self.assertEqual((runner.returncode, len(games), alive), (130, 4, []))
+
+    def test_ctrl_c_stops_all_games(self):
+        self.assert_ctrl_c_stops_all_games()
+
+    def test_ctrl_c_stops_games_that_just_started(self):
+        # Make the moment longer in which the game runs and the runner does not know its PID.
+        script = self.repo / "scripts/test.sh"
+        text = script.read_text()
+        self.assertEqual(text.count("\tPID=$!\n"), 1)
+        script.write_text(text.replace("\tPID=$!\n", "\tsleep 5\n\tPID=$!\n"))
+        self.assert_ctrl_c_stops_all_games()
 
 
 if __name__ == "__main__":

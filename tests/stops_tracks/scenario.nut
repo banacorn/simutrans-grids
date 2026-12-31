@@ -9,14 +9,14 @@ scenario.short_description = "Grid tool tests: stops beside tracks"
 scenario.author = "grids"
 scenario.version = "1"
 
-// Lay the player's tracks between these points of the block at (left,top), as [x, y] in block coordinates.
-function build_track(left, top, points)
+// Lay tracks of the player between these points of the block at (left,top), as [x, y] in block coordinates.
+function build_track(left, top, points, player = pl)
 {
 	local rail = way_desc_x.get_available_ways(wt_rail, st_flat)[0]
 	for (local i = 1; i < points.len(); i++) {
 		local a = points[i - 1]
 		local b = points[i]
-		assert_equal(command_x.build_way(pl, ground(left + a[0], top + a[1]), ground(left + b[0], top + b[1]), rail, true), null, "track")
+		assert_equal(command_x.build_way(player, ground(left + a[0], top + a[1]), ground(left + b[0], top + b[1]), rail, true), null, "track")
 	}
 }
 
@@ -34,6 +34,15 @@ function add_stops(left, top, keys, stations, what)
 	assert_equal(block_stations(left, top), stations, what + ", stations")
 	local paid = (money - pl.get_current_net_wealth()) / 100
 	assert_equal(price, "null: Stops: about " + credits_text(100 * paid) + " (" + (left + 6) + "," + (top + 6) + ")", what + ", preview")
+}
+
+// Platforms cannot stand on the track of another company.
+function test_company_track()
+{
+	world.create_player(2, 1)
+	player_x(2).book_cash(100000000)
+	build_track(0, 0, [[0, 5], [12, 5]], player_x(2))
+	add_stops(0, 0, 0, " (3,3)(9,3)(3,9)(9,9)", "company track")
 }
 
 function test_two_tracks()
@@ -65,9 +74,18 @@ function test_bends()
 	add_stops(12, 12, 0, " (15,15)(21,15)(15,21)(21,21)", "bends")
 }
 
+// A diagonal track is all curves inside the block, so no platform can stand on it.
+function test_diagonal()
+{
+	local points = []
+	for (local i = -1; i < 13; i++) points.extend([[i, i], [i + 1, i]])
+	build_track(24, 24, points)
+	add_stops(24, 24, 0, " (33,27)(27,33)", "diagonal")
+}
+
 function start()
 {
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
-	run_tests([test_two_tracks, test_turned, test_bends])
+	run_tests([test_company_track, test_two_tracks, test_turned, test_diagonal, test_bends])
 }

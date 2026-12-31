@@ -210,7 +210,8 @@ function read_tiles(player, ox, oy)
 //   halts       the tiles with a station, as [key, the player's station or null, the station]
 //   busy_roads  the flat, straight road tiles with something else on them, or with a road of another
 //               company, as [key, tile, whether the road is vertical]. They are not in kinds yet
-//   tracks      the tiles with a track and no road, as [key, tile]. They are not in kinds yet either
+//   tracks      the tiles with a track, also those of busy_roads, as [key, tile]. They are not in kinds
+//               yet either
 //
 // This goes over every tile, so it is written for few script operations: the tiles
 // with nothing on them and the roads with nothing else on them need no closer look.
@@ -299,6 +300,7 @@ function scan_tiles(player, block)
 					}
 				}
 				busy_roads.append([key, tile, (dirs & north_south) != 0])
+				if (tile.has_way(rail_type)) tracks.append([key, tile])
 			}
 			else if (tile.find_object(building) != null && !tile.is_water() && !tile.has_ways() && tile.get_halt() == null) {
 				open_row = open_row | bit
@@ -391,7 +393,8 @@ function add_tracks(player, block, tracks)
 			local type = object.get_type()
 			if (type == mo_way ? object.get_waytype() == wt_rail : type == mo_wayobj || is_harmless(type)) continue
 			// the tool that removes the platform would remove a signal first
-			if (type == mo_signal || type == mo_roadsign || type == mo_train) {
+			if (type == mo_signal || type == mo_roadsign || type == mo_train || type == mo_crossing
+				|| (type == mo_way && object.get_waytype() == wt_road)) {
 				kind = OVER_TRACK
 				continue
 			}

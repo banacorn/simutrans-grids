@@ -790,6 +790,22 @@ function test_in_the_way()
 	remove_station(false)
 }
 
+// Water on a track tile, or the player's track across it, keeps the tool from building, without a
+// message.
+function test_blocked_track_tiles()
+{
+	make_pond(4, 5, 0)
+	assert_no_station(1, 1, null, "water on a track tile")
+	change_water(4, 5, "-1")
+	level_block()
+
+	// the track of the station goes north and south on (4,5)
+	local across = [[3, 5, 4, 5]]
+	build_tracks(across)
+	assert_no_station(1, 1, null, "track across a track tile")
+	remove_tracks(across)
+}
+
 // The station has exactly these signals, as signals() writes them, and all its platforms as
 // one station.
 function assert_signals(expected, turned, what)
@@ -1074,6 +1090,6 @@ function start()
 	// in 1/100 credits: enough for the stations of all tests
 	pl.book_cash(100000000000)
 	load_tool("grid_station")
-	run_tests([test_station, test_turned, test_slopes, test_ends, test_other_heights, test_left_out, test_steep, test_track, test_pauses, test_money, test_messages, test_in_the_way, test_below_zero, test_water,
+	run_tests([test_station, test_turned, test_slopes, test_ends, test_other_heights, test_left_out, test_steep, test_track, test_pauses, test_money, test_messages, test_in_the_way, test_blocked_track_tiles, test_below_zero, test_water,
 		test_public_player, test_signals, test_pre_signals, test_cheapest_height, test_slope_order, test_cliff_at_end, test_high_cliffs, test_tree_on_left_out_end, test_preview, test_road_in_the_way])
 }

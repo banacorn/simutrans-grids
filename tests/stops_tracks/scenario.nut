@@ -48,13 +48,16 @@ function add_stops(left, top, keys, stations, what)
 	return paid
 }
 
-// Platforms cannot stand on the track of another company. The chain goes past the signals on the
+// Platforms cannot stand on the track of another company, here with labels on it. The chain goes past the signals on the
 // player's own track, because an elevated platform costs more than one on the ground.
 function test_company_track()
 {
 	world.create_player(2, 1)
 	player_x(2).book_cash(100000000)
 	build_track(0, 0, [[0, 7], [12, 7]], player_x(2))
+	for (local x = 0; x <= 12; x++) {
+		assert_equal(label_x.create(ground(x, 7), player_x(2), "label"), null, "label")
+	}
 	build_track(0, 0, [[0, 5], [12, 5]])
 	build_signals(0, 0, [[1, 5], [2, 5], [3, 5], [4, 5], [5, 5], [6, 5], [7, 5]])
 	assert_equal(add_stops(0, 0, 0, " (3,3)(9,3)(3,9)(9,9)", "company track"), 39200, "company track, credits")

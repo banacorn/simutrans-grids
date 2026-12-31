@@ -358,6 +358,39 @@ function test_stop_on_outer_road()
 	}
 }
 
+// The only stop of the block at (24,0) is one that the player's buses cannot use for passengers, although
+// roads join it to the others. The line leaves the block out.
+function test_unusable_stops()
+{
+	set_limits(1, 1, 35, 11)
+	local name = town.get_name() + " Bus"
+	local assert_left_out = function(what) {
+		assert_equal(line_click(5, 5, what), "[" + name + ": 2 stops (6,6)]", what + ", news")
+		assert_equal(lines(), name + ": (3,3) (15,3)", what + ", lines")
+		remove_lines()
+	}
+	assert_equal(command_x.build_station(pl, ground(27, 3), building_desc_x("road_letter_box_1845")), null, "build a letter box")
+	assert_left_out("letter box")
+	assert_equal(command_x(tool_remover).work(pl, ground(27, 3)), null, "remove the letter box")
+
+	// a company can build a stop only on its own road
+	local company = player_x(2)
+	world.create_player(company.nr, 1)
+	company.book_cash(100000000000)
+	local road = ground(27, 3).get_way(wt_road).get_desc()
+	local stop = ground(15, 3).find_object(mo_building).get_desc()
+	remove_road(27, 3)
+	assert_equal(command_x.build_way(company, ground(26, 3), ground(28, 3), road, true), null, "road of the company")
+	assert_equal(command_x.build_station(company, ground(27, 3), stop), null, "stop of the company")
+	assert_equal(ground(27, 3).get_halt().get_owner().nr, company.nr, "owner of the stop")
+	assert_left_out("stop of a company")
+
+	assert_equal(command_x(tool_remover).work(company, ground(27, 3)), null, "remove the stop of the company")
+	assert_equal(command_x(tool_remover).work(company, ground(27, 3)), null, "remove the road of the company")
+	assert_equal(command_x.build_way(pl, ground(26, 3), ground(28, 3), road, true), null, "road of the player again")
+	assert_equal(ground(27, 3).get_way(wt_road).get_owner().nr, pl.nr, "owner of the road")
+}
+
 // The only stop of the block at (24,0) is a platform on tram tracks in the road.
 function test_tram_platform()
 {
@@ -567,5 +600,5 @@ function start()
 	}
 	load_tool("grid_bus_line")
 	run_tests([test_new_line, test_limits_on_outer_road, test_loop, test_update, test_changed_line, test_removed_station, test_preview, test_few_operations_stops, test_few_operations_click, test_few_operations_roads, test_one_loop, test_road_leaves_area,
-		test_stop_on_outer_road, test_tram_platform, test_bridge, test_cut_off, test_few_operations_cut_off, test_private_road, test_detour, test_many_stops, test_large_station, test_long_line])
+		test_unusable_stops, test_stop_on_outer_road, test_tram_platform, test_bridge, test_cut_off, test_few_operations_cut_off, test_private_road, test_detour, test_many_stops, test_large_station, test_long_line])
 }

@@ -770,6 +770,13 @@ function test_in_the_way()
 	remove_signals()
 	remove_way(5, 1, 5, 3, wt_rail)
 
+	// the station has no signal in the middle of its tracks
+	assert_equal(command_x.build_way(pl, at(5, 5), at(5, 7), rail, true), null, "rail for a signal in the middle")
+	assert_equal(command_x.build_sign_at(pl, at(5, 6), sign_desc_x(SIGNAL)), null, "signal in the middle")
+	assert_no_station(1, 1, null, "signal in the middle of a track")
+	remove_signals()
+	remove_way(5, 5, 5, 7, wt_rail)
+
 	assert_equal(command_x.build_road(pl, at(3, 1), at(3, 3), road, true, true), null, "road for a stop")
 	assert_equal(command_x.build_station(pl, at(3, 2), building_desc_x("road_busstop1845medium_post")), null, "stop")
 	assert_no_station(1, 1, null, "stop next to a platform")
@@ -788,6 +795,22 @@ function test_in_the_way()
 	assert_equal(buildings(), platform_buildings(false), "next block, platforms")
 	remove_way(5, -3, 5, 0, wt_rail)
 	remove_station(false)
+}
+
+// Water on a track tile, or the player's track across it, keeps the tool from building, without a
+// message.
+function test_blocked_track_tiles()
+{
+	make_pond(4, 5, 0)
+	assert_no_station(1, 1, null, "water on a track tile")
+	change_water(4, 5, "-1")
+	level_block()
+
+	// the track of the station goes north and south on (4,5)
+	local across = [[3, 5, 4, 5]]
+	build_tracks(across)
+	assert_no_station(1, 1, null, "track across a track tile")
+	remove_tracks(across)
 }
 
 // The station has exactly these signals, as signals() writes them, and all its platforms as
@@ -908,6 +931,24 @@ function test_pre_signals()
 	remove_signals()
 	remove_tracks(entries)
 	remove_station(true)
+}
+
+// (4,6) comes down 5 levels and the track tiles beside it 1 level. The game allows a cliff of no more than
+// 4 levels, so (4,6) has to come down before the tiles beside it.
+function test_slope_order()
+{
+	foreach (p in [[4, 5], [3, 6], [5, 6], [4, 7]]) {
+		raise(LEFT + p[0], TOP + p[1], 1)
+	}
+	raise(LEFT + 4, TOP + 6, 5)
+	assert_equal(plan_station(pl, LEFT, TOP, false).change_count, 8, "slope order, slope changes")
+	news.clear()
+	assert_equal(station_at(1, 1, 0, "slope order"), null, "slope order, result")
+	local land = array(13, "0.0.0.0.0.0.0.0.0.0.0.0.0.")
+	land[6] = "0.0.0.1.0.0.0.0.0.0.0.0.0."
+	assert_built(land, station_rails, "slope order")
+	remove_station(false)
+	level_block()
 }
 
 // The next block's track ends at Z0 and keeps its height. The cheapest height, Z0 + 5, is more
@@ -1056,6 +1097,6 @@ function start()
 	// in 1/100 credits: enough for the stations of all tests
 	pl.book_cash(100000000000)
 	load_tool("grid_station")
-	run_tests([test_station, test_turned, test_slopes, test_ends, test_other_heights, test_left_out, test_steep, test_track, test_pauses, test_money, test_messages, test_in_the_way, test_below_zero, test_water,
-		test_public_player, test_signals, test_pre_signals, test_cheapest_height, test_cliff_at_end, test_high_cliffs, test_tree_on_left_out_end, test_preview, test_road_in_the_way])
+	run_tests([test_station, test_turned, test_slopes, test_ends, test_other_heights, test_left_out, test_steep, test_track, test_pauses, test_money, test_messages, test_in_the_way, test_blocked_track_tiles, test_below_zero, test_water,
+		test_public_player, test_signals, test_pre_signals, test_cheapest_height, test_slope_order, test_cliff_at_end, test_high_cliffs, test_tree_on_left_out_end, test_preview, test_road_in_the_way])
 }

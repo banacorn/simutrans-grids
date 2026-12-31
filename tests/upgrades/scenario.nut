@@ -174,6 +174,21 @@ function test_money()
 	remove_stops()
 }
 
+// The game refuses the second of three stops. The tool stops at once and shows the reason of the game.
+// The first stop has gone up.
+function test_refused_stop()
+{
+	build_stops(SMALL, 3, 5, 30)
+	let_wait(3, 30, 0, 1000)
+	// the game lists the stop on (4,30) first
+	local expected = kinds(SMALL, 3, 3, 30) + kinds(MEDIUM, 4, 4, 30) + kinds(SMALL, 5, 5, 30)
+	local calls = refuse_command("build_station", 2, function() {
+		assert_upgrade(1, 25, expected, SMALL_TO_MEDIUM, "refused stop", "[refused (6,30)]")
+	})
+	assert_equal(calls, 2, "refused stop, calls")
+	remove_stops()
+}
+
 // The next platform costs less than half the old one, so the player gets money back. A player in debt
 // can upgrade too.
 function test_refund()
@@ -364,6 +379,6 @@ function start()
 		return halt.id in waiting && waiting[halt.id].category == goods[0].get_catg_index() ? waiting[halt.id].amount : 0
 	}
 	run_tests([test_upgrade, test_two_stations, test_other_players, test_public_stops, test_lowest, test_money,
-		test_refund, test_preview, test_removed_station, test_two_levels, test_underground, test_many_stations,
-		test_waiting_passengers])
+		test_refused_stop, test_refund, test_preview, test_removed_station, test_two_levels, test_underground,
+		test_many_stations, test_waiting_passengers])
 }

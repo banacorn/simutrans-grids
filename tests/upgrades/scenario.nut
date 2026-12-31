@@ -247,6 +247,29 @@ function test_two_levels()
 	remove_stops()
 }
 
+// A platform in a tunnel goes up to one that can be built underground. Bahnhof_Hochbahn_3 is larger and
+// cheaper, but it can only be built above the ground.
+function test_underground()
+{
+	foreach (x in [5, 6]) raise(x, 34, 1)
+	assert_equal(command_x.set_slope(player_x(1), ground(4, 34), dir.to_slope(dir.east)), null, "ramp in the west")
+	assert_equal(command_x.set_slope(player_x(1), ground(7, 34), dir.to_slope(dir.west)), null, "ramp in the east")
+	local tunnel = tunnel_desc_x.get_available_tunnels(wt_narrowgauge)[0]
+	assert_equal(command_x(tool_build_tunnel).work(pl, ground(4, 34), tunnel.get_name()), null, "tunnel")
+	local platform = square_x(5, 34).get_tile_at_height(0)
+	assert_equal(platform.is_tunnel(), true, "the tunnel is there")
+	assert_equal(command_x.build_station(pl, platform, building_desc_x("Bahnhof_Untergrundbahn_1902_1")), null, "platform")
+
+	waiting[platform.get_halt().id] <- { category = 0, amount = 1000 }
+	// the platforms cost 100000 and 125000, and there are no stops above the ground
+	assert_upgrade(1, 25, "", 75000, "underground")
+	assert_equal(platform.find_object(mo_building).get_desc().get_name(), "Bahnhof_Untergrundbahn_1912_1",
+		"platform after the click")
+
+	assert_equal(command_x(tool_remover).work(pl, platform), null, "remove the platform")
+	remove_stops()
+}
+
 // More stations are near a tile than the game keeps in the list of the tile. The tool finds those of
 // the player all the same. A click in the block next to them, which they only come near, does nothing.
 function test_many_stations()
@@ -328,5 +351,6 @@ function start()
 		return halt.id in waiting && waiting[halt.id].category == goods[0].get_catg_index() ? waiting[halt.id].amount : 0
 	}
 	run_tests([test_upgrade, test_two_stations, test_other_players, test_lowest, test_money, test_refund,
-		test_preview, test_removed_station, test_two_levels, test_many_stations, test_waiting_passengers])
+		test_preview, test_removed_station, test_two_levels, test_underground, test_many_stations,
+		test_waiting_passengers])
 }

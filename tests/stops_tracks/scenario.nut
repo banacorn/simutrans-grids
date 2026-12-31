@@ -30,9 +30,10 @@ function build_signals(left, top, places)
 	}
 }
 
-// Build the roads of the block at (left,top), and then its stops. The preview shows what the click costs.
-// Returns that in credits.
-function add_stops(left, top, keys, stations, what)
+// Build the roads of the block at (left,top), and then its stops. The preview shows what the click costs,
+// plus the credits in twice: the price of an elevated way that two pieces share, which it counts twice.
+// Returns what the click costs in credits.
+function add_stops(left, top, keys, stations, what, twice = 0)
 {
 	load_tool("grid_roads")
 	assert_equal(work(pl, ground(left + 1, top + 1), keys), null, what + ", roads")
@@ -44,7 +45,7 @@ function add_stops(left, top, keys, stations, what)
 	assert_equal(stop_at(left + 1, top + 1, what), null, what + ", result")
 	assert_equal(block_stations(left, top), stations, what + ", stations")
 	local paid = (money - pl.get_current_net_wealth()) / 100
-	assert_equal(price, "null: Stops: about " + credits_text(100 * paid) + " (" + (left + 6) + "," + (top + 6) + ")", what + ", preview")
+	assert_equal(price, "null: Stops: about " + credits_text(100 * (paid + twice)) + " (" + (left + 6) + "," + (top + 6) + ")", what + ", preview")
 	return paid
 }
 
@@ -113,9 +114,27 @@ function test_crossings()
 	add_stops(12, 0, 0, " (15,3)(21,3)(15,9)(21,9)", "crossings")
 }
 
+// Two tracks full of signals, with elevated ways over most of their tiles. The way over the first track
+// has to end over the second one, on the tile of the next piece, which has no other end. At the edge of the
+// map, the tracks cross a road. The first one joins the track of test_bends.
+function test_elevated_ways()
+{
+	local road = way_desc_x.get_default_way_desc(wt_road)
+	assert_equal(command_x.build_road(pl, ground(0, 15), ground(0, 18), road, true, true), null, "road")
+	build_track(0, 12, [[0, 4], [12, 4]])
+	build_track(0, 12, [[0, 5], [13, 5]])
+	for (local x = 1; x <= 12; x++) build_signals(0, 12, [[x, 4], [x, 5]])
+	local way = pick_elevated().way
+	// each as [x, x, y]. They leave (3,4)(4,4)(9,4)(10,4) and (3,5)(9,5)(10,5) free
+	foreach (run in [[0, 2, 4], [5, 8, 4], [11, 12, 4], [0, 2, 5], [4, 8, 5], [11, 12, 5]]) {
+		assert_equal(command_x.build_way(pl, ground(run[0], 12 + run[2]), ground(run[1], 12 + run[2]), way, true), null, "elevated way")
+	}
+	add_stops(0, 12, 0, " (3,15)(9,15)(3,21)(9,21)", "elevated ways", 10000)
+}
+
 function start()
 {
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
-	run_tests([test_company_track, test_two_tracks, test_turned, test_diagonal, test_bends, test_crossings])
+	run_tests([test_company_track, test_two_tracks, test_turned, test_diagonal, test_bends, test_crossings, test_elevated_ways])
 }

@@ -840,7 +840,13 @@ function refuse_command(command, number, action)
 		}
 	}
 	::command_x <- stub
-	action()
+	try {
+		action()
+	}
+	catch (error) {
+		::command_x <- real
+		throw error
+	}
 	::command_x <- real
 	assert_equal(calls > 0 && calls >= number, true, "refused call " + number + " of " + command)
 	return calls

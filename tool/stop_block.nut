@@ -158,7 +158,9 @@ for (local x = 0; x <= GRID_STEP; x++) stop_columns.append(1 << x)
 //   free      the tiles of kinds that are not 0, as bits, see WORD. Those that are OVER_TRACK are
 //             left out if the chains do not need them, see add_elevated
 //   on_roads  those of them that are ON_ROAD
-//   land_price rounded cost of land in road pieces, for the search
+//   over      those of them that are OVER_TRACK, or null without any
+//   land_price rounded cost of land in road pieces, for the search. A track costs as much there
+//   elevated_price the same for a piece over a track, at least 2 and at least land_price
 //   land_cost, road_cost, track_cost prices including removal, for comparing whole trees
 //   roads     the keys of the tiles inside the outer roads that were ON_ROAD
 function read_tiles(player, ox, oy)
@@ -169,7 +171,7 @@ function read_tiles(player, ox, oy)
 		tiles = array(ROW * ROW), kinds = array(ROW * ROW, 0), open = array(GRID_STEP + 1, 0),
 		free = array(WORDS, 0), roads = [], road_piece = pick_road_piece(),
 		on_roads = array(WORDS, 0), land_price = 1, road_cost = 1, land_cost = 1,
-		platform = null, track_cost = 1, elevated = null
+		platform = null, track_cost = 1, elevated = null, over = null, elevated_price = 1
 	}
 	if (extension != null && block.road_piece != null) {
 		local road_cost = block.road_piece.get_cost() + REMOVE_STOP_COST
@@ -421,9 +423,13 @@ function add_elevated(block, over)
 {
 	block.elevated = pick_elevated()
 	if (block.elevated == null) return
+	block.elevated_price = max((block.elevated.cost + block.road_cost / 2) / block.road_cost, max(block.land_price, 2))
+	block.over = array(WORDS, 0)
 	foreach (key in over) {
 		if (block.kinds[key] == OVER_TRACK && tile_above(block, key) == null && elevated_ends(block, key).len()) {
-			block.free[key / WORD] = block.free[key / WORD] | 1 << key % WORD
+			local bit = 1 << key % WORD
+			block.free[key / WORD] = block.free[key / WORD] | bit
+			block.over[key / WORD] = block.over[key / WORD] | bit
 		}
 	}
 }
@@ -881,6 +887,20 @@ function chain_from_tree(block, tree, goals, diagonal, shared)
 	local near0 = 4, near1 = 5, near2 = 6, near3 = 7
 	local r0 = roads[zero], r1 = roads[one], r2 = roads[two], r3 = roads[three]
 	local f0 = free[zero], f1 = free[one], f2 = free[two], f3 = free[three]
+	// Pieces over tracks cost more than those on land, so they come even later.
+	local over = block.over, high = price
+	local o0, o1, o2, o3
+	if (over != null) {
+		high = block.elevated_price
+		o0 = f0 & over[zero]
+		o1 = f1 & over[one]
+		o2 = f2 & over[two]
+		o3 = f3 & over[three]
+		f0 = f0 & ~o0
+		f1 = f1 & ~o1
+		f2 = f2 & ~o2
+		f3 = f3 & ~o3
+	}
 	local a = reached[zero], b = reached[one], c = reached[two], d = reached[three]
 	local first = goals[zero]
 	local word = words[first]
@@ -924,9 +944,20 @@ function chain_from_tree(block, tree, goals, diagonal, shared)
 				c = c | late[near2] & f2
 				d = d | late[near3] & f3
 			}
-			// Reach only grows. No change over a full land price
+		}
+		// high is at least 2 with pieces over tracks, so the step with their neighbours is there.
+		local first_due = steps.len() - high
+		if (first_due >= zero) {
+			if (over != null) {
+				local late = steps[first_due + one]
+				a = a | late[near0] & o0
+				b = b | late[near1] & o1
+				c = c | late[near2] & o2
+				d = d | late[near3] & o3
+			}
+			// Reach only grows. No change over the highest price
 			// means that no pending neighbour can extend the search.
-			local old = steps[delayed]
+			local old = steps[first_due]
 			if (a == old[zero] && b == old[one] && c == old[two] && d == old[three]) return null
 		}
 		delayed++
@@ -950,7 +981,7 @@ function chain_from_tree(block, tree, goals, diagonal, shared)
 	local kinds = block.kinds
 	local offsets = diagonal ? diagonal_keys : neighbour_keys
 	local road = ON_ROAD
-	while ((i -= kinds[key] == road ? one : price) > 0) {
+	while ((i -= kinds[key] == road ? one : kinds[key] == OVER_TRACK ? high : price) > 0) {
 		local step = steps[i]
 		// Rounding the land price down can make two paths tie. Prefer roads.
 		local previous = null

@@ -739,6 +739,67 @@ function test_messages()
 	::build_station <- build
 }
 
+// A click in which the game refuses this call of the command, see refuse_command. The tool stops at that
+// call and shows the reason of the game. The block then has this land in row 5, these rails, these
+// platforms, as [x, y], and these signals.
+function assert_stops(command, number, land, rails, platforms, signs, what)
+{
+	news.clear()
+	local result = null
+	local calls = refuse_command(command, number, function() {
+		result = station_at(1, 1, 0, what)
+	})
+	assert_equal(result, null, what + ", result")
+	assert_news("refused", what)
+	assert_equal(calls, number, what + ", calls")
+	assert_equal(land_row(LEFT, TOP + 5), land, what + ", land in row 5")
+	assert_rails(rails, what)
+	local expected = platforms.reduce(@(list, p) list + "(" + (LEFT + p[0]) + "," + (TOP + p[1]) + ") " + PLATFORM + " ", "")
+	assert_equal(buildings(), expected, what + ", platforms")
+	assert_equal(signals(), signs, what + ", signals")
+}
+
+// The game refuses a command, so the tool stops at once. What it built before stays, and each click
+// here gets further than the one before.
+function test_refused_commands()
+{
+	local remover = command_x(tool_remover)
+	local flat = "0.0.0.0.0.0.0.0.0.0.0.0.0."
+	// in row 5, the first track tile is too low, the second one is tilted, and the other two are too high
+	slope_at(4, 5, slope.all_down_slope)
+	slope_at(5, 5, dir.to_slope(dir.north))
+	raise(LEFT + 7, TOP + 5, 1)
+	raise(LEFT + 8, TOP + 5, 1)
+	assert_stops("set_slope", 1, "0.0.0.0.-1.0n0.1.1.0.0.0.0.", empty_rows(), [], "", "refused raise")
+	assert_stops("set_slope", 2, "0.0.0.0.0.0n0.1.1.0.0.0.0.", empty_rows(), [], "", "refused levelling")
+	assert_stops("set_slope", 2, "0.0.0.0.0.0.0.1.1.0.0.0.0.", empty_rows(), [], "", "refused lowering")
+
+	local rails = empty_rows()
+	put(rails, LEFT + 5, TOP, "4")
+	for (local y = 1; y <= 11; y++) put(rails, LEFT + 5, TOP + y, "5")
+	put(rails, LEFT + 5, TOP + 12, "1")
+	assert_stops("build_way", 2, flat, rails, [], "", "refused track")
+
+	assert_stops("build_station", 2, flat, station_rails, [[4, 2]], "", "refused platform")
+	assert_equal(remover.work(pl, at(4, 2)), null, "remove the platform")
+
+	// the temporary platform on (5,2) is gone, and those on (6,1) and (7,2) stay
+	local platforms = [[6, 1], [4, 2], [7, 2]].extend(platform_places(false).slice(1))
+	assert_stops(tool_remover, 2, flat, station_rails, platforms, "", "refused removal")
+	assert_equal(remover.work(pl, at(6, 1)), null, "remove the platform on (6,1)")
+	assert_equal(remover.work(pl, at(7, 2)), null, "remove the platform on (7,2)")
+
+	// the first signal takes two calls
+	assert_stops("build_sign_at", 3, flat, station_rails, platform_places(false), signal_text(4, 2, SIGNAL, dir.south),
+		"refused signal")
+
+	news.clear()
+	assert_equal(station_at(1, 1, 0, "nothing refused"), null, "nothing refused, result")
+	assert_built(array(13, flat), station_rails, "nothing refused")
+	assert_signals(track_signals(false), false, "nothing refused")
+	remove_station(false)
+}
+
 // Remove the way of this type from (x1,y1) to (x2,y2) of the block.
 function remove_way(x1, y1, x2, y2, type)
 {
@@ -1119,6 +1180,6 @@ function start()
 	// in 1/100 credits: enough for the stations of all tests
 	pl.book_cash(100000000000)
 	load_tool("grid_station")
-	run_tests([test_station, test_turned, test_slopes, test_ends, test_other_heights, test_left_out, test_steep, test_track, test_pauses, test_money, test_messages, test_in_the_way, test_two_stations, test_blocked_track_tiles, test_below_zero, test_water,
+	run_tests([test_station, test_turned, test_slopes, test_ends, test_other_heights, test_left_out, test_steep, test_track, test_pauses, test_money, test_messages, test_refused_commands, test_in_the_way, test_two_stations, test_blocked_track_tiles, test_below_zero, test_water,
 		test_public_player, test_signals, test_pre_signals, test_cheapest_height, test_slope_order, test_cliff_at_end, test_high_cliffs, test_tree_on_left_out_end, test_preview, test_road_in_the_way])
 }

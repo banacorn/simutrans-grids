@@ -70,6 +70,33 @@ function test_pauses()
 	remove_blocks(1, 1)
 }
 
+// The game refuses one command of a click. The tool stops at once and shows the reason of the game. What
+// it did before that stays.
+function test_refused_command()
+{
+	local untouched = map_state()
+	// the road over this tile needs a ramp on both sides, and the one at (13,3) comes first
+	raise(15, 3, 2)
+	local before = map_state()
+	local calls = refuse_command("set_slope", 2, @() assert_click_refused(12, 0, "refused", "refused slope"))
+	assert_equal(calls, 2, "refused slope, calls")
+	assert_equal(land_row(12, 3), "0.0e0.2.0.0.0.0.0.0.0.0.0.", "refused slope, land in row 3")
+	assert_equal(map_changes(before, map_state(), 13, 3, 0), "", "refused slope, changes beside the first ramp")
+
+	// make the land flat again
+	local public_player = player_x(1)
+	assert_equal(command_x.set_slope(public_player, ground(13, 3), slope.flat), null, "remove the ramp")
+	for (local i = 0; i < 2; i++) {
+		assert_equal(command_x.set_slope(public_player, ground(15, 3), slope.all_down_slope), null, "lower (15,3)")
+	}
+	assert_equal(map_changes(untouched, map_state()), "", "flat land again")
+
+	calls = refuse_command("build_road", 2, @() assert_click_refused(12, 0, "refused", "refused road"))
+	assert_equal(calls, 2, "refused road, calls")
+	remove_road(12, 0, 12, 12)
+	assert_equal(map_changes(untouched, map_state()), "", "refused road, changes beside the first road")
+}
+
 // The game does not pause the script while it builds a block.
 function test_one_go()
 {
@@ -228,5 +255,5 @@ function start()
 	load_tool("grid_roads")
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
-	run_tests([test_pauses, test_one_go, test_refused_by_the_game, test_refused_posts, test_changed_land, test_obstacles, test_no_pause, test_reserve])
+	run_tests([test_pauses, test_refused_command, test_one_go, test_refused_by_the_game, test_refused_posts, test_changed_land, test_obstacles, test_no_pause, test_reserve])
 }

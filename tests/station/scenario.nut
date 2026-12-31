@@ -770,6 +770,13 @@ function test_in_the_way()
 	remove_signals()
 	remove_way(5, 1, 5, 3, wt_rail)
 
+	// the station has no signal in the middle of its tracks
+	assert_equal(command_x.build_way(pl, at(5, 5), at(5, 7), rail, true), null, "rail for a signal in the middle")
+	assert_equal(command_x.build_sign_at(pl, at(5, 6), sign_desc_x(SIGNAL)), null, "signal in the middle")
+	assert_no_station(1, 1, null, "signal in the middle of a track")
+	remove_signals()
+	remove_way(5, 5, 5, 7, wt_rail)
+
 	assert_equal(command_x.build_road(pl, at(3, 1), at(3, 3), road, true, true), null, "road for a stop")
 	assert_equal(command_x.build_station(pl, at(3, 2), building_desc_x("road_busstop1845medium_post")), null, "stop")
 	assert_no_station(1, 1, null, "stop next to a platform")

@@ -1,18 +1,18 @@
-flat, 1 stop missing: 6500 credits, 12015 operations, stops built: 1, tiles not covered: 0
-flat, 2 stops missing: 14200 credits, 15487 operations, stops built: 2, tiles not covered: 0
-flat, 3 stops missing: 18300 credits, 14384 operations, stops built: 3, tiles not covered: 0
-flat, no stops: 17600 credits, 16449 operations, stops built: 4, tiles not covered: 0
-house on the middle junction: 27600 credits, 17394 operations, stops built: 4, tiles not covered: 15
-house on the road between the stops: 23200 credits, 23188 operations, stops built: 4, tiles not covered: 2
-house on a stop tile: 14700 credits, 20732 operations, stops built: 3, tiles not covered: 25
-house on a stop tile, with a detour: 22100 credits, 18272 operations, stops built: 5, tiles not covered: 0
-houses on all land, no stops: 17600 credits, 17998 operations, stops built: 4, tiles not covered: 0
-hills, 1 stop missing: 14500 credits, 12859 operations, stops built: 1, tiles not covered: 0
-hills, 2 stops missing in a row: 23000 credits, 16067 operations, stops built: 2, tiles not covered: 0
-hills, 2 stops missing in a column: 13000 credits, 14823 operations, stops built: 2, tiles not covered: 0
-hills, 2 stops missing across: 21400 credits, 16209 operations, stops built: 2, tiles not covered: 0
-hills, 3 stops missing: 25500 credits, 18272 operations, stops built: 3, tiles not covered: 0
-hills, no stops, block (24,12): 24800 credits, 21106 operations, stops built: 4, tiles not covered: 0
-hills, no stops, block (0,24): 30400 credits, 22617 operations, stops built: 4, tiles not covered: 0
-hills, no stops, block (12,24): 24800 credits, 20819 operations, stops built: 4, tiles not covered: 0
-hills, no stops, block (24,24): 29200 credits, 21716 operations, stops built: 4, tiles not covered: 0
+flat, 1 stop missing: 6500 credits, 12093 operations, stops built: 1, tiles not covered: 0
+flat, 2 stops missing: 14200 credits, 15642 operations, stops built: 2, tiles not covered: 0
+flat, 3 stops missing: 18300 credits, 14583 operations, stops built: 3, tiles not covered: 0
+flat, no stops: 17600 credits, 16648 operations, stops built: 4, tiles not covered: 0
+house on the middle junction: 27600 credits, 17657 operations, stops built: 4, tiles not covered: 15
+house on the road between the stops: 23200 credits, 23383 operations, stops built: 4, tiles not covered: 2
+house on a stop tile: 14700 credits, 20898 operations, stops built: 3, tiles not covered: 25
+house on a stop tile, with a detour: 22100 credits, 18491 operations, stops built: 5, tiles not covered: 0
+houses on all land, no stops: 17600 credits, 18197 operations, stops built: 4, tiles not covered: 0
+hills, 1 stop missing: 14500 credits, 12955 operations, stops built: 1, tiles not covered: 0
+hills, 2 stops missing in a row: 23000 credits, 16192 operations, stops built: 2, tiles not covered: 0
+hills, 2 stops missing in a column: 13000 credits, 14967 operations, stops built: 2, tiles not covered: 0
+hills, 2 stops missing across: 21400 credits, 16347 operations, stops built: 2, tiles not covered: 0
+hills, 3 stops missing: 25500 credits, 18454 operations, stops built: 3, tiles not covered: 0
+hills, no stops, block (24,12): 24800 credits, 21288 operations, stops built: 4, tiles not covered: 0
+hills, no stops, block (0,24): 30400 credits, 22795 operations, stops built: 4, tiles not covered: 0
+hills, no stops, block (12,24): 24800 credits, 21001 operations, stops built: 4, tiles not covered: 0
+hills, no stops, block (24,24): 29200 credits, 21883 operations, stops built: 4, tiles not covered: 0

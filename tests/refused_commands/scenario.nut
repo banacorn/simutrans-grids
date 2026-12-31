@@ -92,9 +92,21 @@ function test_tool()
 	assert_equal(road_row(10), "................", "tool, other road")
 }
 
+// The real commands are back for a test that catches an error of the action.
+function test_error()
+{
+	local real = command_x
+	local error = refusal_error("set_slope", 0, function() {
+		raise_once(10, 2)
+		throw "oops"
+	})
+	assert_equal(error, "oops", "error, text")
+	assert_equal(command_x == real, true, "error, real commands")
+}
+
 function start()
 {
 	// in 1/100 credits: enough for the test
 	pl.book_cash(100000000000)
-	run_tests([test_no_call, test_one_call, test_every_call, test_tool])
+	run_tests([test_no_call, test_one_call, test_every_call, test_tool, test_error])
 }

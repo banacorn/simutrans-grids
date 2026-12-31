@@ -910,6 +910,24 @@ function test_pre_signals()
 	remove_station(true)
 }
 
+// (4,6) comes down 5 levels and the track tiles beside it 1 level. The game allows a cliff of no more than
+// 4 levels, so (4,6) has to come down before the tiles beside it.
+function test_slope_order()
+{
+	foreach (p in [[4, 5], [3, 6], [5, 6], [4, 7]]) {
+		raise(LEFT + p[0], TOP + p[1], 1)
+	}
+	raise(LEFT + 4, TOP + 6, 5)
+	assert_equal(plan_station(pl, LEFT, TOP, false).change_count, 8, "slope order, slope changes")
+	news.clear()
+	assert_equal(station_at(1, 1, 0, "slope order"), null, "slope order, result")
+	local land = array(13, "0.0.0.0.0.0.0.0.0.0.0.0.0.")
+	land[6] = "0.0.0.1.0.0.0.0.0.0.0.0.0."
+	assert_built(land, station_rails, "slope order")
+	remove_station(false)
+	level_block()
+}
+
 // The next block's track ends at Z0 and keeps its height. The cheapest height, Z0 + 5, is more
 // than a cliff above it, so the track tile next to that end cannot come there. Z0 + 4 works.
 function test_cliff_at_end()
@@ -1057,5 +1075,5 @@ function start()
 	pl.book_cash(100000000000)
 	load_tool("grid_station")
 	run_tests([test_station, test_turned, test_slopes, test_ends, test_other_heights, test_left_out, test_steep, test_track, test_pauses, test_money, test_messages, test_in_the_way, test_below_zero, test_water,
-		test_public_player, test_signals, test_pre_signals, test_cheapest_height, test_cliff_at_end, test_high_cliffs, test_tree_on_left_out_end, test_preview, test_road_in_the_way])
+		test_public_player, test_signals, test_pre_signals, test_cheapest_height, test_slope_order, test_cliff_at_end, test_high_cliffs, test_tree_on_left_out_end, test_preview, test_road_in_the_way])
 }

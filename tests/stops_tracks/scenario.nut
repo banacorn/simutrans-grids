@@ -12,7 +12,8 @@ scenario.version = "1"
 // Lay tracks of the player between these points of the block at (left,top), as [x, y] in block coordinates.
 function build_track(left, top, points, player = pl)
 {
-	local rail = way_desc_x.get_available_ways(wt_rail, st_flat)[0]
+	// the slowest one, because a faster one cannot cross a road
+	local rail = way_desc_x.get_available_ways(wt_rail, st_flat).reduce(@(a, b) b.get_topspeed() < a.get_topspeed() ? b : a)
 	for (local i = 1; i < points.len(); i++) {
 		local a = points[i - 1]
 		local b = points[i]
@@ -94,9 +95,24 @@ function test_diagonal()
 	add_stops(24, 24, 0, " (33,27)(27,33)", "diagonal")
 }
 
+// Level crossings and signals take turns on a track, so no platform can stand on it. The track goes on
+// into the next blocks, which other tests built before.
+function test_crossings()
+{
+	build_track(12, 0, [[-1, 4], [13, 4]])
+	local road = way_desc_x.get_default_way_desc(wt_road)
+	foreach (x in [0, 2, 4, 6, 8, 10, 12]) {
+		// the tracks of the next blocks end below the first and the last crossing
+		local other = x % 12 == 0 ? 3 : 5
+		assert_equal(command_x.build_road(pl, ground(12 + x, 4), ground(12 + x, other), road, true, true), null, "crossing")
+	}
+	build_signals(12, 0, [[1, 4], [3, 4], [5, 4], [7, 4], [9, 4], [11, 4]])
+	add_stops(12, 0, 0, " (15,3)(21,3)(15,9)(21,9)", "crossings")
+}
+
 function start()
 {
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
-	run_tests([test_company_track, test_two_tracks, test_turned, test_diagonal, test_bends])
+	run_tests([test_company_track, test_two_tracks, test_turned, test_diagonal, test_bends, test_crossings])
 }

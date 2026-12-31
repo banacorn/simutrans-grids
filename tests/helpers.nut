@@ -807,6 +807,45 @@ function count_operations(action)
 	return get_ops_total() - before
 }
 
+// Run the action, in which the game refuses a command: only the call with this number, counted from
+// 1, or every call if the number is 0. command is the name of a function of command_x, such as
+// "set_slope", or a tool whose work is refused, such as tool_remover. A refused call does nothing
+// and returns "refused". Throws if the call to refuse never came.
+// Returns how many calls of the command the action made, with the refused ones.
+function refuse_command(command, number, action)
+{
+	local real = command_x
+	local calls = 0
+	local is_refused = @() ++calls == number || number == 0
+	local stub
+	if (typeof command == "string") {
+		local run = real[command]
+		stub = class extends real {}
+		stub[command] <- function(...) {
+			return is_refused() ? "refused" : run.acall([this].extend(vargv))
+		}
+	}
+	else {
+		stub = class extends real {
+			tool = null
+			constructor(id)
+			{
+				base.constructor(id)
+				tool = id
+			}
+			function work(...)
+			{
+				return tool == command && is_refused() ? "refused" : base.work.acall([this].extend(vargv))
+			}
+		}
+	}
+	::command_x <- stub
+	action()
+	::command_x <- real
+	assert_equal(calls > 0 && calls >= number, true, "refused call " + number + " of " + command)
+	return calls
+}
+
 // scripts/test.sh waits for the last line.
 function run_tests(tests)
 {

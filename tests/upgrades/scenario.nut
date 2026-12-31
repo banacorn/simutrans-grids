@@ -118,6 +118,19 @@ function test_other_players()
 	remove_stops()
 }
 
+// The player made two stops public, and then built two more beside them. All four are one station,
+// and only the two that are still the player's go up.
+function test_public_stops()
+{
+	build_stops(SMALL, 3, 4, 30)
+	assert_equal(command_x(tool_make_stop_public).work(pl, ground(3, 30)), null, "make the stops public")
+	build_stops(SMALL, 5, 6, 30)
+	assert_equal(block_stations(0, 24), " (3,30)(4,30)(5,30)(6,30)", "public stops, station")
+	let_wait(3, 30, 0, 1000)
+	assert_upgrade(1, 25, kinds(SMALL, 3, 4, 30) + kinds(MEDIUM, 5, 6, 30), 2 * SMALL_TO_MEDIUM, "public stops")
+	remove_stops()
+}
+
 // Only the stops with the lowest capacity go up, and only the platforms with the lowest one.
 function test_lowest()
 {
@@ -350,7 +363,7 @@ function start()
 	::most_waiting <- function(halt, goods) {
 		return halt.id in waiting && waiting[halt.id].category == goods[0].get_catg_index() ? waiting[halt.id].amount : 0
 	}
-	run_tests([test_upgrade, test_two_stations, test_other_players, test_lowest, test_money, test_refund,
-		test_preview, test_removed_station, test_two_levels, test_underground, test_many_stations,
+	run_tests([test_upgrade, test_two_stations, test_other_players, test_public_stops, test_lowest, test_money,
+		test_refund, test_preview, test_removed_station, test_two_levels, test_underground, test_many_stations,
 		test_waiting_passengers])
 }

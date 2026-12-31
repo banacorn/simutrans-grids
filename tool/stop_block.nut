@@ -393,7 +393,7 @@ function add_tracks(player, block, tracks)
 			local type = object.get_type()
 			if (type == mo_way ? object.get_waytype() == wt_rail : type == mo_wayobj || is_harmless(type)) continue
 			// the tool that removes the platform would remove a signal first
-			if (type == mo_signal || type == mo_roadsign || type == mo_train || type == mo_crossing
+			if (type == mo_signal || type == mo_roadsign || type == mo_train || type == mo_crossing || type == mo_label
 				|| (type == mo_way && object.get_waytype() == wt_road)) {
 				kind = OVER_TRACK
 				continue

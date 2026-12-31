@@ -20,7 +20,17 @@ function build_track(left, top, points, player = pl)
 	}
 }
 
+// Build the player's signals on these places of the block at (left,top), given as in build_track.
+function build_signals(left, top, places)
+{
+	local signal = sign_desc_x.get_available_signs(wt_rail).filter(@(i, desc) desc.is_signal())[0]
+	foreach (p in places) {
+		assert_equal(command_x.build_sign_at(pl, ground(left + p[0], top + p[1]), signal), null, "signal")
+	}
+}
+
 // Build the roads of the block at (left,top), and then its stops. The preview shows what the click costs.
+// Returns that in credits.
 function add_stops(left, top, keys, stations, what)
 {
 	load_tool("grid_roads")
@@ -34,15 +44,19 @@ function add_stops(left, top, keys, stations, what)
 	assert_equal(block_stations(left, top), stations, what + ", stations")
 	local paid = (money - pl.get_current_net_wealth()) / 100
 	assert_equal(price, "null: Stops: about " + credits_text(100 * paid) + " (" + (left + 6) + "," + (top + 6) + ")", what + ", preview")
+	return paid
 }
 
-// Platforms cannot stand on the track of another company.
+// Platforms cannot stand on the track of another company. The chain goes past the signals on the
+// player's own track, because an elevated platform costs more than one on the ground.
 function test_company_track()
 {
 	world.create_player(2, 1)
 	player_x(2).book_cash(100000000)
-	build_track(0, 0, [[0, 5], [12, 5]], player_x(2))
-	add_stops(0, 0, 0, " (3,3)(9,3)(3,9)(9,9)", "company track")
+	build_track(0, 0, [[0, 7], [12, 7]], player_x(2))
+	build_track(0, 0, [[0, 5], [12, 5]])
+	build_signals(0, 0, [[1, 5], [2, 5], [3, 5], [4, 5], [5, 5], [6, 5], [7, 5]])
+	assert_equal(add_stops(0, 0, 0, " (3,3)(9,3)(3,9)(9,9)", "company track"), 39200, "company track, credits")
 }
 
 function test_two_tracks()
@@ -67,10 +81,7 @@ function test_bends()
 	build_track(12, 12, [[0, 4], [5, 4], [5, 5], [12, 5]])
 	local wire = wayobj_desc_x.get_available_wayobjs(wt_rail)[0]
 	assert_equal(command_x.build_wayobj(pl, ground(12, 16), ground(24, 17), wire), null, "wire")
-	local signal = sign_desc_x.get_available_signs(wt_rail).filter(@(i, desc) desc.is_signal())[0]
-	foreach (p in [[2, 4], [3, 4], [4, 4], [6, 5], [7, 5], [8, 5], [9, 5], [10, 5]]) {
-		assert_equal(command_x.build_sign_at(pl, ground(12 + p[0], 12 + p[1]), signal), null, "signal")
-	}
+	build_signals(12, 12, [[2, 4], [3, 4], [4, 4], [6, 5], [7, 5], [8, 5], [9, 5], [10, 5]])
 	add_stops(12, 12, 0, " (15,15)(21,15)(15,21)(21,21)", "bends")
 }
 

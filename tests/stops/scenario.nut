@@ -271,14 +271,10 @@ function test_too_much()
 function test_refused_removal()
 {
 	build_block_with(0, 0, MEDIUM)
-	local command = command_x
-	::command_x <- class {
-		static build_station = command.build_station
-		constructor(tool) {}
-		function work(player, tile) { return "refused" }
-	}
-	local result = stop_click(1, 1, "refused removal")
-	::command_x <- command
+	local result = null
+	refuse_command(tool_remover, 0, function() {
+		result = stop_click(1, 1, "refused removal")
+	})
 	assert_equal(result, null, "refused removal, result")
 	assert_equal(block_stations(0, 0), " (6,2)(3,3)(4,3)(5,3)(7,3)(8,3)(9,3)(6,4)(6,5)(5,6)(6,7)(6,8)(3,9)(4,9)(5,9)(7,9)(8,9)(9,9)", "refused removal, stations")
 	for (local y = 1; y < 12; y++) {

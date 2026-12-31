@@ -1,0 +1,73 @@
+// Tests that the stop tool joins the stops on both sides of a track into one station. The map is the
+// flat one of tests/stops, and every test uses blocks of its own.
+
+include("../helpers")
+
+map.file = "flat-40x40.sve"
+
+scenario.short_description = "Grid tool tests: stops beside tracks"
+scenario.author = "grids"
+scenario.version = "1"
+
+// Lay the player's tracks between these points of the block at (left,top), as [x, y] in block coordinates.
+function build_track(left, top, points)
+{
+	local rail = way_desc_x.get_available_ways(wt_rail, st_flat)[0]
+	for (local i = 1; i < points.len(); i++) {
+		local a = points[i - 1]
+		local b = points[i]
+		assert_equal(command_x.build_way(pl, ground(left + a[0], top + a[1]), ground(left + b[0], top + b[1]), rail, true), null, "track")
+	}
+}
+
+// Build the roads of the block at (left,top), and then its stops. The preview shows what the click costs.
+function add_stops(left, top, keys, stations, what)
+{
+	load_tool("grid_roads")
+	assert_equal(work(pl, ground(left + 1, top + 1), keys), null, what + ", roads")
+	load_tool("grid_stops")
+	// as in pak192.comic. The map has another value
+	::stop_reach <- @() 2
+	local price = preview(left + 1, top + 1)
+	local money = pl.get_current_net_wealth()
+	assert_equal(stop_at(left + 1, top + 1, what), null, what + ", result")
+	assert_equal(block_stations(left, top), stations, what + ", stations")
+	local paid = (money - pl.get_current_net_wealth()) / 100
+	assert_equal(price, "null: Stops: about " + credits_text(100 * paid) + " (" + (left + 6) + "," + (top + 6) + ")", what + ", preview")
+}
+
+function test_two_tracks()
+{
+	build_track(24, 0, [[0, 5], [12, 5]])
+	build_track(24, 0, [[0, 7], [12, 7]])
+	add_stops(24, 0, 0, " (27,3)(33,3)(27,9)(33,9)", "two tracks")
+}
+
+// The tracks run from north to south, beside turned roads.
+function test_turned()
+{
+	build_track(0, 24, [[5, 0], [5, 12]])
+	build_track(0, 24, [[7, 0], [7, 12]])
+	add_stops(0, 24, shift_pressed, " (3,27)(9,27)(3,33)(9,33)", "turned")
+}
+
+// A track with bends and straight pieces. An overhead wire is not in the way of a platform, but a signal
+// is: the tool that removes the platform would remove it.
+function test_bends()
+{
+	build_track(12, 12, [[0, 4], [5, 4], [5, 5], [12, 5]])
+	local wire = wayobj_desc_x.get_available_wayobjs(wt_rail)[0]
+	assert_equal(command_x.build_wayobj(pl, ground(12, 16), ground(24, 17), wire), null, "wire")
+	local signal = sign_desc_x.get_available_signs(wt_rail).filter(@(i, desc) desc.is_signal())[0]
+	foreach (p in [[2, 4], [3, 4], [4, 4], [6, 5], [7, 5], [8, 5], [9, 5], [10, 5]]) {
+		assert_equal(command_x.build_sign_at(pl, ground(12 + p[0], 12 + p[1]), signal), null, "signal")
+	}
+	add_stops(12, 12, 0, " (15,15)(21,15)(15,21)(21,21)", "bends")
+}
+
+function start()
+{
+	// in 1/100 credits: enough for every test
+	pl.book_cash(100000000000)
+	run_tests([test_two_tracks, test_turned, test_bends])
+}

@@ -325,6 +325,39 @@ function remove_road(x, y)
 	assert_equal(ground(x, y).has_way(wt_road), false, "no road on (" + x + "," + y + ")")
 }
 
+// The only stop of the block at (24,0) is on one of its outer roads. The line leaves the block out. The
+// station has a house inside the block too, because the tool looks only at stations that reach inside.
+function test_stop_on_outer_road()
+{
+	load_tool("grid_stops")
+	local extension = pick_extension()
+	load_tool("grid_bus_line")
+	local stop = ground(15, 3).find_object(mo_building).get_desc()
+	local name = town.get_name() + " Bus"
+	set_limits(1, 1, 35, 11)
+	// the stop on the outer road, and the house beside it
+	foreach (test in [
+		["west", 24, 4, 25, 4],
+		["north", 28, 0, 28, 1],
+		["east", 36, 4, 35, 4],
+		["south", 28, 12, 28, 11]
+	]) {
+		local side = test[0]
+		local road = ground(test[1], test[2])
+		local house = ground(test[3], test[4])
+		assert_equal(command_x.build_station(pl, road, stop), null, side + ", build the stop")
+		assert_equal(command_x.build_station(pl, house, extension), null, side + ", build the house")
+		assert_equal(house.get_halt().id, road.get_halt().id, side + ", station of the house")
+		assert_equal(line_click(5, 5, side), "[" + name + ": 2 stops (6,6)]", side + ", news")
+		assert_equal(lines(), name + ": (3,3) (15,3)", side + ", lines")
+		remove_lines()
+		foreach (tile in [house, road]) {
+			assert_equal(command_x(tool_remover).work(pl, tile), null, side + ", remove the station")
+			assert_equal(tile.find_object(mo_building), null, side + ", nothing left of the station")
+		}
+	}
+}
+
 // The only stop of the block at (24,0) is one that the player's buses cannot use for passengers, although
 // roads join it to the others. The line leaves the block out.
 function test_unusable_stops()
@@ -567,5 +600,5 @@ function start()
 	}
 	load_tool("grid_bus_line")
 	run_tests([test_new_line, test_limits_on_outer_road, test_loop, test_update, test_changed_line, test_removed_station, test_preview, test_few_operations_stops, test_few_operations_click, test_few_operations_roads, test_one_loop, test_road_leaves_area,
-		test_unusable_stops, test_tram_platform, test_bridge, test_cut_off, test_few_operations_cut_off, test_private_road, test_detour, test_many_stops, test_large_station, test_long_line])
+		test_unusable_stops, test_stop_on_outer_road, test_tram_platform, test_bridge, test_cut_off, test_few_operations_cut_off, test_private_road, test_detour, test_many_stops, test_large_station, test_long_line])
 }

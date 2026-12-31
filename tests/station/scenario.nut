@@ -797,6 +797,28 @@ function test_in_the_way()
 	remove_station(false)
 }
 
+// All platforms of the station are there, but the two rows are two stations, because nothing
+// joined them. The tool changes nothing. The signals are missing, so it would have something to add.
+function test_two_stations()
+{
+	local rail = way_desc_x.get_default_way_desc(wt_rail)
+	foreach (line in track_lines(false)) {
+		local a = line[0]
+		local b = line[1]
+		assert_equal(command_x.build_way(pl, at(a[0], a[1]), at(b[0], b[1]), rail, true), null, "two stations, track")
+	}
+	foreach (p in platform_places(false)) {
+		assert_equal(command_x.build_station(pl, at(p[0], p[1]), building_desc_x(PLATFORM)), null, "two stations, platform")
+	}
+	assert_rails(station_rails, "two stations")
+	assert_equal(buildings(), platform_buildings(false), "two stations, platforms")
+	local row = @(x) platform_places(false).filter(@(i, p) p[0] == x)
+		.reduce(@(list, p) list + "(" + (LEFT + p[0]) + "," + (TOP + p[1]) + ")", "")
+	assert_equal(block_stations(LEFT, TOP), " " + row(4) + " " + row(8), "two stations, stations")
+	assert_no_station(1, 1, null, "two stations")
+	remove_station(false)
+}
+
 // Water on a track tile, or the player's track across it, keeps the tool from building, without a
 // message.
 function test_blocked_track_tiles()
@@ -1097,6 +1119,6 @@ function start()
 	// in 1/100 credits: enough for the stations of all tests
 	pl.book_cash(100000000000)
 	load_tool("grid_station")
-	run_tests([test_station, test_turned, test_slopes, test_ends, test_other_heights, test_left_out, test_steep, test_track, test_pauses, test_money, test_messages, test_in_the_way, test_blocked_track_tiles, test_below_zero, test_water,
+	run_tests([test_station, test_turned, test_slopes, test_ends, test_other_heights, test_left_out, test_steep, test_track, test_pauses, test_money, test_messages, test_in_the_way, test_two_stations, test_blocked_track_tiles, test_below_zero, test_water,
 		test_public_player, test_signals, test_pre_signals, test_cheapest_height, test_slope_order, test_cliff_at_end, test_high_cliffs, test_tree_on_left_out_end, test_preview, test_road_in_the_way])
 }

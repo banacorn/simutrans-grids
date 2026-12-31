@@ -452,13 +452,17 @@ function elevated_ends(block, key)
 		&& block.tiles[next].z == z && tile_above(block, next) == null)
 }
 
-// Build an elevated way over the track tile with this key, if there is none yet. Appends the two ends of a
-// new one to raised. Returns the tile above, or null if the game refuses it.
-function raise_way(player, block, key, raised)
+// Build an elevated way over the track tile with this key, if there is none yet. Its other end is over
+// another one of the pieces, if it can be, because that one may have no other end. Appends the two ends of
+// a new way to raised. Returns the tile above, or null if the game refuses it.
+function raise_way(player, block, key, pieces, raised)
 {
 	local above = tile_above(block, key)
 	if (above != null) return above
-	foreach (next in elevated_ends(block, key)) {
+	local ends = elevated_ends(block, key)
+	local shared = ends.filter(@(i, next) pieces.find(next) != null)
+	shared.extend(ends)
+	foreach (next in shared) {
 		if (command_x.build_way(player, block.tiles[key], block.tiles[next], block.elevated.way, true) == null) {
 			above = tile_above(block, key)
 			raised.append([above, tile_above(block, next)])
@@ -1122,7 +1126,7 @@ function build_stops(player, block, goals, pieces, update_coverage = true)
 		// The map may have changed since the tool read it. The game would accept a stop
 		// that is there already.
 		local free = tile.find_object(building) == null
-		if (free && kind == OVER_TRACK) tile = raise_way(player, block, key, raised)
+		if (free && kind == OVER_TRACK) tile = raise_way(player, block, key, pieces, raised)
 		if (!free || tile == null || command_x.build_station(player, tile, is_goal ? block.stop : piece_on(block, kind)) != null) {
 			close_tile(block, key)
 			break

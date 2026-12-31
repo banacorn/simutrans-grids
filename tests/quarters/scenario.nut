@@ -43,14 +43,39 @@ function test_no_middle()
 	add_stops(0, 0, " (9,3)(3,9)(9,9)", "no middle")
 }
 
+// Build a block at (left,top) whose north-west quarter has a stub from the top and the road below, so
+// it needs 2 stops.
+function build_stub(left, top)
+{
+	build_roads(left, top)
+	remove_road(left, top + 3, left + 6, top + 3)
+	local road = way_desc_x.get_default_way_desc(wt_road)
+	assert_equal(command_x.build_road(pl, ground(left + 3, top), ground(left + 3, top + 2), road, true, true), null, "stub")
+}
+
 // A stub from the top and the road below cover the north-west quarter with 2 stops.
 function test_stub()
 {
-	build_roads(12, 0)
-	remove_road(12, 3, 18, 3)
-	local road = way_desc_x.get_default_way_desc(wt_road)
-	assert_equal(command_x.build_road(pl, ground(15, 0), ground(15, 2), road, true, true), null, "stub")
+	build_stub(12, 0)
 	add_stops(12, 0, " (15,2)(21,3)(15,6)(15,9)(21,9)", "stub")
+}
+
+// The game refuses the second stop of the north-west quarter, so the tool removes the first one again.
+// The stop of the north-east quarter stays. The click says nothing about it.
+function test_refused_stop()
+{
+	build_stub(24, 24)
+	load_tool("grid_stops")
+	// as in add_stops
+	::stop_reach <- @() 2
+	local result = null
+	// the stop on (27,30), after 2 stops and 11 temporary pieces
+	local calls = refuse_command("build_station", 14, function() {
+		result = stop_click(25, 25, "refused stop")
+	})
+	assert_equal(result, null, "refused stop, result")
+	assert_equal(calls, 14, "refused stop, calls")
+	assert_equal(block_stations(24, 24), " (33,27)", "refused stop, stations")
 }
 
 // Where a road between two quarters is missing, its tiles belong to no quarter.
@@ -88,5 +113,5 @@ function start()
 {
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
-	run_tests([test_no_middle, test_stub, test_missing_strip, test_shared_road, test_outer_road])
+	run_tests([test_no_middle, test_stub, test_refused_stop, test_missing_strip, test_shared_road, test_outer_road])
 }

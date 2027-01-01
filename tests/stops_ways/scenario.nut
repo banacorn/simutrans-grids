@@ -41,9 +41,32 @@ function test_outer_end()
 	assert_equal(block_stations(0, 0), " (3,3)(9,3)(3,9)(9,9)", "outer end, stations")
 }
 
+// Pieces of a chain compete for the tiles beside them, so the tool plans 3 times. The game pauses the script in
+// the first plan, and nothing changes in the pause. So the tool builds what it planned.
+function test_pause()
+{
+	build_covered_track(24, 24, 1, 11, 5, [[2, 7, 5], [7, 12, 6], [5, 7, 4], [8, 12, 6], [9, 12, 5]])
+	local join = join_stops
+	local joins = 0
+	join_stops = function(block, goals) {
+		if (joins++ == 0) {
+			// the game only adds operations if fewer than 40000 are left
+			while (get_ops_remaining() >= 40000) {
+			}
+			sleep()
+		}
+		return join(block, goals)
+	}
+	local result = stop_click(25, 25, "pause")
+	join_stops = join
+	assert_equal(result, null, "pause, result")
+	assert_equal(block_stations(24, 24), " (27,27)(33,27)(27,33)(33,33)", "pause, stations")
+	assert_equal(joins, 3, "pause, plans")
+}
+
 function start()
 {
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
-	run_tests([test_outer_end])
+	run_tests([test_outer_end, test_pause])
 }

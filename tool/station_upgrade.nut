@@ -96,34 +96,8 @@ function is_in_block(tiles, ox, oy)
 	return false
 }
 
-// The most stations that the game keeps in the list of a tile on some computers (MAX_PLAN_SIZE in
-// simplan.h).
-const FULL_LIST = 15
-
-// The stations near the block at (ox,oy), by their id. Those with a tile in it that the player can use
-// are among them. right and bottom are its last tiles on the map.
-function nearby_stations(player, ox, oy, right, bottom)
-{
-	// The game keeps a list of the stations that reach a tile, at every height. So a station with a tile
-	// in a square is in the list of the tile in its middle. Squares of this width cover the block.
-	local reach = settings.get_station_coverage()
-	local width = 2 * reach + 1
-	local halts = {}
-	local square = square_x(0, 0)
-	for (local y = oy + reach; y - reach <= bottom; y += width) {
-		square.y = min(y, bottom)
-		for (local x = ox + reach; x - reach <= right; x += width) {
-			square.x = min(x, right)
-			local list = square.get_halt_list()
-			// a full list can leave out stations
-			if (list.len() >= FULL_LIST) return scan_stations(player, ox, oy, right, bottom)
-			foreach (halt in list) halts[halt.id] <- halt
-		}
-	}
-	return halts
-}
-
-// The same from every tile of the block, which takes more operations.
+// The stations of the block at (ox,oy), by their id, from every tile, which takes more operations than
+// nearby_stations.
 function scan_stations(player, ox, oy, right, bottom)
 {
 	local halts = {}
@@ -141,7 +115,9 @@ function congested_stations(player, ox, oy)
 	local right = min(ox + GRID_STEP, size.x - 1)
 	local bottom = min(oy + GRID_STEP, size.y - 1)
 	local congested = []
-	foreach (halt in nearby_stations(player, ox, oy, right, bottom)) {
+	local halts = nearby_stations(ox, oy, right, bottom)
+	if (halts == null) halts = scan_stations(player, ox, oy, right, bottom)
+	foreach (halt in halts) {
 		if (!halt.can_use_halt(player)) continue
 		local tiles = halt.get_tile_list()
 		// first the tiles, because counting the goods of a freight station takes many operations

@@ -99,6 +99,11 @@ function test_shared_road()
 	add_stops(0, 24, stations, "shared road")
 	assert_equal(command_x(tool_remover).work(pl, ground(9, 27)), null, "remove a stop")
 	add_stops(0, 24, stations, "shared road, own station")
+	// with too many stations around, the tool asks every tile
+	assert_equal(command_x(tool_remover).work(pl, ground(9, 27)), null, "remove a stop again")
+	::nearby_stations <- @(left, top, right, bottom) null
+	assert_equal(stop_at(1, 25, "many stations"), null, "many stations, result")
+	assert_equal(block_stations(0, 24), stations, "many stations, stations")
 }
 
 // A stub of one tile and the outer road cover the north-west quarter together.

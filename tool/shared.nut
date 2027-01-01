@@ -557,3 +557,29 @@ function show_refusal(player, text, ox, oy)
 		show_news(player, text, square_x(x, y).get_ground_tile())
 	}
 }
+
+// The most stations that the game keeps in the list of a tile on some computers (MAX_PLAN_SIZE in
+// simplan.h).
+const FULL_LIST = 15
+
+// The stations near the tiles from (left,top) to (right,bottom), by their id. All those with a tile there
+// are among them. right and bottom are on the map. Returns null if the lists can leave out stations.
+function nearby_stations(left, top, right, bottom)
+{
+	// The game keeps a list of the stations that reach a tile, at every height. So a station with a tile
+	// in a square is in the list of the tile in its middle. Squares of this width cover the area.
+	local reach = settings.get_station_coverage()
+	local width = 2 * reach + 1
+	local halts = {}
+	local square = square_x(0, 0)
+	for (local y = top + reach; y - reach <= bottom; y += width) {
+		square.y = y < bottom ? y : bottom
+		for (local x = left + reach; x - reach <= right; x += width) {
+			square.x = x < right ? x : right
+			local list = square.get_halt_list()
+			if (list.len() >= FULL_LIST) return null
+			foreach (halt in list) halts[halt.id] <- halt
+		}
+	}
+	return halts
+}

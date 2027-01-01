@@ -257,7 +257,7 @@ function scan_tiles(player, block)
 	local way = mo_way, building = mo_building, one = 1
 	local columns = stop_columns
 	local bend = stop_bend, tops = slope_tops
-	local land = ON_LAND, road_kind = ON_ROAD
+	local land = ON_LAND, road_kind = ON_ROAD, raised = RAISED
 	local can_raise = block.raised != null
 	local flat_land = can_raise ? RAISED : ON_LAND
 	local has_pieces = extension != null || can_raise
@@ -269,7 +269,7 @@ function scan_tiles(player, block)
 		local key = first - 1
 		local open_row = 0
 		local land_row = 0
-		local level_row = 0
+		local level_row = 0, raised_row = 0
 		local road_row = 0
 		square.x = ox - 1
 		foreach (bit in columns) {
@@ -309,7 +309,15 @@ function scan_tiles(player, block)
 			local dirs = tile.get_way_dirs(road_type)
 			if (dirs) {
 				// a stop needs a flat and straight road
-				if (bend[dirs] || tile.get_slope() != level) continue
+				if (tile.get_slope() != level) continue
+				if (bend[dirs]) {
+					// a junction or a curve
+					if (can_raise && object_count.call(tile) == one) {
+						kinds[key] = raised
+						raised_row = raised_row | bit
+					}
+					continue
+				}
 				// A single object has to be the road. Player 1 is public.
 				if (object_count.call(tile) == one) {
 					local owner = tile.find_object(way).get_owner()
@@ -329,8 +337,8 @@ function scan_tiles(player, block)
 			else if (tile.has_way(rail_type)) tracks.append([key, tile])
 		}
 		local word = first / WORD, shift = first % WORD
-		free[word] = free[word] | (land_row | level_row | road_row) << shift
-		cheap[word] = cheap[word] | (road_row | (can_raise ? level_row : 0)) << shift
+		free[word] = free[word] | (land_row | level_row | road_row | raised_row) << shift
+		cheap[word] = cheap[word] | (road_row | raised_row | (can_raise ? level_row : 0)) << shift
 		on_roads[word] = on_roads[word] | road_row << shift
 		if (inner) {
 			open[row] = open_row & inside

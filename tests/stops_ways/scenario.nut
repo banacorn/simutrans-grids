@@ -42,7 +42,7 @@ function test_outer_end()
 	assert_equal(block_stations(0, 0), " (3,3)(9,3)(3,9)(9,9)", "outer end, stations")
 }
 
-// Pieces of a chain compete for the tiles beside them, so the tool plans 3 times. The game pauses the script in
+// Pieces of a chain compete for the tiles beside them, so the tool plans twice. The game pauses the script in
 // the first plan, and nothing changes in the pause. So the tool builds what it planned.
 function test_pause()
 {
@@ -62,7 +62,7 @@ function test_pause()
 	join_stops = join
 	assert_equal(result, null, "pause, result")
 	assert_equal(block_stations(24, 24), " (27,27)(33,27)(27,33)(33,33)", "pause, stations")
-	assert_equal(joins, 3, "pause, plans")
+	assert_equal(joins, 2, "pause, plans")
 }
 
 // The pieces on (4,4) and (5,5) both need the tile (5,4) for the other end of their ways. Only the one on (4,4) can

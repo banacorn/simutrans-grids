@@ -149,25 +149,25 @@ Compare the stops built and the tiles not covered too: a click that builds fewer
 
 The `cheaper-stops` branch made the 18 blocks cost **22,022 credits and 17,599 operations** per click on average, down from 23,444 credits and 41,934 operations (−6.1% and −58.0%). The most operations went from 80,222 to 23,004. All 18 blocks build the same stops and leave the same tiles uncovered as before. The credits fall because `join_stops` compares up to three trees by their price with removals, and keeps the cheapest. The minimum for these blocks is 21,956 credits on average. The tool misses it only on flat land with 3 stops missing, where `test_cost` in `tests/stops` expects 19,800 credits and a tree that crosses the block first would cost 18,600.
 
-A second `cheaper-stops` branch, from 2027-01-01, made the 18 blocks cost **16,238 credits and 15,252 operations** per click on average, down from 20,467 credits and 18,234 operations. `make benchmark` now also measures 9 blocks with train tracks. All 27 blocks build the same stops and leave the same tiles uncovered as before, and `benchmark/results.txt` has every block.
+A second `cheaper-stops` branch, from 2027-01-01, made the 18 blocks cost **16,238 credits and 15,268 operations** per click on average, down from 20,467 credits and 18,234 operations. `make benchmark` now also measures 9 blocks with train tracks. All 27 blocks build the same stops and leave the same tiles uncovered as before, and `benchmark/results.txt` has every block.
 
 | Blocks | Credits before | Credits after | Change | Operations before | Operations after | Change |
 |---|---|---|---|---|---|---|
-| 4 on flat land | 14,150 | 12,250 | −13.4% | 14,877 | 10,888 | −26.8% |
-| 5 with houses in the way | 21,040 | 16,288 | −22.6% | 19,945 | 17,984 | −9.8% |
-| 9 on hills | 22,956 | 17,982 | −21.7% | 18,775 | 15,673 | −16.5% |
-| 9 with tracks | 20,711 | 12,062 | −41.8% | 23,734 | 17,371 | −26.8% |
-| All 27 | 20,548 | 14,846 | −27.8% | 20,067 | 15,958 | −20.5% |
+| 4 on flat land | 14,150 | 12,250 | −13.4% | 14,877 | 10,904 | −26.7% |
+| 5 with houses in the way | 21,040 | 16,288 | −22.6% | 19,945 | 18,000 | −9.8% |
+| 9 on hills | 22,956 | 17,982 | −21.7% | 18,775 | 15,689 | −16.4% |
+| 9 with tracks | 20,711 | 12,062 | −41.8% | 23,734 | 17,387 | −26.7% |
+| All 27 | 20,548 | 14,846 | −27.8% | 20,067 | 15,974 | −20.4% |
 
-Most of the saved credits come from a raised quay wall (`kaimauer1`, from 1900). It costs 5 credits a tile, and the game counts it as an elevated way, so a landing stage can stand on it over land, tracks and junctions. Such a piece costs 1,520 credits with its removal, against 4,000 for a building on land and 11,600 for a piece on the elevated track that crossed tracks before. The operations fall because the stops of 3 or 4 quarters meet in the middle of the block without a search if they can, the stations come from the lists of the game, and the outer roads are read only if a stop needs them. Three blocks with houses take up to 2,060 operations more than before.
+Most of the saved credits come from a raised quay wall (`kaimauer1`, from 1900). It costs 5 credits a tile, and the game counts it as an elevated way, so a landing stage can stand on it over land, tracks and junctions. Such a piece costs 1,520 credits with its removal, against 4,000 for a building on land and 11,600 for a piece on the elevated track that crossed tracks before. The operations fall because the stops of 3 or 4 quarters meet in the middle of the block without a search if they can, the stations come from the lists of the game, and the outer roads are read only if a stop needs them. Three blocks with houses take up to 2,076 operations more than before.
 
 The old and the new tool were also compared on three sets of random blocks. In all but one of the 1,264 blocks they built the same stops, and in that one the new tool built 4 in place of 2.
 
 | Random blocks | Credits before | Credits after | Operations before | Operations after | Most before | Most after |
 |---|---|---|---|---|---|---|
-| 432 with houses, tracks and hills | 19,097 | 15,336 | 20,986 | 20,164 | 32,591 | 39,714 |
-| 432 more, about half with elevated ways over them | 19,794 | 16,059 | 21,489 | 22,138 | 31,950 | 59,691 |
-| 399 with tracks, signals and elevated ways | 23,201 | 17,721 | 27,893 | 23,684 | 38,596 | 99,496 |
+| 432 with houses, tracks and hills | 19,097 | 15,336 | 20,986 | 20,233 | 32,591 | 41,997 |
+| 432 more, about half with elevated ways over them | 19,794 | 16,053 | 21,489 | 22,170 | 31,950 | 59,720 |
+| 399 with tracks, signals and elevated ways | 23,201 | 17,721 | 27,893 | 23,812 | 38,596 | 99,616 |
 
 20 of these blocks cost more credits than before. Below elevated ways, the tool may have to plan again without the raised pieces that have no room, so a few clicks take many more operations than before. The scripts for these blocks are not in the repository.
 

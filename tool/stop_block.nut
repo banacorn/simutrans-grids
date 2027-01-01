@@ -582,12 +582,56 @@ function find_ways(block, pieces)
 	return { ways = ways, missing = missing }
 }
 
+// The result of find_ways, where a piece that can only be raised comes before those that can also stand on the
+// ground, if they need the same tile.
+function share_ways(block, pieces)
+{
+	local found = find_ways(block, pieces)
+	// Each try puts the pieces that got none to the front.
+	for (local tries = 0; tries < 3; tries++) {
+		local first = []
+		foreach (entry in found.missing) {
+			if (is_end_taken(block, entry) && !ground_kind(block, entry[0])) first.append(entry[0])
+		}
+		if (!first.len()) break
+		local only_raised = [], others = []
+		foreach (key in pieces) {
+			if (first.find(key) != null) continue
+			if (block.kinds[key] == RAISED && !ground_kind(block, key)) only_raised.append(key)
+			else others.append(key)
+		}
+		first.extend(only_raised)
+		first.extend(others)
+		pieces = first
+		found = find_ways(block, pieces)
+	}
+	return found
+}
+
+// Whether a tile beside this entry of missing went to another piece, see find_ways.
+function is_end_taken(block, entry)
+{
+	local unfit = entry[1]
+	if (unfit == null) return false
+	foreach (step in side_keys) {
+		local next = entry[0] + step
+		if (block.kinds[next] && unfit.find(next) == null) return true
+	}
+	return false
+}
+
+// What can stand on the ground in place of a raised piece: ON_LAND, ON_TRACK, or 0 for nothing.
+function ground_kind(block, key)
+{
+	return can_build_on(block, key) ? ON_LAND : key in block.platforms ? ON_TRACK : 0
+}
+
 // Note that no elevated way can go over the tile with this key. On land there is room for a building, and on
 // some tracks for a platform. unfit is what find_ways said about it.
 function lower_piece(block, key, unfit)
 {
 	block.lowered[key] <- unfit
-	local kind = can_build_on(block, key) ? ON_LAND : key in block.platforms ? ON_TRACK : 0
+	local kind = ground_kind(block, key)
 	if (!kind) return close_tile(block, key)
 	block.kinds[key] = kind
 	block.cheap[key / WORD] = block.cheap[key / WORD] & ~(1 << key % WORD)
@@ -1268,7 +1312,7 @@ function build_stops(player, block, goals, pieces, update_coverage = true, ways 
 	// the tiles above those of an elevated way, by key, and the two ends of each way
 	local above = {}
 	local raised = []
-	if (ways == null) ways = find_ways(block, pieces).ways
+	if (ways == null) ways = share_ways(block, pieces).ways
 	foreach (way in ways) {
 		if (command_x.build_way(player, tiles[way[0]], tiles[way[1]], block.raised.way, true) != null) continue
 		local ends = [tile_above(block, way[0]), tile_above(block, way[1])]
@@ -1427,7 +1471,7 @@ function plan_click(player, ox, oy, last = null)
 		}
 		if (is_same_block(block, last.block)) {
 			// something can be above the tiles now
-			local found = find_ways(block, last.pieces)
+			local found = share_ways(block, last.pieces)
 			if (!found.missing.len()) return { block = block, chosen = last.chosen, pieces = last.pieces, ways = found.ways }
 		}
 		// The lowered tiles may be free now, so read the block again.
@@ -1444,10 +1488,10 @@ function plan_click(player, ox, oy, last = null)
 			is_new = true
 			continue
 		}
-		local found = find_ways(block, pieces)
+		local found = share_ways(block, pieces)
 		if (needs_outer_tiles(block, found.missing)) {
 			add_outer_tiles(block)
-			found = find_ways(block, pieces)
+			found = share_ways(block, pieces)
 		}
 		if (!found.missing.len()) return { block = block, chosen = chosen, pieces = pieces, ways = found.ways }
 		lower_pieces(block, found.missing)

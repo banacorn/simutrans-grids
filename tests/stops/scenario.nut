@@ -178,6 +178,23 @@ function test_cost()
 	assert_second_stop_click(1, 1, "cost")
 }
 
+// Two stops of a block without a stop on one side meet the station in the middle of the block.
+function test_cost_of_two()
+{
+	build_block_with(0, 0)
+	assert_equal(work(pl, ground(1, 1)), null, "cost of two, stops")
+	foreach (x in [3, 9]) {
+		assert_equal(command_x(tool_remover).work(pl, ground(x, 9)), null, "cost of two, remove a stop")
+	}
+	local state = stop_state(0, 0)
+	local money = pl.get_current_net_wealth()
+	assert_equal(work(pl, ground(1, 1)), null, "cost of two, result")
+	// in 1/100 credits
+	assert_equal((money - pl.get_current_net_wealth()) / 100, 11640, "cost of two, credits")
+	assert_only_stops(state, 0, 0, "cost of two")
+	assert_second_stop_click(1, 1, "cost of two")
+}
+
 // Use up operations until the game pauses the script and gives it more.
 function pause()
 {
@@ -377,5 +394,5 @@ function start()
 	pl.book_cash(100000000000)
 	run_tests([test_no_place, test_empty_block, test_missing_stops, test_refused_piece, test_no_extension, test_two_stations, test_no_pause,
 		test_city_car, test_changed_map, test_pause, test_too_much, test_refused_removal,
-		test_no_stop_with_mail, test_preview, test_cheapest_stop_with_mail, test_cost])
+		test_no_stop_with_mail, test_preview, test_cheapest_stop_with_mail, test_cost, test_cost_of_two])
 }

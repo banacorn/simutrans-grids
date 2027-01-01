@@ -133,6 +133,37 @@ function test_elevated_ways()
 	add_stops(0, 12, 0, " (3,15)(9,15)(3,21)(9,21)", "elevated ways")
 }
 
+// The game pauses the script while the tool plans the block of test_under_way again, and nothing changes in the
+// pause. So the tool builds what it planned, though it first tried pieces over the track.
+function test_pause_under_way()
+{
+	load_tool("grid_stops")
+	::stop_reach <- @() 2
+	foreach (p in [[15, 27], [21, 27], [15, 33], [21, 33]]) {
+		assert_equal(command_x(tool_remover).work(pl, ground(p[0], p[1])), null, "pause under a way, remove a stop")
+	}
+	local join = join_stops
+	local joins = 0
+	local paused = false
+	join_stops = function(block, goals) {
+		joins++
+		if (!paused) {
+			paused = true
+			// the game only adds operations if fewer than 40000 are left
+			while (get_ops_remaining() >= 40000) {
+			}
+			sleep()
+		}
+		return join(block, goals)
+	}
+	local result = work(pl, ground(13, 25))
+	join_stops = join
+	assert_equal(result, null, "pause under a way, result")
+	assert_equal(block_stations(12, 24), " (15,27)(21,27)(15,33)(21,33)", "pause under a way, stations")
+	// over the track, and then on it
+	assert_equal(joins, 2, "pause under a way, plans")
+}
+
 // Years without an elevated way: the chain crosses a straight track with a platform on it.
 function test_platform()
 {
@@ -153,5 +184,5 @@ function start()
 {
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
-	run_tests([test_company_track, test_two_tracks, test_turned, test_diagonal, test_bends, test_crossings, test_elevated_ways, test_under_way, test_platform])
+	run_tests([test_company_track, test_two_tracks, test_turned, test_diagonal, test_bends, test_crossings, test_elevated_ways, test_under_way, test_pause_under_way, test_platform])
 }

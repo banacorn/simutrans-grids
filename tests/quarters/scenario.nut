@@ -116,9 +116,21 @@ function test_outer_road()
 	add_stops(12, 12, " (12,15)(17,15)(21,15)(15,21)(21,21)", "outer road")
 }
 
+// The only station of the block is a train platform, and its only roads are the outer ones. A stop on an
+// outer road covers the rest of the north-west quarter and joins the platform. The other stops belong to the
+// block of test_outer_road.
+function test_platform_only()
+{
+	local rail = way_desc_x.get_available_ways(wt_rail, st_flat)[0]
+	assert_equal(command_x.build_way(pl, ground(2, 17), ground(4, 17), rail, true), null, "platform only, track")
+	local platform = building_desc_x.get_available_stations(building_desc_x.station, wt_rail, good_desc_x.passenger)[0]
+	assert_equal(command_x.build_station(pl, ground(3, 17), platform), null, "platform only, platform")
+	add_stops(0, 12, " (3,12)(3,17) (12,15)(17,15)(21,15)(15,21)(21,21)", "platform only")
+}
+
 function start()
 {
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
-	run_tests([test_no_middle, test_stub, test_refused_stop, test_missing_strip, test_shared_road, test_outer_road])
+	run_tests([test_no_middle, test_stub, test_refused_stop, test_missing_strip, test_shared_road, test_outer_road, test_platform_only])
 }

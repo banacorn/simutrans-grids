@@ -154,10 +154,10 @@ A second `cheaper-stops` branch, from 2027-01-01, made the 18 blocks cost **16,2
 | Blocks | Credits before | Credits after | Change | Operations before | Operations after | Change |
 |---|---|---|---|---|---|---|
 | 4 on flat land | 14,150 | 12,250 | −13.4% | 14,877 | 10,866 | −27.0% |
-| 5 with houses in the way | 21,040 | 16,288 | −22.6% | 19,945 | 17,969 | −9.9% |
+| 5 with houses in the way | 21,040 | 16,288 | −22.6% | 19,945 | 17,970 | −9.9% |
 | 9 on hills | 22,956 | 17,982 | −21.7% | 18,775 | 15,619 | −16.8% |
-| 9 with tracks | 20,711 | 12,062 | −41.8% | 23,734 | 17,345 | −26.9% |
-| All 27 | 20,548 | 14,846 | −27.8% | 20,067 | 15,926 | −20.6% |
+| 9 with tracks | 20,711 | 12,062 | −41.8% | 23,734 | 17,350 | −26.9% |
+| All 27 | 20,548 | 14,846 | −27.8% | 20,067 | 15,927 | −20.6% |
 
 Most of the saved credits come from a raised quay wall (`kaimauer1`, from 1900). It costs 5 credits a tile, and the game counts it as an elevated way, so a landing stage can stand on it over land, tracks and junctions. Such a piece costs 1,520 credits with its removal, against 4,000 for a building on land and 11,600 for a piece on the elevated track that crossed tracks before. The operations fall because the stops of 3 or 4 quarters meet in the middle of the block without a search if they can, the stations come from the lists of the game, and the outer roads are read only if a stop needs them. Three blocks with houses take up to 2,035 operations more than before.
 

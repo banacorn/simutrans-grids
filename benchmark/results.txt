@@ -4,7 +4,7 @@ flat, 3 stops missing: 15180 credits, 11285 operations, stops built: 3, tiles no
 flat, no stops: 15680 credits, 11257 operations, stops built: 4, tiles not covered: 0
 house on the middle junction: 17760 credits, 18224 operations, stops built: 4, tiles not covered: 15
 house on the road between the stops: 15680 credits, 13125 operations, stops built: 4, tiles not covered: 2
-house on a stop tile: 12140 credits, 21459 operations, stops built: 3, tiles not covered: 25
+house on a stop tile: 12140 credits, 21465 operations, stops built: 3, tiles not covered: 25
 house on a stop tile, with a detour: 18260 credits, 20677 operations, stops built: 5, tiles not covered: 0
 houses on all land, no stops: 17600 credits, 16360 operations, stops built: 4, tiles not covered: 0
 hills, 1 stop missing: 12420 credits, 11033 operations, stops built: 1, tiles not covered: 0
@@ -23,5 +23,5 @@ two tracks, no stops: 15360 credits, 15563 operations, stops built: 4, tiles not
 two tracks, 2 stops missing behind them: 11320 credits, 13229 operations, stops built: 2, tiles not covered: 2
 track full of signals, no stops: 15680 credits, 14798 operations, stops built: 4, tiles not covered: 1
 track of another company, no stops: 15680 credits, 14573 operations, stops built: 4, tiles not covered: 1
-track of only curves, no stops: 8600 credits, 30242 operations, stops built: 2, tiles not covered: 45
-track of only curves, 1 stop missing: 8100 credits, 29354 operations, stops built: 1, tiles not covered: 45
+track of only curves, no stops: 8600 credits, 30248 operations, stops built: 2, tiles not covered: 45
+track of only curves, 1 stop missing: 8100 credits, 29389 operations, stops built: 1, tiles not covered: 45

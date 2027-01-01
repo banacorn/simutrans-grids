@@ -817,7 +817,8 @@ function add_outer_stops(block, part, chosen)
 	if (!has_open_quarter(chosen.open)) {
 		return
 	}
-	if (add_outer_tiles(block)) part = reached_roads(block, part.roads)
+	// The station can be the only place inside the outer roads where a chain can start.
+	if (add_outer_tiles(block)) part = reached_roads(block, block.station == null ? part.roads : block.starts)
 	// Outer roads follow all inner roads in the tie order.
 	local all = clone chosen.roads
 	local words = stop_words, bits = stop_bits, roads = block.on_roads, reached = part.reached

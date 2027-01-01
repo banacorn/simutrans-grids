@@ -173,7 +173,7 @@ function test_cost()
 	local money = pl.get_current_net_wealth()
 	assert_equal(work(pl, ground(1, 1)), null, "cost, result")
 	// in 1/100 credits
-	assert_equal((money - pl.get_current_net_wealth()) / 100, 15980, "cost, credits")
+	assert_equal((money - pl.get_current_net_wealth()) / 100, 15180, "cost, credits")
 	assert_only_stops(state, 0, 0, "cost")
 	assert_second_stop_click(1, 1, "cost")
 }

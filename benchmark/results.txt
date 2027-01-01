@@ -16,3 +16,12 @@ hills, no stops, block (24,12): 24800 credits, 21756 operations, stops built: 4,
 hills, no stops, block (0,24): 30400 credits, 23375 operations, stops built: 4, tiles not covered: 0
 hills, no stops, block (12,24): 24800 credits, 21443 operations, stops built: 4, tiles not covered: 0
 hills, no stops, block (24,24): 29200 credits, 22411 operations, stops built: 4, tiles not covered: 0
+track, no stops: 20800 credits, 24816 operations, stops built: 4, tiles not covered: 1
+track, 1 stop missing: 6500 credits, 13617 operations, stops built: 1, tiles not covered: 1
+track, 2 stops missing behind it: 17800 credits, 17856 operations, stops built: 2, tiles not covered: 1
+two tracks, no stops: 24000 credits, 27419 operations, stops built: 4, tiles not covered: 2
+two tracks, 2 stops missing behind them: 17800 credits, 19293 operations, stops built: 2, tiles not covered: 2
+track full of signals, no stops: 24800 credits, 24571 operations, stops built: 4, tiles not covered: 1
+track of another company, no stops: 24800 credits, 24345 operations, stops built: 4, tiles not covered: 1
+track of only curves, no stops: 26600 credits, 30694 operations, stops built: 2, tiles not covered: 45
+track of only curves, 1 stop missing: 23300 credits, 30997 operations, stops built: 1, tiles not covered: 45

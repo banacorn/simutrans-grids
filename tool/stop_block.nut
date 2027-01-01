@@ -605,6 +605,16 @@ function has_room_above(block, key)
 	return false
 }
 
+// Whether one of the pieces of missing is beside an outer road that was not read yet. A way could end there.
+function needs_outer_tiles(block, missing)
+{
+	if (block.has_outer) return false
+	foreach (key in missing) {
+		foreach (step in side_keys) if (block.tiles[key + step] == null) return true
+	}
+	return false
+}
+
 // Lower the pieces of missing, which find_ways returned. The first time, also lower all other raised tiles with
 // something above them, so that the next plan does not run into those.
 function lower_pieces(block, missing)
@@ -1437,6 +1447,10 @@ function plan_click(player, ox, oy, last = null)
 			continue
 		}
 		local found = find_ways(block, pieces)
+		if (needs_outer_tiles(block, found.missing)) {
+			add_outer_tiles(block)
+			found = find_ways(block, pieces)
+		}
 		if (!found.missing.len()) return { block = block, chosen = chosen, pieces = pieces, ways = found.ways }
 		lower_pieces(block, found.missing)
 		is_new = false

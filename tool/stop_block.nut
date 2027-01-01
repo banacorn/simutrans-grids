@@ -185,7 +185,7 @@ function read_tiles(player, ox, oy)
 		free = array(WORDS, 0), roads = [], road_piece = pick_road_piece(),
 		on_roads = array(WORDS, 0), cheap = array(WORDS, 0), land_price = 1, road_cost = 1, land_cost = 1,
 		platform = null, track_cost = 1, platforms = {}, raised = pick_elevated(), raised_cost = 1,
-		player = player, shared = null, has_outer = false, lowered = []
+		player = player, shared = null, has_outer = false, lowered = {}
 	}
 	// nothing has to be covered on the outer roads
 	block.open[0] = block.open[GRID_STEP] = 0
@@ -530,7 +530,8 @@ function tile_above(block, key)
 // The elevated ways for the pieces that are RAISED, each as the keys of its two tiles. Two pieces next to
 // each other share one. Returns a table:
 //   ways     the ways
-//   missing  the pieces that get none
+//   missing  the pieces that get none, as [key, null if something is above it, or else the keys beside it that
+//            no other piece takes, where a way cannot end]
 // The other end of a way is not over another piece, which would stand below it.
 function find_ways(block, pieces)
 {
@@ -550,7 +551,7 @@ function find_ways(block, pieces)
 	foreach (key in pieces) if (kinds[key] == raised && is_open(tiles[key])) left[key] <- true
 	foreach (key in pieces) {
 		if (!(key in left)) {
-			if (kinds[key] == raised && !is_in_way(ways, key)) missing.append(key)
+			if (kinds[key] == raised && !is_in_way(ways, key)) missing.append([key, null])
 			continue
 		}
 		delete left[key]
@@ -564,53 +565,52 @@ function find_ways(block, pieces)
 				break
 			}
 		}
+		local unfit = []
 		if (end == null) foreach (step in side_keys) {
 			local next = key + step
-			if (!kinds[next]) continue
+			if (!kinds[next] || pieces.find(next) != null || is_in_way(ways, next)) continue
 			local tile = tiles[next]
-			if (tile.z == z && tile.get_slope() == level && pieces.find(next) == null && is_open(tile)
-				&& !is_in_way(ways, next)) {
+			if (tile.z == z && tile.get_slope() == level && is_open(tile)) {
 				end = next
 				break
 			}
+			unfit.append(next)
 		}
 		if (end != null) ways.append([key, end])
-		else missing.append(key)
+		else missing.append([key, unfit])
 	}
 	return { ways = ways, missing = missing }
 }
 
 // Note that no elevated way can go over the tile with this key. On land there is room for a building, and on
-// some tracks for a platform.
-function lower_piece(block, key)
+// some tracks for a platform. unfit is what find_ways said about it.
+function lower_piece(block, key, unfit)
 {
-	block.lowered.append(key)
+	block.lowered[key] <- unfit
 	local kind = can_build_on(block, key) ? ON_LAND : key in block.platforms ? ON_TRACK : 0
 	if (!kind) return close_tile(block, key)
 	block.kinds[key] = kind
 	block.cheap[key / WORD] = block.cheap[key / WORD] & ~(1 << key % WORD)
 }
 
-// Whether an elevated way can go over the tile with this key and one of the 4 tiles beside it.
-function has_room_above(block, key)
+// Whether the reason why a piece got no way still holds, see find_ways.
+function is_still_blocked(block, key, unfit)
 {
-	if (tile_above(block, key) != null) return false
+	if (unfit == null) return tile_above(block, key) != null
 	local z = block.tiles[key].z
-	foreach (step in side_keys) {
-		local next = key + step
-		if (!block.kinds[next]) continue
+	foreach (next in unfit) {
 		local tile = block.tiles[next]
-		if (tile.z == z && tile.get_slope() == slope.flat && tile_above(block, next) == null) return true
+		if (tile.z == z && tile.get_slope() == slope.flat && tile_above(block, next) == null) return false
 	}
-	return false
+	return true
 }
 
 // Whether one of the pieces of missing is beside an outer road that was not read yet. A way could end there.
 function needs_outer_tiles(block, missing)
 {
 	if (block.has_outer) return false
-	foreach (key in missing) {
-		foreach (step in side_keys) if (block.tiles[key + step] == null) return true
+	foreach (entry in missing) {
+		foreach (step in side_keys) if (block.tiles[entry[0] + step] == null) return true
 	}
 	return false
 }
@@ -620,7 +620,7 @@ function needs_outer_tiles(block, missing)
 function lower_pieces(block, missing)
 {
 	local is_first = !block.lowered.len()
-	foreach (key in missing) lower_piece(block, key)
+	foreach (entry in missing) lower_piece(block, entry[0], entry[1])
 	if (!is_first) return
 	local tiles = block.tiles, raised = RAISED
 	local clearance = settings.get_way_height_clearance()
@@ -630,7 +630,7 @@ function lower_pieces(block, missing)
 		local tile = tiles[key]
 		square.x = tile.x
 		square.y = tile.y
-		if (square.get_tile_at_height(tile.z + clearance)) lower_piece(block, key)
+		if (square.get_tile_at_height(tile.z + clearance)) lower_piece(block, key, null)
 	}
 }
 
@@ -1422,11 +1422,9 @@ function plan_click(player, ox, oy, last = null)
 	if (typeof last == "table") {
 		// as the last plan left the block
 		if (last.block.has_outer) add_outer_tiles(block)
-		local lowered = []
-		foreach (key in last.block.lowered) {
-			if (block.kinds[key] == RAISED && !has_room_above(block, key)) lowered.append(key)
+		foreach (key, unfit in last.block.lowered) {
+			if (block.kinds[key] == RAISED && is_still_blocked(block, key, unfit)) lower_piece(block, key, unfit)
 		}
-		foreach (key in lowered) lower_piece(block, key)
 		if (is_same_block(block, last.block)) {
 			// something can be above the tiles now
 			local found = find_ways(block, last.pieces)

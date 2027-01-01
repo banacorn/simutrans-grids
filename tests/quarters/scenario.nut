@@ -61,7 +61,7 @@ function test_stub()
 }
 
 // The game refuses the second stop of the north-west quarter, so the tool removes the first one again.
-// The other stops come later, so they are not built. The click says nothing about it.
+// The stop of the south-east quarter stays. The click says nothing about it.
 function test_refused_stop()
 {
 	build_stub(24, 24)
@@ -77,7 +77,7 @@ function test_refused_stop()
 	})
 	assert_equal(result, null, "refused stop, result")
 	assert_equal(calls, number, "refused stop, calls")
-	assert_equal(block_stations(24, 24), "", "refused stop, stations")
+	assert_equal(block_stations(24, 24), " (33,33)", "refused stop, stations")
 }
 
 // Where a road between two quarters is missing, its tiles belong to no quarter.

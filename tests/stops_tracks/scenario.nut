@@ -62,7 +62,7 @@ function test_company_track()
 	}
 	build_track(0, 0, [[0, 5], [12, 5]])
 	build_signals(0, 0, [[1, 5], [2, 5], [3, 5], [4, 5], [5, 5], [6, 5], [7, 5]])
-	assert_equal(add_stops(0, 0, 0, " (3,3)(9,3)(3,9)(9,9)", "company track"), 21560, "company track, credits")
+	assert_equal(add_stops(0, 0, 0, " (3,3)(9,3)(3,9)(9,9)", "company track"), 15680, "company track, credits")
 }
 
 function test_two_tracks()

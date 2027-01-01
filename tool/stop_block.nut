@@ -930,9 +930,8 @@ function chain_from_tree(block, tree, goals, diagonal, shared)
 	local price = block.land_price
 	local cheap = block.cheap
 	local free = block.free
-	// The first two trees start at the same tiles. The second search
-	// has one target from the original set, so it cannot finish earlier
-	// than the nearest target. Resume at that price, including ties.
+	// Two trees can start at the same tiles. The second search goes on
+	// where the first one ended.
 	local steps, reached
 	if (shared != null && shared.steps != null) {
 		steps = shared.steps
@@ -1022,6 +1021,11 @@ function chain_from_tree(block, tree, goals, diagonal, shared)
 	local chain = [goal]
 	local key = goal
 	local i = steps.len() - 1
+	if (shared != null) {
+		// The other tree may have gone past this goal.
+		local goal_word = words[goal], goal_bit = bits[goal]
+		while (i > 0 && steps[i - 1][goal_word] & goal_bit) i--
+	}
 	local kinds = block.kinds
 	local offsets = diagonal ? diagonal_keys : neighbour_keys
 	local road = ON_ROAD, land = ON_LAND, track = ON_TRACK
@@ -1096,43 +1100,65 @@ function tree_cost(block, pieces)
 	return cost
 }
 
-// plan_stops selected goals in one connected component. Compare at most
-// three ways to join them, keeping the nearest-first tree on ties. With
-// one stop per quarter, the first and last goals are opposite corners.
+// plan_stops selected goals in one connected component. If the stops cannot meet in the middle of the
+// block, compare two trees that cross it first, from different stops, and keep the first one on ties.
 function join_stops(block, goals)
 {
-	local shared = { steps = null }
-	local best = grow_tree(block, clone goals, false, false, shared)
 	local n = goals.len()
-	if (n < 2 || n > 4) return best
-	local cost = tree_cost(block, best)
-	local alternative = clone goals
-	if (block.station == null) {
-		// A diagonal is less useful without a road beside the central junction.
-		if (n < 3 || (block.kinds[tile_key(5, 6)] != ON_ROAD && block.kinds[tile_key(7, 6)] != ON_ROAD)) return best
+	if (n < 2) return grow_tree(block, clone goals, false, false)
+	local star = join_in_middle(block, goals)
+	if (star != null) return star
+	// From a station, both trees start at the same tiles.
+	local shared = block.station == null ? null : { steps = null }
+	local best = grow_tree(block, clone goals, true, true, shared)
+	local other = clone goals
+	if (n == 4) other = [goals[1], goals[0], goals[3], goals[2]]
+	else other.reverse()
+	other = grow_tree(block, other, true, true, shared)
+	return tree_cost(block, other) < tree_cost(block, best) ? other : best
+}
+
+// The keys of the 2 tiles between the middle of each quarter and the middle of the block, diagonally, by
+// the key of the quarter's middle. They start at the quarter.
+stop_arms <- {}
+foreach (middle in QUARTERS) {
+	local x = middle[0], y = middle[1]
+	local right = x < GRID_STEP / 2 ? 1 : -1, down = y < GRID_STEP / 2 ? 1 : -1
+	stop_arms[tile_key(x, y)] <- [tile_key(x + right, y + down), tile_key(x + 2 * right, y + 2 * down)]
+}
+
+// The pieces that join these stops in the middle of the block, if a piece that is not a building can stand
+// everywhere on the way, or null. No other tree of 3 or 4 middles has fewer pieces.
+function join_in_middle(block, goals)
+{
+	local arms = stop_arms, kinds = block.kinds, land = ON_LAND
+	local ends = clone goals
+	if (block.station != null) {
+		local start = null
+		foreach (key in block.starts) {
+			if (key in arms) {
+				start = key
+				break
+			}
+		}
+		if (start == null) return null
+		ends.insert(0, start)
 	}
-	else {
-		// Keep the existing all-road build order for larger expansions.
-		// For a pair, try diagonal steps toward the middle on ties. Start
-		// with the last goal on roads, the first when crossing land.
-		if (n > 2 && cost == best.len() * block.road_cost) return best
-		if (n == 2 && cost != best.len() * block.road_cost) alternative.reverse()
+	if (ends.len() < 3) return null
+	local hub = tile_key(GRID_STEP / 2, GRID_STEP / 2)
+	if (!kinds[hub] || kinds[hub] == land) return null
+	local pieces = []
+	foreach (i, key in ends) {
+		if (!(key in arms)) return null
+		local near = arms[key][0], far = arms[key][1]
+		if (!kinds[near] || kinds[near] == land || !kinds[far] || kinds[far] == land) return null
+		if (i) pieces.extend([far, near, key])
+		else {
+			if (block.station == null) pieces.append(key)
+			pieces.extend([near, far, hub])
+		}
 	}
-	local other = grow_tree(block, alternative, true, block.station != null && n == 2, shared)
-	local price = tree_cost(block, other)
-	if (price < cost) {
-		best = other
-		cost = price
-	}
-	if (block.station == null && n == 4 && cost != best.len() * block.road_cost) {
-		local g = goals
-		// Start at the end with less road leading toward the middle.
-		local order = [g[1], g[0], g[3], g[2]]
-		if (block.kinds[g[2] + 1] != ON_ROAD && block.kinds[g[1] - 1] == ON_ROAD) order.reverse()
-		other = grow_tree(block, order, true, false)
-		if (tree_cost(block, other) < cost) return other
-	}
-	return best
+	return pieces
 }
 
 // The building for a temporary piece of this kind.

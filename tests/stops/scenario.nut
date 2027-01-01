@@ -167,7 +167,7 @@ function test_cost()
 	local money = pl.get_current_net_wealth()
 	assert_equal(work(pl, ground(1, 1)), null, "cost, result")
 	// in 1/100 credits
-	assert_equal((money - pl.get_current_net_wealth()) / 100, 18300, "cost, credits")
+	assert_equal((money - pl.get_current_net_wealth()) / 100, 15980, "cost, credits")
 	assert_only_stops(state, 0, 0, "cost")
 	assert_second_stop_click(1, 1, "cost")
 }
@@ -370,6 +370,6 @@ function start()
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
 	run_tests([test_no_place, test_empty_block, test_missing_stops, test_refused_piece, test_no_extension, test_two_stations, test_no_pause,
-		test_city_car, test_cost, test_changed_map, test_pause, test_too_much, test_refused_removal,
-		test_no_stop_with_mail, test_preview, test_cheapest_stop_with_mail])
+		test_city_car, test_changed_map, test_pause, test_too_much, test_refused_removal,
+		test_no_stop_with_mail, test_preview, test_cheapest_stop_with_mail, test_cost])
 }

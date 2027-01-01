@@ -11,7 +11,8 @@ scenario.version = "1"
 
 // Build the roads of the block at (left,top), and a track across them on row y from x = first to x = last, with
 // signals between the level crossings, so no platform can stand on it. Then build elevated ways, each as [x, x, y].
-function build_covered_track(left, top, first, last, y, ways)
+// There is no signal on x = bare.
+function build_covered_track(left, top, first, last, y, ways, bare = null)
 {
 	// the slowest one, because a faster one cannot cross a road
 	local rail = way_desc_x.get_available_ways(wt_rail, st_flat).reduce(@(a, b) b.get_topspeed() < a.get_topspeed() ? b : a)
@@ -22,7 +23,7 @@ function build_covered_track(left, top, first, last, y, ways)
 	assert_equal(command_x.build_way(pl, ground(left + first, top + y), ground(left + last, top + y), rail, true), null, "track")
 	for (local x = first + 1; x < last; x++) {
 		// the track crosses the roads there
-		if (x % 6 == 0) continue
+		if (x % 6 == 0 || x == bare) continue
 		assert_equal(command_x.build_sign_at(pl, ground(left + x, top + y), signal), null, "signal")
 	}
 	foreach (run in ways) {
@@ -64,9 +65,19 @@ function test_pause()
 	assert_equal(joins, 3, "pause, plans")
 }
 
+// The pieces on (4,4) and (5,5) both need the tile (5,4) for the other end of their ways. Only the one on (4,4) can
+// also be a platform on the track, so the other one gets the way.
+function test_one_end()
+{
+	build_covered_track(24, 0, 0, 12, 4, [[0, 3, 4], [6, 12, 4], [3, 5, 3]], 4)
+	build_covered_track(24, 0, 0, 12, 5, [[0, 4, 5], [6, 12, 5], [4, 6, 6]])
+	assert_equal(stop_at(25, 1, "one end"), null, "one end, result")
+	assert_equal(block_stations(24, 0), " (27,3)(33,3)(27,9)(33,9)", "one end, stations")
+}
+
 function start()
 {
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
-	run_tests([test_outer_end, test_pause])
+	run_tests([test_outer_end, test_pause, test_one_end])
 }

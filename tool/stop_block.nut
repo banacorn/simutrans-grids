@@ -184,7 +184,8 @@ function read_tiles(player, ox, oy)
 		tiles = array(ROW * ROW), kinds = array(ROW * ROW, 0), open = array(GRID_STEP + 1, (1 << GRID_STEP) - 2),
 		free = array(WORDS, 0), roads = [], road_piece = pick_road_piece(),
 		on_roads = array(WORDS, 0), cheap = array(WORDS, 0), land_price = 1, road_cost = 1, land_cost = 1,
-		platform = null, track_cost = 1, platforms = {}, raised = pick_elevated(), raised_cost = 1
+		platform = null, track_cost = 1, platforms = {}, raised = pick_elevated(), raised_cost = 1,
+		player = player, shared = null, has_outer = false
 	}
 	// nothing has to be covered on the outer roads
 	block.open[0] = block.open[GRID_STEP] = 0
@@ -210,19 +211,46 @@ function read_tiles(player, ox, oy)
 		if (entry[1].id == block.station) cover(block, entry[0] % ROW - 1, entry[0] / ROW - 1)
 		else shared.append(entry)
 	}
-	local found = scan_tiles(player, block)
 	block.stop = pick_block_stop()
 	if (block.stop == null) {
 		return block
 	}
+	block.shared = shared
+	add_tiles(block, INNER_LINES)
+	return block
+}
+
+// The tiles of the block in lines from west to east, each as [y, x of the first tile, a bit for each x]:
+// those inside the outer roads, and the others.
+INNER_LINES <- []
+OUTER_LINES <- [[0, 0, stop_columns], [GRID_STEP, 0, stop_columns]]
+for (local y = 1; y < GRID_STEP; y++) {
+	INNER_LINES.append([y, 1, stop_columns.slice(1, GRID_STEP)])
+	OUTER_LINES.append([y, 0, [1]])
+	OUTER_LINES.append([y, GRID_STEP, [1 << GRID_STEP]])
+}
+
+// Read these lines of tiles, and add the places for pieces there to the block.
+function add_tiles(block, lines)
+{
+	local player = block.player
+	local found = scan_tiles(player, block, lines)
 	add_busy_roads(player, block, found.busy_roads)
 	if (found.tracks.len()) add_tracks(player, block, found.tracks)
 	block.roads.sort()
 	// A piece next to the station of another block could join that one instead.
-	foreach (entry in shared) {
+	foreach (entry in block.shared) {
 		close_around(block, entry[0] % ROW - 1, entry[0] / ROW - 1)
 	}
-	return block
+}
+
+// Read the outer roads too, which most blocks do not need. Returns false if they were read before.
+function add_outer_tiles(block)
+{
+	if (block.has_outer) return false
+	block.has_outer = true
+	add_tiles(block, OUTER_LINES)
+	return true
 }
 
 // Read the tiles of the block for read_tiles. Fills in its tiles, kinds, free, on_roads and roads, and
@@ -234,7 +262,7 @@ function read_tiles(player, ox, oy)
 //
 // This goes over every tile, so it is written for few script operations: the tiles
 // with nothing on them and the roads with nothing else on them need no closer look.
-function scan_tiles(player, block)
+function scan_tiles(player, block, lines)
 {
 	local ox = block.ox
 	local oy = block.oy
@@ -260,24 +288,24 @@ function scan_tiles(player, block)
 	// as its receiver instead of copying those fields into a list.
 	local object_count = tile_object_list_x.get_count
 	local way = mo_way, building = mo_building, one = 1
-	local columns = stop_columns
 	local bend = stop_bend, tops = slope_tops
 	local land = ON_LAND, road_kind = ON_ROAD, raised = RAISED
 	local can_raise = block.raised != null
 	local flat_land = can_raise ? RAISED : ON_LAND
 	local has_pieces = extension != null || can_raise
 	local cheap = block.cheap
-	for (local row = 0; row <= GRID_STEP; row++) {
+	foreach (line in lines) {
+		local row = line[0]
 		square.y = oy + row
 		local inner = row % GRID_STEP != 0
 		local first = (row + 1) * ROW + 1
-		local key = first - 1
+		local key = first + line[1] - 1
 		local open_row = 0
 		local land_row = 0
 		local level_row = 0, raised_row = 0
 		local road_row = 0
-		square.x = ox - 1
-		foreach (bit in columns) {
+		square.x = ox + line[1] - 1
+		foreach (bit in line[2]) {
 			key++
 			square.x++
 			local tile = square.get_ground_tile()
@@ -340,7 +368,7 @@ function scan_tiles(player, block)
 		free[word] = free[word] | (land_row | level_row | road_row | raised_row) << shift
 		cheap[word] = cheap[word] | (road_row | raised_row | (can_raise ? level_row : 0)) << shift
 		on_roads[word] = on_roads[word] | road_row << shift
-		if (inner) {
+		if (inner && line[1] == 1) {
 			open[row] = open[row] & open_row
 		}
 	}
@@ -789,6 +817,7 @@ function add_outer_stops(block, part, chosen)
 	if (!has_open_quarter(chosen.open)) {
 		return
 	}
+	if (add_outer_tiles(block)) part = reached_roads(block, part.roads)
 	// Outer roads follow all inner roads in the tie order.
 	local all = clone chosen.roads
 	local words = stop_words, bits = stop_bits, roads = block.on_roads, reached = part.reached
@@ -832,6 +861,8 @@ function plan_stops(block)
 		local centers = middle_stops(block)
 		local part = reached_roads(block, block.starts, centers)
 		if (part == null) return centers
+		// the other roads can be connected over the outer ones
+		if (part.roads.len() != block.roads.len() && add_outer_tiles(block)) part = reached_roads(block, block.starts)
 		local chosen = choose_stops(block, part)
 		add_outer_stops(block, part, chosen)
 		return chosen
@@ -851,6 +882,7 @@ function plan_stops(block)
 				add_outer_stops(block, part, chosen)
 				return chosen
 			}
+			if (add_outer_tiles(block)) return plan_stops(block)
 			foreach (other in part.roads) {
 				seen[other] <- true
 			}
@@ -1334,6 +1366,7 @@ function plan_click(player, ox, oy, last = null)
 	if (!has_open_quarter(block.open)) {
 		return null
 	}
+	if (typeof last == "table" && last.block.has_outer) add_outer_tiles(block)
 	if (typeof last == "table" && is_same_block(block, last.block)) {
 		// something can be above the tiles now
 		local found = find_ways(block, last.pieces)

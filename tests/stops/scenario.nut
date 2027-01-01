@@ -74,12 +74,15 @@ function test_refused_piece()
 	local line = way_desc_x.get_available_ways(wt_power, st_flat)[0]
 	assert_equal(command_x.build_way(pl, ground(20, 20), ground(22, 20), line, true), null, "power line")
 	assert_equal(read_tiles(pl, 12, 12).kinds[tile_key(9, 8)], 0, "power line, kind of its tile")
+	add_outer_tiles(block)
 	// the station of the block to the left, next to the outer road
 	assert_equal(block.kinds[tile_key(0, 8)], 2, "outer road, kind before")
 	local road = way_desc_x.get_default_way_desc(wt_road)
 	assert_equal(command_x.build_road(pl, ground(10, 20), ground(11, 20), road, true, true), null, "road outside")
 	assert_equal(command_x.build_station(pl, ground(11, 20), block.stop), null, "station outside")
-	assert_equal(read_tiles(pl, 12, 12).kinds[tile_key(0, 8)], 0, "outer road, kind after")
+	block = read_tiles(pl, 12, 12)
+	add_outer_tiles(block)
+	assert_equal(block.kinds[tile_key(0, 8)], 0, "outer road, kind after")
 	assert_equal(command_x(tool_remover).work(pl, ground(11, 20)), null, "remove the station outside")
 	assert_equal(command_x(tool_remove_way).work(pl, ground(10, 20), ground(11, 20), "" + wt_road), null, "remove the road outside")
 }

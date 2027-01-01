@@ -61,7 +61,7 @@ function test_stub()
 }
 
 // The game refuses the second stop of the north-west quarter, so the tool removes the first one again.
-// The stop of the north-east quarter stays. The click says nothing about it.
+// The other stops come later, so they are not built. The click says nothing about it.
 function test_refused_stop()
 {
 	build_stub(24, 24)
@@ -69,13 +69,15 @@ function test_refused_stop()
 	// as in add_stops
 	::stop_reach <- @() 2
 	local result = null
-	// the stop on (27,30), after 2 stops and 11 temporary pieces
-	local calls = refuse_command("build_station", 14, function() {
+	// the later one of the stops on (27,26) and (27,30)
+	local pieces = plan_click(pl, 24, 24).pieces
+	local number = max(pieces.find(tile_key(3, 2)), pieces.find(tile_key(3, 6))) + 1
+	local calls = refuse_command("build_station", number, function() {
 		result = stop_click(25, 25, "refused stop")
 	})
 	assert_equal(result, null, "refused stop, result")
-	assert_equal(calls, 14, "refused stop, calls")
-	assert_equal(block_stations(24, 24), " (33,27)", "refused stop, stations")
+	assert_equal(calls, number, "refused stop, calls")
+	assert_equal(block_stations(24, 24), "", "refused stop, stations")
 }
 
 // Where a road between two quarters is missing, its tiles belong to no quarter.

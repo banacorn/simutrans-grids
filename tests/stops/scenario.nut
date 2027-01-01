@@ -60,8 +60,8 @@ function test_refused_piece()
 	close_tile(block, tile_key(4, 3))
 	local tile = null
 	foreach (key in join_stops(block, [goal])) {
-		// a piece on land, not on a road
-		if (tile == null && block.kinds[key] == 1) tile = tile_of(block, key)
+		// a piece over land, not on a road
+		if (tile == null && block.kinds[key] == 4) tile = tile_of(block, key)
 	}
 	// a house that came after the tool had read the block
 	assert_equal(command_x(tool_add_city).work(player_x(1), ground(38, 2)), null, "town")
@@ -84,12 +84,14 @@ function test_refused_piece()
 	assert_equal(command_x(tool_remove_way).work(pl, ground(10, 20), ground(11, 20), "" + wt_road), null, "remove the road outside")
 }
 
-// Years without a building for the land: the chain only has roads.
+// Years without a building or an elevated way for the land: the chain only has roads.
 function test_no_extension()
 {
 	local pick = pick_extension
+	local pick_way = pick_elevated
 	build_block_with(0, 12, MEDIUM)
 	::pick_extension <- @() null
+	::pick_elevated <- @() null
 	assert_equal(stop_at(1, 13, "only roads"), null, "only roads, result")
 	assert_equal(block_stations(0, 12), " (3,15)(9,15)(3,21)(9,21)", "only roads, stations")
 
@@ -103,6 +105,7 @@ function test_no_extension()
 	assert_equal(assert_second_stop_click(25, 13, "other road"), null, "other road, result")
 	assert_equal(block_stations(24, 12), " (27,21)(33,21)", "other road, stations")
 	::pick_extension <- pick
+	::pick_elevated <- pick_way
 }
 
 // The tool refuses a block with two stations, or with one of another company. It changes
@@ -148,7 +151,10 @@ function test_no_pause()
 // A city car is on a tile where a temporary stop goes. The tool removes it with the stop.
 function test_city_car()
 {
-	build_block_with(0, 0, MEDIUM)
+	build_block_with(0, 0)
+	assert_equal(work(pl, ground(1, 1)), null, "city car, stops")
+	// the chain to this stop goes straight along the road
+	assert_equal(command_x(tool_remover).work(pl, ground(9, 3)), null, "remove a stop")
 	assert_equal(command_x(tool_add_citycar).work(pl, ground(4, 3)), null, "add the city car")
 	assert_equal(ground(4, 3).find_object(mo_city_car) != null, true, "the city car is there")
 	local state = stop_state(0, 0)
@@ -193,10 +199,8 @@ function test_changed_map()
 	join_stops = function(block, goals) {
 		local pieces = join(block, goals)
 		if (joins++ == 0) {
-			// on the piece before the first new stop, away from the station
-			local i = 0
-			while (goals.find(pieces[i]) == null) i++
-			other = tile_of(block, pieces[i - 1])
+			// beside the place of the first new stop, away from the station
+			other = ground(8, 3)
 			assert_equal(command_x.build_station(pl, other, block.stop), null, "changed map, the other stop")
 			state = stop_state(0, 0)
 			pause()
@@ -206,7 +210,6 @@ function test_changed_map()
 	local result = stop_click(1, 1, "changed map")
 	join_stops = join
 	assert_equal(result, "[There are two different stations in this block (6,6)]", "changed map, result")
-	assert_equal(other.x + "," + other.y, "8,3", "changed map, place of the other stop")
 	assert_nothing_changed(state, 0, 0, "changed map")
 	assert_second_stop_click(1, 1, "changed map")
 	assert_equal(command_x(tool_remover).work(pl, other), null, "changed map, remove the other stop")
@@ -270,13 +273,16 @@ function test_too_much()
 // says nothing about it, and the pieces stay.
 function test_refused_removal()
 {
-	build_block_with(0, 0, MEDIUM)
+	build_block_with(0, 0)
+	assert_equal(work(pl, ground(1, 1)), null, "refused removal, stops")
+	// the chain to this stop goes straight along the road
+	assert_equal(command_x(tool_remover).work(pl, ground(9, 3)), null, "refused removal, remove a stop")
 	local result = null
 	refuse_command(tool_remover, 0, function() {
 		result = stop_click(1, 1, "refused removal")
 	})
 	assert_equal(result, null, "refused removal, result")
-	assert_equal(block_stations(0, 0), " (6,2)(3,3)(4,3)(5,3)(7,3)(8,3)(9,3)(6,4)(6,5)(5,6)(6,7)(6,8)(3,9)(4,9)(5,9)(7,9)(8,9)(9,9)", "refused removal, stations")
+	assert_equal(block_stations(0, 0), " (6,2)(3,3)(4,3)(5,3)(7,3)(8,3)(9,3)(3,9)(9,9)", "refused removal, stations")
 	for (local y = 1; y < 12; y++) {
 		for (local x = 1; x < 12; x++) {
 			if (ground(x, y).find_object(mo_building) != null) {
@@ -288,7 +294,7 @@ function test_refused_removal()
 	build_block_with(24, 24)
 	local build = build_stops
 	local keep = keep_whole_quarters
-	::build_stops <- @(player, block, goals, pieces, update_coverage) 0
+	::build_stops <- @(player, block, goals, pieces, update_coverage, ways) 0
 	::keep_whole_quarters <- @(player, block, open, chosen, added) "refused"
 	result = stop_click(25, 25, "refused stop")
 	::build_stops <- build
@@ -321,7 +327,7 @@ function test_preview()
 	build_block_with(0, 0, MEDIUM)
 	local before = map_state()
 	local money = pl.get_current_net_wealth()
-	assert_equal(preview(1, 1), "null: Stops: about 18,300 credits (6,6)", "preview, text")
+	assert_equal(preview(1, 1), "null: Stops: about 15,980 credits (6,6)", "preview, text")
 	assert_map_unchanged(before, money, "preview")
 	assert_equal(marked_tiles(), "(9,3)(3,9)(9,9)", "preview, marked tiles")
 
@@ -333,7 +339,7 @@ function test_preview()
 	assert_equal(marked_tiles(), "(9,3)(3,9)(9,9)", "preview, marked tiles after step")
 
 	assert_equal(stop_at(1, 1, "preview"), null, "preview, result of the click")
-	assert_equal((money - pl.get_current_net_wealth()) / 100, 18300, "preview, credits")
+	assert_equal((money - pl.get_current_net_wealth()) / 100, 15980, "preview, credits")
 	init(pl)
 	step()
 	assert_equal(marked_tiles(), "", "preview, marked tiles after the click")

@@ -149,19 +149,19 @@ Compare the stops built and the tiles not covered too: a click that builds fewer
 
 The `cheaper-stops` branch made the 18 blocks cost **22,022 credits and 17,599 operations** per click on average, down from 23,444 credits and 41,934 operations (−6.1% and −58.0%). The most operations went from 80,222 to 23,004. All 18 blocks build the same stops and leave the same tiles uncovered as before. The credits fall because `join_stops` compares up to three trees by their price with removals, and keeps the cheapest. The minimum for these blocks is 21,956 credits on average. The tool misses it only on flat land with 3 stops missing, where `test_cost` in `tests/stops` expects 19,800 credits and a tree that crosses the block first would cost 18,600.
 
-A second `cheaper-stops` branch, from 2027-01-01, made the 18 blocks cost **16,238 credits and 15,216 operations** per click on average, down from 20,467 credits and 18,234 operations. `make benchmark` now also measures 9 blocks with train tracks. All 27 blocks build the same stops and leave the same tiles uncovered as before, and `benchmark/results.txt` has every block.
+A second `cheaper-stops` branch, from 2027-01-01, made the 18 blocks cost **16,238 credits and 15,225 operations** per click on average, down from 20,467 credits and 18,234 operations. `make benchmark` now also measures 9 blocks with train tracks. All 27 blocks build the same stops and leave the same tiles uncovered as before, and `benchmark/results.txt` has every block.
 
 | Blocks | Credits before | Credits after | Change | Operations before | Operations after | Change |
 |---|---|---|---|---|---|---|
-| 4 on flat land | 14,150 | 12,250 | −13.4% | 14,877 | 10,866 | −27.0% |
-| 5 with houses in the way | 21,040 | 16,288 | −22.6% | 19,945 | 17,970 | −9.9% |
-| 9 on hills | 22,956 | 17,982 | −21.7% | 18,775 | 15,619 | −16.8% |
-| 9 with tracks | 20,711 | 12,062 | −41.8% | 23,734 | 17,350 | −26.9% |
-| All 27 | 20,548 | 14,846 | −27.8% | 20,067 | 15,927 | −20.6% |
+| 4 on flat land | 14,150 | 12,250 | −13.4% | 14,877 | 10,876 | −26.9% |
+| 5 with houses in the way | 21,040 | 16,288 | −22.6% | 19,945 | 17,981 | −9.8% |
+| 9 on hills | 22,956 | 17,982 | −21.7% | 18,775 | 15,626 | −16.8% |
+| 9 with tracks | 20,711 | 12,062 | −41.8% | 23,734 | 17,361 | −26.9% |
+| All 27 | 20,548 | 14,846 | −27.8% | 20,067 | 15,937 | −20.6% |
 
-Most of the saved credits come from a raised quay wall (`kaimauer1`, from 1900). It costs 5 credits a tile, and the game counts it as an elevated way, so a landing stage can stand on it over land, tracks and junctions. Such a piece costs 1,520 credits with its removal, against 4,000 for a building on land and 11,600 for a piece on the elevated track that crossed tracks before. The operations fall because the stops of 3 or 4 quarters meet in the middle of the block without a search if they can, the stations come from the lists of the game, and the outer roads are read only if a stop needs them. Three blocks with houses take up to 2,035 operations more than before.
+Most of the saved credits come from a raised quay wall (`kaimauer1`, from 1900). It costs 5 credits a tile, and the game counts it as an elevated way, so a landing stage can stand on it over land, tracks and junctions. Such a piece costs 1,520 credits with its removal, against 4,000 for a building on land and 11,600 for a piece on the elevated track that crossed tracks before. The operations fall because the stops of 3 or 4 quarters meet in the middle of the block without a search if they can, the stations come from the lists of the game, and the outer roads are read only if a stop needs them. Three blocks with houses take up to 2,049 operations more than before.
 
-The old and the new tool were also compared on 432 random blocks with houses, tracks and hills. They built the same stops in all of them, for 15,388 credits and 19,754 operations on average in place of 19,097 and 20,986. 7 blocks cost more credits than before, 3,120 at most. The most operations went from 32,591 to 44,188, which still fits into the almost 50,000 that the tool saves up. The script for these blocks is not in the repository.
+The old and the new tool were also compared on 432 random blocks with houses, tracks and hills. They built the same stops in all of them, for 15,347 credits and 20,110 operations on average in place of 19,097 and 20,986. 5 blocks cost more credits than before, 2,160 at most. The most operations went from 32,591 to 39,381. On 432 more blocks, about half of them with elevated ways over them, they also built the same stops, for 16,064 credits in place of 19,794. There the tool may have to plan again without the raised pieces that have no room, so the operations went up from 21,489 to 22,183 on average, and from 31,950 to 106,604 at most. The scripts for these blocks are not in the repository.
 
 The `cheaper-station` branch made a click of the train station tool cost **103,383 credits and 7,688 operations** on average, down from 135,279 credits and 52,732 operations. `make benchmark` measures it on 36 blocks, 9 of each kind, and `benchmark/station-results.txt` has every block. A slope change costs 2,000 credits on this map.
 

@@ -185,7 +185,7 @@ function read_tiles(player, ox, oy)
 		free = array(WORDS, 0), roads = [], road_piece = pick_road_piece(),
 		on_roads = array(WORDS, 0), cheap = array(WORDS, 0), land_price = 1, road_cost = 1, land_cost = 1,
 		platform = null, track_cost = 1, platforms = {}, raised = pick_elevated(), raised_cost = 1,
-		player = player, shared = null, has_outer = false
+		player = player, shared = null, has_outer = false, lowered = []
 	}
 	// nothing has to be covered on the outer roads
 	block.open[0] = block.open[GRID_STEP] = 0
@@ -530,7 +530,7 @@ function tile_above(block, key)
 // The elevated ways for the pieces that are RAISED, each as the keys of its two tiles. Two pieces next to
 // each other share one. Returns a table:
 //   ways     the ways
-//   missing  the pieces that get none and that no building on land can replace
+//   missing  the pieces that get none
 // The other end of a way is not over another piece, which would stand below it.
 function find_ways(block, pieces)
 {
@@ -550,7 +550,7 @@ function find_ways(block, pieces)
 	foreach (key in pieces) if (kinds[key] == raised && is_open(tiles[key])) left[key] <- true
 	foreach (key in pieces) {
 		if (!(key in left)) {
-			if (kinds[key] == raised && !is_in_way(ways, key) && !can_build_on(block, key)) missing.append(key)
+			if (kinds[key] == raised && !is_in_way(ways, key)) missing.append(key)
 			continue
 		}
 		delete left[key]
@@ -575,18 +575,53 @@ function find_ways(block, pieces)
 			}
 		}
 		if (end != null) ways.append([key, end])
-		else if (!can_build_on(block, key)) missing.append(key)
+		else missing.append(key)
 	}
 	return { ways = ways, missing = missing }
 }
 
-// Note that no elevated way can go over the track or road with this key. On some tracks there is room for a
-// platform.
+// Note that no elevated way can go over the tile with this key. On land there is room for a building, and on
+// some tracks for a platform.
 function lower_piece(block, key)
 {
-	if (!(key in block.platforms)) return close_tile(block, key)
-	block.kinds[key] = ON_TRACK
+	block.lowered.append(key)
+	local kind = can_build_on(block, key) ? ON_LAND : key in block.platforms ? ON_TRACK : 0
+	if (!kind) return close_tile(block, key)
+	block.kinds[key] = kind
 	block.cheap[key / WORD] = block.cheap[key / WORD] & ~(1 << key % WORD)
+}
+
+// Whether an elevated way can go over the tile with this key and one of the 4 tiles beside it.
+function has_room_above(block, key)
+{
+	if (tile_above(block, key) != null) return false
+	local z = block.tiles[key].z
+	foreach (step in side_keys) {
+		local next = key + step
+		if (!block.kinds[next]) continue
+		local tile = block.tiles[next]
+		if (tile.z == z && tile.get_slope() == slope.flat && tile_above(block, next) == null) return true
+	}
+	return false
+}
+
+// Lower the pieces of missing, which find_ways returned. The first time, also lower all other raised tiles with
+// something above them, so that the next plan does not run into those.
+function lower_pieces(block, missing)
+{
+	local is_first = !block.lowered.len()
+	foreach (key in missing) lower_piece(block, key)
+	if (!is_first) return
+	local tiles = block.tiles, raised = RAISED
+	local clearance = settings.get_way_height_clearance()
+	local square = square_x(0, 0)
+	foreach (key, kind in block.kinds) {
+		if (kind != raised) continue
+		local tile = tiles[key]
+		square.x = tile.x
+		square.y = tile.y
+		if (square.get_tile_at_height(tile.z + clearance)) lower_piece(block, key)
+	}
 }
 
 // Whether a building can stand on the tile with this key in place of a raised piece.
@@ -1226,7 +1261,7 @@ function build_stops(player, block, goals, pieces, update_coverage = true, ways 
 	if (ways == null) ways = find_ways(block, pieces).ways
 	foreach (way in ways) {
 		if (command_x.build_way(player, tiles[way[0]], tiles[way[1]], block.raised.way, true) != null) continue
-		local ends = way.map(@(key) tile_above(block, key))
+		local ends = [tile_above(block, way[0]), tile_above(block, way[1])]
 		raised.append(ends)
 		foreach (i, key in way) above[key] <- ends[i]
 	}
@@ -1347,6 +1382,13 @@ function is_same_block(a, b)
 	return a.station == b.station && a.land_price == b.land_price
 }
 
+// Whether all these keys are in the list.
+function has_all(list, keys)
+{
+	foreach (key in keys) if (list.find(key) == null) return false
+	return true
+}
+
 // Work out what a click on the block at (ox,oy) builds, without changing anything.
 // last is the plan from before a pause, or null. It is used again if the block is the same.
 // Returns an error message, SILENT if there is no place for another stop, null if there is no
@@ -1367,24 +1409,39 @@ function plan_click(player, ox, oy, last = null)
 	if (!has_open_quarter(block.open)) {
 		return null
 	}
-	if (typeof last == "table" && last.block.has_outer) add_outer_tiles(block)
-	if (typeof last == "table" && is_same_block(block, last.block)) {
-		// something can be above the tiles now
-		local found = find_ways(block, last.pieces)
-		if (!found.missing.len()) return { block = block, chosen = last.chosen, pieces = last.pieces, ways = found.ways }
+	if (typeof last == "table") {
+		// as the last plan left the block
+		if (last.block.has_outer) add_outer_tiles(block)
+		local lowered = []
+		foreach (key in last.block.lowered) {
+			if (block.kinds[key] == RAISED && !has_room_above(block, key)) lowered.append(key)
+		}
+		foreach (key in lowered) lower_piece(block, key)
+		if (is_same_block(block, last.block)) {
+			// something can be above the tiles now
+			local found = find_ways(block, last.pieces)
+			if (!found.missing.len()) return { block = block, chosen = last.chosen, pieces = last.pieces, ways = found.ways }
+		}
+		// The lowered tiles may be free now, so read the block again.
+		if (block.lowered.len()) return plan_click(player, ox, oy)
 	}
 	// One plan only: another one could give a quarter a third stop.
-	while (true) {
-		local chosen = plan_stops(block)
-		if (chosen.stops.len() == 0) {
-			return SILENT
-		}
+	local chosen = plan_stops(block)
+	local is_new = true
+	while (chosen.stops.len()) {
 		local pieces = join_stops(block, chosen.stops)
+		// The stops stay the same as long as a chain reaches all of them.
+		if (!is_new && !has_all(pieces, chosen.stops)) {
+			chosen = plan_stops(block)
+			is_new = true
+			continue
+		}
 		local found = find_ways(block, pieces)
 		if (!found.missing.len()) return { block = block, chosen = chosen, pieces = pieces, ways = found.ways }
-		// Something above these tiles is in the way of an elevated one.
-		foreach (key in found.missing) lower_piece(block, key)
+		lower_pieces(block, found.missing)
+		is_new = false
 	}
+	return SILENT
 }
 
 // About what building the plan of plan_click costs, in 1/100 credits. A temporary piece costs

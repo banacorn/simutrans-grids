@@ -620,6 +620,16 @@ function is_end_taken(block, entry)
 	return false
 }
 
+// The piece whose way ends on a tile beside this entry of missing, or null, see find_ways.
+function find_rival(block, entry, ways)
+{
+	if (!is_end_taken(block, entry)) return null
+	foreach (way in ways) {
+		if (side_keys.find(way[1] - entry[0]) != null) return way[0]
+	}
+	return null
+}
+
 // What can stand on the ground in place of a raised piece: ON_LAND, ON_TRACK, or 0 for nothing.
 function ground_kind(block, key)
 {
@@ -1451,7 +1461,7 @@ function has_all(list, keys)
 //   chosen  the stops, as plan_stops returned them
 //   pieces  the pieces that join them, as join_stops returned them
 //   ways    the elevated ways for them, see find_ways
-function plan_click(player, ox, oy, last = null)
+function plan_click(player, ox, oy, last = null, leave_other = false)
 {
 	local block = read_tiles(player, ox, oy)
 	if (typeof block == "string") {
@@ -1477,11 +1487,36 @@ function plan_click(player, ox, oy, last = null)
 		// The lowered tiles may be free now, so read the block again.
 		if (block.lowered.len()) return plan_click(player, ox, oy)
 	}
+	local plan = plan_block(block, leave_other)
+	if (plan.is_short && !leave_other) {
+		// Two pieces needed the same tile, and leaving out one of them cost stops. Try without the other one.
+		local other = plan_click(player, ox, oy, null, true)
+		if (typeof other == "table" && count_quarters(other.chosen) > count_quarters(plan.chosen)) return other
+	}
+	return plan.chosen.stops.len() ? plan : SILENT
+}
+
+// How many quarters get stops, for what plan_stops returned.
+function count_quarters(chosen)
+{
+	local seen = {}
+	foreach (index in chosen.quarters) seen[index] <- true
+	return seen.len()
+}
+
+// The plan for a block that read_tiles returned, as plan_click returns it, and also:
+//   is_short  whether fewer quarters get stops because two pieces needed the same tile for the ends of their ways
+// It can have no stops. If two pieces need the same tile, the tile of one of them is closed: that of the piece
+// without a way, or with leave_other, that of the other piece.
+function plan_block(block, leave_other)
+{
 	// One plan only: another one could give a quarter a third stop.
 	local chosen = plan_stops(block)
-	local is_new = true
+	local first = chosen
+	local is_new = true, has_rivals = false
+	local pieces = [], ways = []
 	while (chosen.stops.len()) {
-		local pieces = join_stops(block, chosen.stops)
+		pieces = join_stops(block, chosen.stops)
 		// The stops stay the same as long as a chain reaches all of them.
 		if (!is_new && !has_all(pieces, chosen.stops)) {
 			chosen = plan_stops(block)
@@ -1493,11 +1528,20 @@ function plan_click(player, ox, oy, last = null)
 			add_outer_tiles(block)
 			found = share_ways(block, pieces)
 		}
-		if (!found.missing.len()) return { block = block, chosen = chosen, pieces = pieces, ways = found.ways }
+		ways = found.ways
+		if (!found.missing.len()) break
+		foreach (i, entry in found.missing) {
+			if (ground_kind(block, entry[0])) continue
+			local rival = find_rival(block, entry, ways)
+			if (rival == null) continue
+			has_rivals = true
+			if (leave_other) found.missing[i] = [rival, []]
+		}
 		lower_pieces(block, found.missing)
 		is_new = false
 	}
-	return SILENT
+	local is_short = has_rivals && count_quarters(chosen) < count_quarters(first)
+	return { block = block, chosen = chosen, pieces = pieces, ways = ways, is_short = is_short }
 }
 
 // About what building the plan of plan_click costs, in 1/100 credits. A temporary piece costs

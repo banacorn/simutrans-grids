@@ -61,7 +61,7 @@ function test_stub()
 }
 
 // The game refuses the second stop of the north-west quarter, so the tool removes the first one again.
-// The stop of the north-east quarter stays. The click says nothing about it.
+// The stop of the south-east quarter stays. The click says nothing about it.
 function test_refused_stop()
 {
 	build_stub(24, 24)
@@ -69,13 +69,15 @@ function test_refused_stop()
 	// as in add_stops
 	::stop_reach <- @() 2
 	local result = null
-	// the stop on (27,30), after 2 stops and 11 temporary pieces
-	local calls = refuse_command("build_station", 14, function() {
+	// the later one of the stops on (27,26) and (27,30)
+	local pieces = plan_click(pl, 24, 24).pieces
+	local number = max(pieces.find(tile_key(3, 2)), pieces.find(tile_key(3, 6))) + 1
+	local calls = refuse_command("build_station", number, function() {
 		result = stop_click(25, 25, "refused stop")
 	})
 	assert_equal(result, null, "refused stop, result")
-	assert_equal(calls, 14, "refused stop, calls")
-	assert_equal(block_stations(24, 24), " (33,27)", "refused stop, stations")
+	assert_equal(calls, number, "refused stop, calls")
+	assert_equal(block_stations(24, 24), " (33,33)", "refused stop, stations")
 }
 
 // Where a road between two quarters is missing, its tiles belong to no quarter.
@@ -97,6 +99,11 @@ function test_shared_road()
 	add_stops(0, 24, stations, "shared road")
 	assert_equal(command_x(tool_remover).work(pl, ground(9, 27)), null, "remove a stop")
 	add_stops(0, 24, stations, "shared road, own station")
+	// with too many stations around, the tool asks every tile
+	assert_equal(command_x(tool_remover).work(pl, ground(9, 27)), null, "remove a stop again")
+	::nearby_stations <- @(left, top, right, bottom) null
+	assert_equal(stop_at(1, 25, "many stations"), null, "many stations, result")
+	assert_equal(block_stations(0, 24), stations, "many stations, stations")
 }
 
 // A stub of one tile and the outer road cover the north-west quarter together.
@@ -109,9 +116,21 @@ function test_outer_road()
 	add_stops(12, 12, " (12,15)(17,15)(21,15)(15,21)(21,21)", "outer road")
 }
 
+// The only station of the block is a train platform, and its only roads are the outer ones. A stop on an
+// outer road covers the rest of the north-west quarter and joins the platform. The other stops belong to the
+// block of test_outer_road.
+function test_platform_only()
+{
+	local rail = way_desc_x.get_available_ways(wt_rail, st_flat)[0]
+	assert_equal(command_x.build_way(pl, ground(2, 17), ground(4, 17), rail, true), null, "platform only, track")
+	local platform = building_desc_x.get_available_stations(building_desc_x.station, wt_rail, good_desc_x.passenger)[0]
+	assert_equal(command_x.build_station(pl, ground(3, 17), platform), null, "platform only, platform")
+	add_stops(0, 12, " (3,12)(3,17) (12,15)(17,15)(21,15)(15,21)(21,21)", "platform only")
+}
+
 function start()
 {
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
-	run_tests([test_no_middle, test_stub, test_refused_stop, test_missing_strip, test_shared_road, test_outer_road])
+	run_tests([test_no_middle, test_stub, test_refused_stop, test_missing_strip, test_shared_road, test_outer_road, test_platform_only])
 }

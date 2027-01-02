@@ -5,7 +5,7 @@
 const ON_LAND = 1
 const ON_ROAD = 2
 const ON_TRACK = 3
-const OVER_TRACK = 4
+const RAISED = 4
 
 // More operations than building and removing one piece of a chain takes.
 const PIECE_OPS = 300
@@ -52,6 +52,8 @@ function pick_block_stop()
 // without a timeline. Cache descriptors only, never tiles or stations.
 temporary_month <- null
 temporary_pieces <- {}
+elevated_month <- null
+elevated_piece <- null
 
 // The cheapest building of this type for which fits(building) holds, for a temporary piece of
 // station, or null. It does not matter what a piece is for or how much fits in.
@@ -94,20 +96,31 @@ function pick_platform_piece(waytype)
 	return pick_temporary(building_desc_x.station, waytype, @(desc) is_one_tile(desc) && is_through_stop(desc))
 }
 
-// The cheapest elevated way with a platform for it that can be built now, as { way, platform, cost }, or
-// null. The cost is that of a piece over a track: 2 tiles of the way and a platform, with their removal.
+// The cheapest elevated way with a platform for it that can be built now, as { way, platform, way_cost,
+// piece_cost }, or null if there is none or a building on land is cheaper. The costs are in 1/100 credits:
+// of building and removing 2 tiles of the way, and a platform. In pak192.comic it is a quay wall with a
+// landing stage.
 function pick_elevated()
 {
+	local month = world.use_timeline() ? world.get_time().raw : -1
+	if (elevated_month == month) return elevated_piece
 	local best = null
-	foreach (waytype in [wt_rail, wt_narrowgauge, wt_monorail, wt_maglev]) {
+	foreach (waytype in [wt_rail, wt_narrowgauge, wt_monorail, wt_maglev, wt_water]) {
 		local platform = pick_platform_piece(waytype)
 		if (platform == null) continue
+		local piece_cost = platform.get_cost() + REMOVE_STOP_COST
 		foreach (way in way_desc_x.get_available_ways(waytype, st_elevated)) {
 			// removing a way costs as much as building it
-			local cost = 4 * way.get_cost() + platform.get_cost() + REMOVE_STOP_COST
-			if (best == null || cost < best.cost) best = { way = way, platform = platform, cost = cost }
+			local way_cost = 4 * way.get_cost()
+			if (best == null || way_cost + piece_cost < best.way_cost + best.piece_cost) {
+				best = { way = way, platform = platform, way_cost = way_cost, piece_cost = piece_cost }
+			}
 		}
 	}
+	local extension = pick_extension()
+	if (best != null && extension != null && best.way_cost + best.piece_cost > extension.get_cost() + REMOVE_STOP_COST) best = null
+	elevated_month = month
+	elevated_piece = best
 	return best
 }
 
@@ -168,19 +181,23 @@ function read_tiles(player, ox, oy)
 	local extension = pick_extension()
 	local block = {
 		ox = ox, oy = oy, station = null, starts = [], stop = null, extension = extension,
-		tiles = array(ROW * ROW), kinds = array(ROW * ROW, 0), open = array(GRID_STEP + 1, 0),
+		tiles = array(ROW * ROW), kinds = array(ROW * ROW, 0), open = array(GRID_STEP + 1, (1 << GRID_STEP) - 2),
 		free = array(WORDS, 0), roads = [], road_piece = pick_road_piece(),
-		on_roads = array(WORDS, 0), land_price = 1, road_cost = 1, land_cost = 1,
-		platform = null, track_cost = 1, elevated = null, over = null, elevated_price = 1
+		on_roads = array(WORDS, 0), cheap = array(WORDS, 0), land_price = 1, road_cost = 1, land_cost = 1,
+		platform = null, track_cost = 1, platforms = {}, raised = pick_elevated(), raised_cost = 1,
+		player = player, shared = null, has_outer = false, lowered = {}
 	}
+	// nothing has to be covered on the outer roads
+	block.open[0] = block.open[GRID_STEP] = 0
+	if (block.raised != null) block.raised_cost = block.raised.way_cost + block.raised.piece_cost
+	if (block.road_piece != null) block.road_cost = block.road_piece.get_cost() + REMOVE_STOP_COST
 	if (extension != null && block.road_piece != null) {
-		local road_cost = block.road_piece.get_cost() + REMOVE_STOP_COST
-		block.road_cost = road_cost
+		local road_cost = block.road_cost
 		block.land_cost = extension.get_cost() + REMOVE_STOP_COST
 		block.land_price = max((block.land_cost + road_cost / 2) / road_cost, 1)
 	}
-	local found = scan_tiles(player, block)
-	local shared = find_station(player, block, found.halts)
+	local halts = read_halts(player, ox, oy)
+	local shared = find_station(player, block, halts.inside)
 	if (typeof shared == "string") {
 		return shared
 	}
@@ -189,25 +206,55 @@ function read_tiles(player, ox, oy)
 	foreach (entry in shared) {
 		if (entry[1]) cover(block, entry[0] % ROW - 1, entry[0] / ROW - 1)
 	}
+	foreach (entry in halts.ring) {
+		// A stop of the block's own station in the ring covers land.
+		if (entry[1].id == block.station) cover(block, entry[0] % ROW - 1, entry[0] / ROW - 1)
+		else shared.append(entry)
+	}
 	block.stop = pick_block_stop()
 	if (block.stop == null) {
 		return block
 	}
-	add_busy_roads(player, block, found.busy_roads)
-	local over = found.tracks.len() ? add_tracks(player, block, found.tracks) : null
-	block.roads.sort()
-	// A piece next to the station of another block could join that one instead.
-	foreach (entry in shared) {
-		close_around(block, entry[0] % ROW - 1, entry[0] / ROW - 1)
-	}
-	read_ring(player, block)
-	if (over != null && over.len() && !is_connected(block)) add_elevated(block, over)
+	block.shared = shared
+	add_tiles(block, INNER_LINES)
 	return block
 }
 
+// The tiles of the block in lines from west to east, each as [y, x of the first tile, a bit for each x]:
+// those inside the outer roads, and the others.
+INNER_LINES <- []
+OUTER_LINES <- [[0, 0, stop_columns], [GRID_STEP, 0, stop_columns]]
+for (local y = 1; y < GRID_STEP; y++) {
+	INNER_LINES.append([y, 1, stop_columns.slice(1, GRID_STEP)])
+	OUTER_LINES.append([y, 0, [1]])
+	OUTER_LINES.append([y, GRID_STEP, [1 << GRID_STEP]])
+}
+
+// Read these lines of tiles, and add the places for pieces there to the block.
+function add_tiles(block, lines)
+{
+	local player = block.player
+	local found = scan_tiles(player, block, lines)
+	add_busy_roads(player, block, found.busy_roads)
+	if (found.tracks.len()) add_tracks(player, block, found.tracks)
+	block.roads.sort()
+	// A piece next to the station of another block could join that one instead.
+	foreach (entry in block.shared) {
+		close_around(block, entry[0] % ROW - 1, entry[0] / ROW - 1)
+	}
+}
+
+// Read the outer roads too, which most blocks do not need. Returns false if they were read before.
+function add_outer_tiles(block)
+{
+	if (block.has_outer) return false
+	block.has_outer = true
+	add_tiles(block, OUTER_LINES)
+	return true
+}
+
 // Read the tiles of the block for read_tiles. Fills in its tiles, kinds, free, on_roads and roads, and
-// open as if there were no stops. Returns a table:
-//   halts       the tiles with a station, as [key, the player's station or null, the station]
+// takes the tiles without open land out of open. Returns a table:
 //   busy_roads  the flat, straight road tiles with something else on them, or with a road of another
 //               company, as [key, tile, whether the road is vertical]. They are not in kinds yet
 //   tracks      the tiles with a track, also those of busy_roads, as [key, tile]. They are not in kinds
@@ -215,7 +262,7 @@ function read_tiles(player, ox, oy)
 //
 // This goes over every tile, so it is written for few script operations: the tiles
 // with nothing on them and the roads with nothing else on them need no closer look.
-function scan_tiles(player, block)
+function scan_tiles(player, block, lines)
 {
 	local ox = block.ox
 	local oy = block.oy
@@ -226,7 +273,6 @@ function scan_tiles(player, block)
 	local on_roads = block.on_roads
 	local roads = block.roads
 	local extension = block.extension
-	local halts = []
 	local busy_roads = []
 	local tracks = []
 	// the tiles of a row that are inside the outer roads, as bits
@@ -242,51 +288,62 @@ function scan_tiles(player, block)
 	// as its receiver instead of copying those fields into a list.
 	local object_count = tile_object_list_x.get_count
 	local way = mo_way, building = mo_building, one = 1
-	local columns = stop_columns
 	local bend = stop_bend, tops = slope_tops
-	local land = ON_LAND, road_kind = ON_ROAD
-	for (local row = 0; row <= GRID_STEP; row++) {
+	local land = ON_LAND, road_kind = ON_ROAD, raised = RAISED
+	local can_raise = block.raised != null
+	local flat_land = can_raise ? RAISED : ON_LAND
+	local has_pieces = extension != null || can_raise
+	local cheap = block.cheap
+	foreach (line in lines) {
+		local row = line[0]
 		square.y = oy + row
 		local inner = row % GRID_STEP != 0
 		local first = (row + 1) * ROW + 1
-		local key = first - 1
+		local key = first + line[1] - 1
 		local open_row = 0
 		local land_row = 0
+		local level_row = 0, raised_row = 0
 		local road_row = 0
-		square.x = ox - 1
-		foreach (bit in columns) {
+		square.x = ox + line[1] - 1
+		foreach (bit in line[2]) {
 			key++
 			square.x++
 			local tile = square.get_ground_tile()
 			tiles[key] = tile
-			local halt = square.get_halt()
-			if (halt) {
-				// Two companies can have stations above each other.
-				halts.append([key, square.get_player_halt(player), halt])
-			}
 			if (tile.is_empty()) {
 				open_row = open_row | bit
-				if (extension) {
+				if (has_pieces) {
 					// Removal takes a power line first, and building removes a label.
 					if (object_count.call(tile)) {
 						if (tile.can_remove_all_objects(player) != null || tile.find_object(mo_powerline) != null
 							|| tile.find_object(mo_label) != null) continue
 					}
 					local corners = tile.get_slope()
-					if (corners != level) {
+					if (corners == level) {
+						kinds[key] = flat_land
+						level_row = level_row | bit
+						continue
+					}
+					if (extension) {
 						if (square.get_tile_at_height(tile.z + 1)) continue
 						// a foundation as high as the highest corner
 						if (tops[corners] == 2 && square.get_tile_at_height(tile.z + 2)) continue
+						kinds[key] = land
+						land_row = land_row | bit
 					}
-					kinds[key] = land
-					land_row = land_row | bit
 				}
 				continue
 			}
 			local dirs = tile.get_way_dirs(road_type)
 			if (dirs) {
 				// a stop needs a flat and straight road
-				if (bend[dirs] || tile.get_slope() != level) {
+				if (tile.get_slope() != level) continue
+				if (bend[dirs]) {
+					// a junction or a curve
+					if (can_raise && object_count.call(tile) == one) {
+						kinds[key] = raised
+						raised_row = raised_row | bit
+					}
 					continue
 				}
 				// A single object has to be the road. Player 1 is public.
@@ -308,17 +365,66 @@ function scan_tiles(player, block)
 			else if (tile.has_way(rail_type)) tracks.append([key, tile])
 		}
 		local word = first / WORD, shift = first % WORD
-		free[word] = free[word] | (land_row | road_row) << shift
+		free[word] = free[word] | (land_row | level_row | road_row | raised_row) << shift
+		cheap[word] = cheap[word] | (road_row | raised_row | (can_raise ? level_row : 0)) << shift
 		on_roads[word] = on_roads[word] | road_row << shift
-		if (inner) {
-			open[row] = open_row & inside
+		if (inner && line[1] == 1) {
+			open[row] = open[row] & open_row
 		}
 	}
-	return { halts = halts, busy_roads = busy_roads, tracks = tracks }
+	return { busy_roads = busy_roads, tracks = tracks }
 }
 
-// Find the station of the block among halts, those of scan_tiles. Fills in the station and the starts of
-// the block. Returns an error message, or the tiles with only stations of neighbouring blocks, as in halts.
+// The tiles with a station in the block at (ox,oy) and in the ring of tiles around it, by key. Returns a table:
+//   inside  those in the block, as [key, the station if the player can use it or null, the station]
+//   ring    those around it with a station that the player can use, as [key, the station]
+function read_halts(player, ox, oy)
+{
+	local size = world.get_size()
+	local left = ox - 1, top = oy - 1, last = GRID_STEP + 2
+	local right = min(left + last, size.x - 1), bottom = min(top + last, size.y - 1)
+	local inside = [], ring = []
+	local row = ROW
+	local square = square_x(0, 0)
+	// Several stations can be above each other. This takes the first one, and the first one the player can use.
+	local add = function(x, y) {
+		square.x = left + x
+		square.y = top + y
+		local usable = square.get_player_halt(player)
+		if (x && y && x != last && y != last) {
+			local halt = square.get_halt()
+			if (halt) inside.append([y * row + x, usable ? usable : null, halt])
+		}
+		else if (usable) ring.append([y * row + x, usable])
+	}
+	local halts = nearby_stations(left, top, right, bottom)
+	if (halts != null) {
+		local seen = {}
+		foreach (halt in halts) {
+			foreach (tile in halt.get_tile_list()) {
+				local x = tile.x - left, y = tile.y - top
+				if (x < 0 || y < 0 || x > last || y > last) continue
+				local key = y * row + x
+				if (key in seen) continue
+				seen[key] <- true
+				add(x, y)
+			}
+		}
+	}
+	else {
+		for (local y = top < 0 ? 1 : 0; top + y <= bottom; y++) {
+			for (local x = left < 0 ? 1 : 0; left + x <= right; x++) add(x, y)
+		}
+	}
+	// the order of the tiles, for starts
+	local by_key = @(a, b) a[0] <=> b[0]
+	inside.sort(by_key)
+	ring.sort(by_key)
+	return { inside = inside, ring = ring }
+}
+
+// Find the station of the block among halts, the tiles inside of read_halts. Fills in the station and the
+// starts of the block. Returns an error message, or the tiles with only stations of neighbouring blocks, as in halts.
 function find_station(player, block, halts)
 {
 	local station = null
@@ -365,74 +471,51 @@ function add_busy_roads(player, block, busy_roads)
 			block.kinds[key] = ON_ROAD
 			free[key / WORD] = free[key / WORD] | bit
 			on_roads[key / WORD] = on_roads[key / WORD] | bit
+			block.cheap[key / WORD] = block.cheap[key / WORD] | bit
 			if (is_inside(key)) block.roads.append(key)
 		}
 	}
 }
 
-// Add those of tracks, the track tiles of scan_tiles, that can get a platform: flat, straight ones of the
-// player or the public player, with nothing else on them but overhead wire. Returns the keys of the other
-// flat ones, such as curves and tiles with a signal. Their kind is OVER_TRACK, but no piece can stand there
-// before add_elevated.
+// Add those of tracks, the track tiles of scan_tiles, where a piece can stand: over any flat one, or if
+// there is no elevated way, a platform on a flat, straight one of the player or the public player, with
+// nothing else on it but overhead wire.
 function add_tracks(player, block, tracks)
 {
+	local can_raise = block.raised != null
 	local platform = pick_platform_piece(wt_rail)
 	block.platform = platform
 	if (platform != null) block.track_cost = platform.get_cost() + REMOVE_STOP_COST
-	local over = []
 	foreach (track in tracks) {
-		local tile = track[1]
+		local key = track[0], tile = track[1]
 		local way = tile.get_way(wt_rail)
 		// border posts and tram tracks have another system type
 		if (tile.get_slope() != slope.flat || way.get_desc().get_system_type() != st_flat) continue
 		local dirs = tile.get_way_dirs(wt_rail)
 		local owner = way.get_owner()
-		local kind = platform != null && dirs && !stop_bend[dirs]
-			&& (owner.nr == player.nr || owner.nr == 1 || !owner.is_valid()) ? ON_TRACK : OVER_TRACK
+		local has_room = platform != null && dirs && !stop_bend[dirs]
+			&& (owner.nr == player.nr || owner.nr == 1 || !owner.is_valid())
+		local kind = can_raise ? RAISED : has_room ? ON_TRACK : 0
 		foreach (object in tile.get_objects()) {
 			local type = object.get_type()
 			if (type == mo_way ? object.get_waytype() == wt_rail : type == mo_wayobj || is_harmless(type)) continue
-			// the tool that removes the platform would remove a signal first
-			if (type == mo_signal || type == mo_roadsign || type == mo_train || type == mo_crossing || type == mo_label
-				|| (type == mo_way && object.get_waytype() == wt_road)) {
-				kind = OVER_TRACK
+			// a platform on the ground has no room, or the tool that removes it would remove a signal first
+			if (can_raise && (type == mo_signal || type == mo_roadsign || type == mo_train || type == mo_crossing
+				|| type == mo_label || (type == mo_way && object.get_waytype() == wt_road))) {
+				has_room = false
 				continue
 			}
 			kind = 0
 			break
 		}
-		local key = track[0]
 		block.kinds[key] = kind
-		if (kind == ON_TRACK) block.free[key / WORD] = block.free[key / WORD] | 1 << key % WORD
-		else if (kind) over.append(key)
-	}
-	return over
-}
-
-// Whether one chain can reach all roads of the block where a stop can stand.
-function is_connected(block)
-{
-	local start = block.starts.len() ? block.starts : block.roads.slice(0, min(block.roads.len(), 1))
-	local reached = reached_roads(block, start).reached
-	foreach (i, roads in block.on_roads) {
-		if (roads & ~reached[i]) return false
-	}
-	return true
-}
-
-// Let pieces stand over the tracks with these keys, where an elevated way can go over the tile and the
-// next one of the track.
-function add_elevated(block, over)
-{
-	block.elevated = pick_elevated()
-	if (block.elevated == null) return
-	block.elevated_price = max((block.elevated.cost + block.road_cost / 2) / block.road_cost, max(block.land_price, 2))
-	block.over = array(WORDS, 0)
-	foreach (key in over) {
-		if (block.kinds[key] == OVER_TRACK && tile_above(block, key) == null && elevated_ends(block, key).len()) {
-			local bit = 1 << key % WORD
-			block.free[key / WORD] = block.free[key / WORD] | bit
-			block.over[key / WORD] = block.over[key / WORD] | bit
+		if (kind) {
+			local word = key / WORD, bit = 1 << key % WORD
+			block.free[word] = block.free[word] | bit
+			if (can_raise) {
+				block.cheap[word] = block.cheap[word] | bit
+				if (has_room) block.platforms[key] <- true
+			}
 		}
 	}
 }
@@ -444,75 +527,181 @@ function tile_above(block, key)
 	return square_x(ground.x, ground.y).get_tile_at_height(ground.z + settings.get_way_height_clearance())
 }
 
-// The keys of the track tiles beside the one with this key where an elevated way over it can end.
-function elevated_ends(block, key)
+// The elevated ways for the pieces that are RAISED, each as the keys of its two tiles. Two pieces next to
+// each other share one. Returns a table:
+//   ways     the ways
+//   missing  the pieces that get none, as [key, null if something is above it, or else the keys beside it that
+//            no other piece takes, where a way cannot end]
+// The other end of a way is not over another piece, which would stand below it.
+function find_ways(block, pieces)
 {
-	local z = block.tiles[key].z
-	return neighbour_keys.slice(0, 4).map(@(step) key + step).filter(@(i, next) block.kinds[next] >= ON_TRACK
-		&& block.tiles[next].z == z && tile_above(block, next) == null)
+	local ways = [], missing = []
+	local kinds = block.kinds, tiles = block.tiles
+	local raised = RAISED, level = slope.flat
+	local clearance = settings.get_way_height_clearance()
+	local square = square_x(0, 0)
+	// Nothing can be above a tile of a way, or it would join another way.
+	local is_open = function(tile) {
+		square.x = tile.x
+		square.y = tile.y
+		return square.get_tile_at_height(tile.z + clearance) == null
+	}
+	// the pieces that have no way yet
+	local left = {}
+	foreach (key in pieces) if (kinds[key] == raised && is_open(tiles[key])) left[key] <- true
+	foreach (key in pieces) {
+		if (!(key in left)) {
+			if (kinds[key] == raised && !is_in_way(ways, key)) missing.append([key, null])
+			continue
+		}
+		delete left[key]
+		local z = tiles[key].z
+		local end = null
+		foreach (step in side_keys) {
+			local next = key + step
+			if (next in left && tiles[next].z == z) {
+				end = next
+				delete left[next]
+				break
+			}
+		}
+		local unfit = []
+		if (end == null) foreach (step in side_keys) {
+			local next = key + step
+			if (!kinds[next] || pieces.find(next) != null || is_in_way(ways, next)) continue
+			local tile = tiles[next]
+			if (tile.z == z && tile.get_slope() == level && is_open(tile)) {
+				end = next
+				break
+			}
+			unfit.append(next)
+		}
+		if (end != null) ways.append([key, end])
+		else missing.append([key, unfit])
+	}
+	return { ways = ways, missing = missing }
 }
 
-// Build an elevated way over the track tile with this key, if there is none yet. Its other end is over
-// another one of the pieces, if it can be, because that one may have no other end. Appends the two ends of
-// a new way to raised. Returns the tile above, or null if the game refuses it.
-function raise_way(player, block, key, pieces, raised)
+// The result of find_ways, where a piece that can only be raised comes before those that can also stand on the
+// ground, if they need the same tile.
+function share_ways(block, pieces)
 {
-	local above = tile_above(block, key)
-	if (above != null) return above
-	local ends = elevated_ends(block, key)
-	local shared = ends.filter(@(i, next) pieces.find(next) != null)
-	shared.extend(ends)
-	foreach (next in shared) {
-		if (command_x.build_way(player, block.tiles[key], block.tiles[next], block.elevated.way, true) == null) {
-			above = tile_above(block, key)
-			raised.append([above, tile_above(block, next)])
-			return above
+	local found = find_ways(block, pieces)
+	// Each try puts the pieces that got none to the front.
+	for (local tries = 0; tries < 3; tries++) {
+		local first = []
+		foreach (entry in found.missing) {
+			if (is_end_taken(block, entry) && !ground_kind(block, entry[0])) first.append(entry[0])
 		}
+		if (!first.len()) break
+		local only_raised = [], others = []
+		foreach (key in pieces) {
+			if (first.find(key) != null) continue
+			if (block.kinds[key] == RAISED && !ground_kind(block, key)) only_raised.append(key)
+			else others.append(key)
+		}
+		first.extend(only_raised)
+		first.extend(others)
+		pieces = first
+		found = find_ways(block, pieces)
+	}
+	return found
+}
+
+// Whether a tile beside this entry of missing went to another piece, see find_ways.
+function is_end_taken(block, entry)
+{
+	local unfit = entry[1]
+	if (unfit == null) return false
+	foreach (step in side_keys) {
+		local next = entry[0] + step
+		if (block.kinds[next] && unfit.find(next) == null) return true
+	}
+	return false
+}
+
+// The piece whose way ends on a tile beside this entry of missing, or null, see find_ways.
+function find_rival(block, entry, ways)
+{
+	if (!is_end_taken(block, entry)) return null
+	foreach (way in ways) {
+		if (side_keys.find(way[1] - entry[0]) != null) return way[0]
 	}
 	return null
 }
 
-// Look for the player's stations on the tiles around the block, see check_neighbour.
-function read_ring(player, block)
+// What can stand on the ground in place of a raised piece: ON_LAND, ON_TRACK, or 0 for nothing.
+function ground_kind(block, key)
 {
-	local ox = block.ox
-	local oy = block.oy
-	local square = square_x(0, 0)
-	local size = world.get_size()
-	// Walk each side once. Clip the ends before looking up squares.
-	local left = ox > 0 ? -1 : 0
-	local top = oy > 0 ? -1 : 0
-	local right = ox + GRID_STEP + 1 < size.x ? GRID_STEP + 1 : GRID_STEP
-	local bottom = oy + GRID_STEP + 1 < size.y ? GRID_STEP + 1 : GRID_STEP
-	foreach (y in [top, bottom]) {
-		if (y == 0 || y == GRID_STEP) continue
-		square.y = oy + y
-		square.x = ox + left - 1
-		for (local x = left; x <= right; x++) {
-			square.x++
-			local halt = square.get_player_halt(player)
-			if (halt) check_neighbour(halt, block, x, y)
-		}
+	return can_build_on(block, key) ? ON_LAND : key in block.platforms ? ON_TRACK : 0
+}
+
+// Note that no elevated way can go over the tile with this key. On land there is room for a building, and on
+// some tracks for a platform. unfit is what find_ways said about it.
+function lower_piece(block, key, unfit)
+{
+	block.lowered[key] <- unfit
+	local kind = ground_kind(block, key)
+	if (!kind) return close_tile(block, key)
+	block.kinds[key] = kind
+	block.cheap[key / WORD] = block.cheap[key / WORD] & ~(1 << key % WORD)
+}
+
+// Whether the reason why a piece got no way still holds, see find_ways.
+function is_still_blocked(block, key, unfit)
+{
+	if (unfit == null) return tile_above(block, key) != null
+	local z = block.tiles[key].z
+	foreach (next in unfit) {
+		local tile = block.tiles[next]
+		if (tile.z == z && tile.get_slope() == slope.flat && tile_above(block, next) == null) return false
 	}
-	foreach (x in [left, right]) {
-		if (x == 0 || x == GRID_STEP) continue
-		square.x = ox + x
-		square.y = oy - 1
-		for (local y = 0; y <= GRID_STEP; y++) {
-			square.y++
-			local halt = square.get_player_halt(player)
-			if (halt) check_neighbour(halt, block, x, y)
-		}
+	return true
+}
+
+// Whether one of the pieces of missing is beside an outer road that was not read yet. A way could end there.
+function needs_outer_tiles(block, missing)
+{
+	if (block.has_outer) return false
+	foreach (entry in missing) {
+		foreach (step in side_keys) if (block.tiles[entry[0] + step] == null) return true
+	}
+	return false
+}
+
+// Lower the pieces of missing, which find_ways returned. The first time, also lower all other raised tiles with
+// something above them, so that the next plan does not run into those.
+function lower_pieces(block, missing)
+{
+	local is_first = !block.lowered.len()
+	foreach (entry in missing) lower_piece(block, entry[0], entry[1])
+	if (!is_first) return
+	local tiles = block.tiles, raised = RAISED
+	local clearance = settings.get_way_height_clearance()
+	local square = square_x(0, 0)
+	foreach (key, kind in block.kinds) {
+		if (kind != raised) continue
+		local tile = tiles[key]
+		square.x = tile.x
+		square.y = tile.y
+		if (square.get_tile_at_height(tile.z + clearance)) lower_piece(block, key, null)
 	}
 }
 
-// A stop of the block's own station in the ring covers land. Next to the station of
-// another block, a piece could join that one instead.
-function check_neighbour(halt, block, x, y)
+// Whether a building can stand on the tile with this key in place of a raised piece.
+function can_build_on(block, key)
 {
-	if (halt.id == block.station) cover(block, x, y)
-	else close_around(block, x, y)
+	return block.extension != null && block.tiles[key].is_empty()
 }
+
+// Whether the tile with this key is an end of one of the ways of find_ways.
+function is_in_way(ways, key)
+{
+	foreach (way in ways) if (way[0] == key || way[1] == key) return true
+	return false
+}
+
+side_keys <- neighbour_keys.slice(0, 4)
 
 // Whether the tile with this key is inside the outer roads.
 function is_inside(key)
@@ -575,6 +764,7 @@ function close_tile(block, key)
 	local others = ~(1 << key % WORD)
 	block.free[key / WORD] = block.free[key / WORD] & others
 	block.on_roads[key / WORD] = block.on_roads[key / WORD] & others
+	block.cheap[key / WORD] = block.cheap[key / WORD] & others
 }
 
 // Note that no piece of station can stand on (x,y), which can be next to the block, or on
@@ -726,6 +916,8 @@ function add_outer_stops(block, part, chosen)
 	if (!has_open_quarter(chosen.open)) {
 		return
 	}
+	// The station can be the only place inside the outer roads where a chain can start.
+	if (add_outer_tiles(block)) part = reached_roads(block, block.station == null ? part.roads : block.starts)
 	// Outer roads follow all inner roads in the tie order.
 	local all = clone chosen.roads
 	local words = stop_words, bits = stop_bits, roads = block.on_roads, reached = part.reached
@@ -769,6 +961,8 @@ function plan_stops(block)
 		local centers = middle_stops(block)
 		local part = reached_roads(block, block.starts, centers)
 		if (part == null) return centers
+		// the other roads can be connected over the outer ones
+		if (part.roads.len() != block.roads.len() && add_outer_tiles(block)) part = reached_roads(block, block.starts)
 		local chosen = choose_stops(block, part)
 		add_outer_stops(block, part, chosen)
 		return chosen
@@ -788,6 +982,7 @@ function plan_stops(block)
 				add_outer_stops(block, part, chosen)
 				return chosen
 			}
+			if (add_outer_tiles(block)) return plan_stops(block)
 			foreach (other in part.roads) {
 				seen[other] <- true
 			}
@@ -863,19 +1058,18 @@ function reached_roads(block, keys, centers = null)
 // block.free.
 //
 // The search goes over the tiles in the order of their price, counted in pieces on roads.
-// A piece on land costs as much as some of them, so the search comes to it as many steps
-// later.
+// A building on land costs as much as some of them, so the search comes to it as many steps
+// later. A raised piece counts as one on a road.
 function chain_from_tree(block, tree, goals, diagonal, shared)
 {
 	// Literal array indices cost a load on each use in Squirrel.
 	local zero = 0, one = 1, two = 2, three = 3
 	local bits = stop_bits, words = stop_words
 	local price = block.land_price
-	local roads = block.on_roads
+	local cheap = block.cheap
 	local free = block.free
-	// The first two trees start at the same tiles. The second search
-	// has one target from the original set, so it cannot finish earlier
-	// than the nearest target. Resume at that price, including ties.
+	// Two trees can start at the same tiles. The second search goes on
+	// where the first one ended.
 	local steps, reached
 	if (shared != null && shared.steps != null) {
 		steps = shared.steps
@@ -892,22 +1086,11 @@ function chain_from_tree(block, tree, goals, diagonal, shared)
 	// Each step stores four reached words and the four neighbours
 	// from the preceding step, due on land after the extra delay.
 	local near0 = 4, near1 = 5, near2 = 6, near3 = 7
-	local r0 = roads[zero], r1 = roads[one], r2 = roads[two], r3 = roads[three]
-	local f0 = free[zero], f1 = free[one], f2 = free[two], f3 = free[three]
-	// Pieces over tracks cost more than those on land, so they come even later.
-	local over = block.over, high = price
-	local o0, o1, o2, o3
-	if (over != null) {
-		high = block.elevated_price
-		o0 = f0 & over[zero]
-		o1 = f1 & over[one]
-		o2 = f2 & over[two]
-		o3 = f3 & over[three]
-		f0 = f0 & ~o0
-		f1 = f1 & ~o1
-		f2 = f2 & ~o2
-		f3 = f3 & ~o3
-	}
+	local r0 = cheap[zero], r1 = cheap[one], r2 = cheap[two], r3 = cheap[three]
+	local f0 = free[zero] & ~r0, f1 = free[one] & ~r1, f2 = free[two] & ~r2, f3 = free[three] & ~r3
+	// Without buildings on land, nothing comes later.
+	local has_land = f0 | f1 | f2 | f3
+	if (!has_land) price = one
 	local a = reached[zero], b = reached[one], c = reached[two], d = reached[three]
 	local first = goals[zero]
 	local word = words[first]
@@ -938,37 +1121,28 @@ function chain_from_tree(block, tree, goals, diagonal, shared)
 		c = c | m & r2
 		d = d | n & r3
 		if (delayed >= zero) {
-			if (price == one) {
-				a = a | u & f0
-				b = b | v & f1
-				c = c | m & f2
-				d = d | n & f3
+			if (has_land) {
+				if (price == one) {
+					a = a | u & f0
+					b = b | v & f1
+					c = c | m & f2
+					d = d | n & f3
+				}
+				else {
+					local late = steps[delayed + one]
+					a = a | late[near0] & f0
+					b = b | late[near1] & f1
+					c = c | late[near2] & f2
+					d = d | late[near3] & f3
+				}
 			}
-			else {
-				local late = steps[delayed + one]
-				a = a | late[near0] & f0
-				b = b | late[near1] & f1
-				c = c | late[near2] & f2
-				d = d | late[near3] & f3
-			}
-		}
-		// high is at least 2 with pieces over tracks, so the step with their neighbours is there.
-		local first_due = steps.len() - high
-		if (first_due >= zero) {
-			if (over != null) {
-				local late = steps[first_due + one]
-				a = a | late[near0] & o0
-				b = b | late[near1] & o1
-				c = c | late[near2] & o2
-				d = d | late[near3] & o3
-			}
-			// Reach only grows. No change over the highest price
+			// Reach only grows. No change over the price of land
 			// means that no pending neighbour can extend the search.
-			local old = steps[first_due]
+			local old = steps[delayed]
 			if (a == old[zero] && b == old[one] && c == old[two] && d == old[three]) return null
 		}
 		delayed++
-		reached = [a, b, c, d, u, v, m, n]
+		reached = has_land ? [a, b, c, d, u, v, m, n] : [a, b, c, d]
 		steps.append(reached)
 		if (reached[word] & bit) goal = first
 		else if (count > one) {
@@ -985,12 +1159,17 @@ function chain_from_tree(block, tree, goals, diagonal, shared)
 	local chain = [goal]
 	local key = goal
 	local i = steps.len() - 1
+	if (shared != null) {
+		// The other tree may have gone past this goal.
+		local goal_word = words[goal], goal_bit = bits[goal]
+		while (i > 0 && steps[i - 1][goal_word] & goal_bit) i--
+	}
 	local kinds = block.kinds
 	local offsets = diagonal ? diagonal_keys : neighbour_keys
-	local road = ON_ROAD
-	while ((i -= kinds[key] == road ? one : kinds[key] == OVER_TRACK ? high : price) > 0) {
+	local road = ON_ROAD, land = ON_LAND, track = ON_TRACK
+	while ((i -= kinds[key] == land || kinds[key] == track ? price : one) > 0) {
 		local step = steps[i]
-		// Rounding the land price down can make two paths tie. Prefer roads.
+		// Rounding the prices can make two paths tie. Prefer roads.
 		local previous = null
 		foreach (offset in offsets) {
 			local next = key + offset
@@ -1051,51 +1230,73 @@ function tree_cost(block, pieces)
 {
 	local cost = 0, on_road = ON_ROAD, on_land = ON_LAND
 	local kinds = block.kinds
-	local road = block.road_cost, land = block.land_cost
+	local road = block.road_cost, land = block.land_cost, raised = block.raised_cost
 	foreach (key in pieces) {
 		local kind = kinds[key]
-		cost += kind == on_road ? road : kind == on_land ? land : kind == ON_TRACK ? block.track_cost : block.elevated.cost
+		cost += kind == on_road ? road : kind == on_land ? land : kind == ON_TRACK ? block.track_cost : raised
 	}
 	return cost
 }
 
-// plan_stops selected goals in one connected component. Compare at most
-// three ways to join them, keeping the nearest-first tree on ties. With
-// one stop per quarter, the first and last goals are opposite corners.
+// plan_stops selected goals in one connected component. If the stops cannot meet in the middle of the
+// block, compare two trees that cross it first, from different stops, and keep the first one on ties.
 function join_stops(block, goals)
 {
-	local shared = { steps = null }
-	local best = grow_tree(block, clone goals, false, false, shared)
 	local n = goals.len()
-	if (n < 2 || n > 4) return best
-	local cost = tree_cost(block, best)
-	local alternative = clone goals
-	if (block.station == null) {
-		// A diagonal is less useful without a road beside the central junction.
-		if (n < 3 || (block.kinds[tile_key(5, 6)] != ON_ROAD && block.kinds[tile_key(7, 6)] != ON_ROAD)) return best
+	if (n < 2) return grow_tree(block, clone goals, false, false)
+	local star = join_in_middle(block, goals)
+	if (star != null) return star
+	// From a station, both trees start at the same tiles.
+	local shared = block.station == null ? null : { steps = null }
+	local best = grow_tree(block, clone goals, true, true, shared)
+	local other = clone goals
+	if (n == 4) other = [goals[1], goals[0], goals[3], goals[2]]
+	else other.reverse()
+	other = grow_tree(block, other, true, true, shared)
+	return tree_cost(block, other) < tree_cost(block, best) ? other : best
+}
+
+// The keys of the 2 tiles between the middle of each quarter and the middle of the block, diagonally, by
+// the key of the quarter's middle. They start at the quarter.
+stop_arms <- {}
+foreach (middle in QUARTERS) {
+	local x = middle[0], y = middle[1]
+	local right = x < GRID_STEP / 2 ? 1 : -1, down = y < GRID_STEP / 2 ? 1 : -1
+	stop_arms[tile_key(x, y)] <- [tile_key(x + right, y + down), tile_key(x + 2 * right, y + 2 * down)]
+}
+
+// The pieces that join these stops in the middle of the block, if a piece that is not a building can stand
+// everywhere on the way, or null. No other tree of 3 or 4 middles has fewer pieces.
+function join_in_middle(block, goals)
+{
+	local arms = stop_arms, kinds = block.kinds, land = ON_LAND
+	local ends = clone goals
+	if (block.station != null) {
+		local start = null
+		foreach (key in block.starts) {
+			if (key in arms) {
+				start = key
+				break
+			}
+		}
+		if (start == null) return null
+		ends.insert(0, start)
 	}
-	else {
-		// Keep the existing all-road build order for larger expansions.
-		// For a pair, try diagonal steps toward the middle on ties. Start
-		// with the last goal on roads, the first when crossing land.
-		if (n > 2 && cost == best.len() * block.road_cost) return best
-		if (n == 2 && cost != best.len() * block.road_cost) alternative.reverse()
+	if (ends.len() < 3) return null
+	local hub = tile_key(GRID_STEP / 2, GRID_STEP / 2)
+	if (!kinds[hub] || kinds[hub] == land) return null
+	local pieces = []
+	foreach (i, key in ends) {
+		if (!(key in arms)) return null
+		local near = arms[key][0], far = arms[key][1]
+		if (!kinds[near] || kinds[near] == land || !kinds[far] || kinds[far] == land) return null
+		if (i) pieces.extend([far, near, key])
+		else {
+			if (block.station == null) pieces.append(key)
+			pieces.extend([near, far, hub])
+		}
 	}
-	local other = grow_tree(block, alternative, true, block.station != null && n == 2, shared)
-	local price = tree_cost(block, other)
-	if (price < cost) {
-		best = other
-		cost = price
-	}
-	if (block.station == null && n == 4 && cost != best.len() * block.road_cost) {
-		local g = goals
-		// Start at the end with less road leading toward the middle.
-		local order = [g[1], g[0], g[3], g[2]]
-		if (block.kinds[g[2] + 1] != ON_ROAD && block.kinds[g[1] - 1] == ON_ROAD) order.reverse()
-		other = grow_tree(block, order, true, false)
-		if (tree_cost(block, other) < cost) return other
-	}
-	return best
+	return pieces
 }
 
 // The building for a temporary piece of this kind.
@@ -1103,22 +1304,31 @@ function piece_on(block, kind)
 {
 	if (kind == ON_ROAD) return block.road_piece
 	if (kind == ON_LAND) return block.extension
-	return kind == ON_TRACK ? block.platform : block.elevated.platform
+	return kind == ON_TRACK ? block.platform : block.raised.platform
 }
 
 // Build the pieces that join_stops returned for the goals, and then remove all of them but
 // the stops on the goals. If a piece cannot be built or does not join the station, take its
 // tile out of the kinds, and leave out the pieces after it. Returns how many stops are
 // there, or null if a piece could not be removed: it stays on the map.
+// ways are those of find_ways for the pieces. Without them, it works them out.
 // If click_stop_block has too few operations even after waiting, the game pauses the script
 // while the pieces are there.
-function build_stops(player, block, goals, pieces, update_coverage = true)
+function build_stops(player, block, goals, pieces, update_coverage = true, ways = null)
 {
 	local temporary = []
-	// the ends of the elevated ways
-	local raised = []
 	local built = []
 	local tiles = block.tiles, kinds = block.kinds, building = mo_building
+	// the tiles above those of an elevated way, by key, and the two ends of each way
+	local above = {}
+	local raised = []
+	if (ways == null) ways = share_ways(block, pieces).ways
+	foreach (way in ways) {
+		if (command_x.build_way(player, tiles[way[0]], tiles[way[1]], block.raised.way, true) != null) continue
+		local ends = [tile_above(block, way[0]), tile_above(block, way[1])]
+		raised.append(ends)
+		foreach (i, key in way) above[key] <- ends[i]
+	}
 	foreach (key in pieces) {
 		local tile = tiles[key]
 		local is_goal = goals.find(key) != null
@@ -1126,8 +1336,13 @@ function build_stops(player, block, goals, pieces, update_coverage = true)
 		// The map may have changed since the tool read it. The game would accept a stop
 		// that is there already.
 		local free = tile.find_object(building) == null
-		if (free && kind == OVER_TRACK) tile = raise_way(player, block, key, pieces, raised)
-		if (!free || tile == null || command_x.build_station(player, tile, is_goal ? block.stop : piece_on(block, kind)) != null) {
+		if (kind == RAISED) {
+			if (key in above) tile = above[key]
+			// a building can stand on the land if the way cannot
+			else if (can_build_on(block, key)) kind = ON_LAND
+			else free = false
+		}
+		if (!free || command_x.build_station(player, tile, is_goal ? block.stop : piece_on(block, kind)) != null) {
 			close_tile(block, key)
 			break
 		}
@@ -1139,7 +1354,7 @@ function build_stops(player, block, goals, pieces, update_coverage = true)
 		}
 		// On the outer roads a piece can join a station outside the block instead.
 		if (station != block.station) {
-			temporary.append(tile)
+			if (kind != RAISED) temporary.append(tile)
 			close_tile(block, key)
 			break
 		}
@@ -1147,7 +1362,7 @@ function build_stops(player, block, goals, pieces, update_coverage = true)
 			close_tile(block, key)
 			built.append(key)
 		}
-		else {
+		else if (kind != RAISED) {
 			temporary.append(tile)
 		}
 	}
@@ -1162,8 +1377,13 @@ function build_stops(player, block, goals, pieces, update_coverage = true)
 			}
 		}
 	}
-	foreach (ends in raised) {
-		if (command_x(tool_remove_way).work(player, ends[0], ends[1], "" + block.elevated.way.get_waytype()) != null) all_removed = false
+	if (raised.len()) {
+		// this also removes the platforms
+		local way_remover = command_x(tool_remove_way)
+		local waytype = "" + block.raised.way.get_waytype()
+		foreach (ends in raised) {
+			if (way_remover.work(player, ends[0], ends[1], waytype) != null) all_removed = false
+		}
 	}
 	if (!all_removed) {
 		return null
@@ -1215,7 +1435,7 @@ function keep_whole_quarters(player, block, open, chosen, added)
 // Whether two results of read_tiles for the same block lead to the same plan.
 function is_same_block(a, b)
 {
-	foreach (name in ["open", "free", "on_roads", "starts"]) {
+	foreach (name in ["open", "free", "cheap", "on_roads", "starts"]) {
 		if (a[name].len() != b[name].len()) {
 			return false
 		}
@@ -1226,6 +1446,13 @@ function is_same_block(a, b)
 	return a.station == b.station && a.land_price == b.land_price
 }
 
+// Whether all these keys are in the list.
+function has_all(list, keys)
+{
+	foreach (key in keys) if (list.find(key) == null) return false
+	return true
+}
+
 // Work out what a click on the block at (ox,oy) builds, without changing anything.
 // last is the plan from before a pause, or null. It is used again if the block is the same.
 // Returns an error message, SILENT if there is no place for another stop, null if there is no
@@ -1233,7 +1460,8 @@ function is_same_block(a, b)
 //   block   what read_tiles returned
 //   chosen  the stops, as plan_stops returned them
 //   pieces  the pieces that join them, as join_stops returned them
-function plan_click(player, ox, oy, last = null)
+//   ways    the elevated ways for them, see find_ways
+function plan_click(player, ox, oy, last = null, leave_other = false)
 {
 	local block = read_tiles(player, ox, oy)
 	if (typeof block == "string") {
@@ -1245,15 +1473,75 @@ function plan_click(player, ox, oy, last = null)
 	if (!has_open_quarter(block.open)) {
 		return null
 	}
-	if (typeof last == "table" && is_same_block(block, last.block)) {
-		return { block = block, chosen = last.chosen, pieces = last.pieces }
+	if (typeof last == "table") {
+		// as the last plan left the block
+		if (last.block.has_outer) add_outer_tiles(block)
+		foreach (key, unfit in last.block.lowered) {
+			if (block.kinds[key] == RAISED && is_still_blocked(block, key, unfit)) lower_piece(block, key, unfit)
+		}
+		if (is_same_block(block, last.block)) {
+			// something can be above the tiles now
+			local found = share_ways(block, last.pieces)
+			if (!found.missing.len()) return { block = block, chosen = last.chosen, pieces = last.pieces, ways = found.ways }
+		}
+		// The lowered tiles may be free now, so read the block again.
+		if (block.lowered.len()) return plan_click(player, ox, oy)
 	}
+	local plan = plan_block(block, leave_other)
+	if (plan.is_short && !leave_other) {
+		// Two pieces needed the same tile, and leaving out one of them cost stops. Try without the other one.
+		local other = plan_click(player, ox, oy, null, true)
+		if (typeof other == "table" && count_quarters(other.chosen) > count_quarters(plan.chosen)) return other
+	}
+	return plan.chosen.stops.len() ? plan : SILENT
+}
+
+// How many quarters get stops, for what plan_stops returned.
+function count_quarters(chosen)
+{
+	local seen = {}
+	foreach (index in chosen.quarters) seen[index] <- true
+	return seen.len()
+}
+
+// The plan for a block that read_tiles returned, as plan_click returns it, and also:
+//   is_short  whether fewer quarters get stops because two pieces needed the same tile for the ends of their ways
+// It can have no stops. If two pieces need the same tile, the tile of one of them is closed: that of the piece
+// without a way, or with leave_other, that of the other piece.
+function plan_block(block, leave_other)
+{
 	// One plan only: another one could give a quarter a third stop.
 	local chosen = plan_stops(block)
-	if (chosen.stops.len() == 0) {
-		return SILENT
+	local first = chosen
+	local is_new = true, has_rivals = false
+	local pieces = [], ways = []
+	while (chosen.stops.len()) {
+		pieces = join_stops(block, chosen.stops)
+		// The stops stay the same as long as a chain reaches all of them.
+		if (!is_new && !has_all(pieces, chosen.stops)) {
+			chosen = plan_stops(block)
+			is_new = true
+			continue
+		}
+		local found = share_ways(block, pieces)
+		if (needs_outer_tiles(block, found.missing)) {
+			add_outer_tiles(block)
+			found = share_ways(block, pieces)
+		}
+		ways = found.ways
+		if (!found.missing.len()) break
+		foreach (i, entry in found.missing) {
+			if (ground_kind(block, entry[0])) continue
+			local rival = find_rival(block, entry, ways)
+			if (rival == null) continue
+			has_rivals = true
+			if (leave_other) found.missing[i] = [rival, []]
+		}
+		lower_pieces(block, found.missing)
+		is_new = false
 	}
-	return { block = block, chosen = chosen, pieces = join_stops(block, chosen.stops) }
+	local is_short = has_rivals && count_quarters(chosen) < count_quarters(first)
+	return { block = block, chosen = chosen, pieces = pieces, ways = ways, is_short = is_short }
 }
 
 // About what building the plan of plan_click costs, in 1/100 credits. A temporary piece costs
@@ -1261,20 +1549,20 @@ function plan_click(player, ox, oy, last = null)
 function stops_cost(plan)
 {
 	local block = plan.block
+	local goals = plan.chosen.stops
 	local cost = 0
+	local has_way = {}
+	foreach (way in plan.ways) {
+		cost += block.raised.way_cost
+		foreach (key in way) has_way[key] <- true
+	}
 	foreach (key in plan.pieces) {
-		if (plan.chosen.stops.find(key) != null) {
-			cost += block.stop.get_cost()
-		}
-		else if (block.kinds[key] == ON_ROAD) {
-			cost += block.road_piece.get_cost() + REMOVE_STOP_COST
-		}
-		else if (block.kinds[key] != ON_LAND) {
-			cost += block.kinds[key] == ON_TRACK ? block.track_cost : block.elevated.cost
-		}
-		else {
-			cost += block.extension.get_cost() + REMOVE_STOP_COST + clearing_cost(block.tiles[key])
-		}
+		local kind = block.kinds[key]
+		if (goals.find(key) != null) cost += block.stop.get_cost()
+		else if (kind == ON_ROAD) cost += block.road_cost
+		else if (kind == ON_TRACK) cost += block.track_cost
+		else if (key in has_way) cost += block.raised.piece_cost
+		else cost += block.land_cost + clearing_cost(block.tiles[key])
 	}
 	return cost
 }
@@ -1335,7 +1623,7 @@ function click_stop_block(player, ox, oy)
 	local chosen = plan.chosen
 	// Keep the original coverage for cleanup if only some stops get built.
 	local before = block.starts.len()
-	local built = build_stops(player, block, chosen.stops, plan.pieces, false)
+	local built = build_stops(player, block, chosen.stops, plan.pieces, false, plan.ways)
 	// Only a partial build can invalidate the planned coverage.
 	if (built != null && built != chosen.stops.len()) {
 		keep_whole_quarters(player, block, block.open, chosen, block.starts.slice(before))

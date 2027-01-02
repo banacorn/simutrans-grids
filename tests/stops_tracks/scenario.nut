@@ -31,26 +31,27 @@ function build_signals(left, top, places)
 }
 
 // Build the roads of the block at (left,top), and then its stops. The preview shows what the click costs,
-// plus the credits in twice: the price of an elevated way that two pieces share, which it counts twice.
+// and raised is put in the place of pick_elevated.
 // Returns what the click costs in credits.
-function add_stops(left, top, keys, stations, what, twice = 0)
+function add_stops(left, top, keys, stations, what, raised = null)
 {
 	load_tool("grid_roads")
 	assert_equal(work(pl, ground(left + 1, top + 1), keys), null, what + ", roads")
 	load_tool("grid_stops")
 	// as in pak192.comic. The map has another value
 	::stop_reach <- @() 2
+	if (raised != null) ::pick_elevated <- raised
 	local price = preview(left + 1, top + 1)
 	local money = pl.get_current_net_wealth()
 	assert_equal(stop_at(left + 1, top + 1, what), null, what + ", result")
 	assert_equal(block_stations(left, top), stations, what + ", stations")
 	local paid = (money - pl.get_current_net_wealth()) / 100
-	assert_equal(price, "null: Stops: about " + credits_text(100 * (paid + twice)) + " (" + (left + 6) + "," + (top + 6) + ")", what + ", preview")
+	assert_equal(price, "null: Stops: about " + credits_text(100 * paid) + " (" + (left + 6) + "," + (top + 6) + ")", what + ", preview")
 	return paid
 }
 
-// Platforms cannot stand on the track of another company, here with labels on it. The chain goes past the signals on the
-// player's own track, because an elevated platform costs more than one on the ground.
+// Elevated platforms stand over the track of another company, here with labels on it, and over the signals on the
+// player's own track. They cost less than a building on land.
 function test_company_track()
 {
 	world.create_player(2, 1)
@@ -61,7 +62,7 @@ function test_company_track()
 	}
 	build_track(0, 0, [[0, 5], [12, 5]])
 	build_signals(0, 0, [[1, 5], [2, 5], [3, 5], [4, 5], [5, 5], [6, 5], [7, 5]])
-	assert_equal(add_stops(0, 0, 0, " (3,3)(9,3)(3,9)(9,9)", "company track"), 39200, "company track, credits")
+	assert_equal(add_stops(0, 0, 0, " (3,3)(9,3)(3,9)(9,9)", "company track"), 15680, "company track, credits")
 }
 
 function test_two_tracks()
@@ -129,12 +130,59 @@ function test_elevated_ways()
 	foreach (run in [[0, 2, 4], [5, 8, 4], [11, 12, 4], [0, 2, 5], [4, 8, 5], [11, 12, 5]]) {
 		assert_equal(command_x.build_way(pl, ground(run[0], 12 + run[2]), ground(run[1], 12 + run[2]), way, true), null, "elevated way")
 	}
-	add_stops(0, 12, 0, " (3,15)(9,15)(3,21)(9,21)", "elevated ways", 10000)
+	add_stops(0, 12, 0, " (3,15)(9,15)(3,21)(9,21)", "elevated ways")
+}
+
+// The game pauses the script while the tool plans the block of test_under_way again, and nothing changes in the
+// pause. So the tool builds what it planned, though it first tried pieces over the track.
+function test_pause_under_way()
+{
+	load_tool("grid_stops")
+	::stop_reach <- @() 2
+	foreach (p in [[15, 27], [21, 27], [15, 33], [21, 33]]) {
+		assert_equal(command_x(tool_remover).work(pl, ground(p[0], p[1])), null, "pause under a way, remove a stop")
+	}
+	local join = join_stops
+	local joins = 0
+	local paused = false
+	join_stops = function(block, goals) {
+		joins++
+		if (!paused) {
+			paused = true
+			// the game only adds operations if fewer than 40000 are left
+			while (get_ops_remaining() >= 40000) {
+			}
+			sleep()
+		}
+		return join(block, goals)
+	}
+	local result = work(pl, ground(13, 25))
+	join_stops = join
+	assert_equal(result, null, "pause under a way, result")
+	assert_equal(block_stations(12, 24), " (15,27)(21,27)(15,33)(21,33)", "pause under a way, stations")
+	// over the track, and then on it
+	assert_equal(joins, 2, "pause under a way, plans")
+}
+
+// Years without an elevated way: the chain crosses a straight track with a platform on it.
+function test_platform()
+{
+	build_track(24, 12, [[0, 7], [12, 7]])
+	add_stops(24, 12, 0, " (27,15)(33,15)(27,21)(33,21)", "platform", @() null)
+}
+
+// An elevated way is over the whole track already, so the chain crosses it with a platform below.
+function test_under_way()
+{
+	build_track(12, 24, [[1, 5], [11, 5]])
+	local way = way_desc_x.get_available_ways(wt_narrowgauge, st_elevated)[0]
+	assert_equal(command_x.build_way(pl, ground(13, 29), ground(23, 29), way, true), null, "elevated way")
+	add_stops(12, 24, 0, " (15,27)(21,27)(15,33)(21,33)", "under a way")
 }
 
 function start()
 {
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
-	run_tests([test_company_track, test_two_tracks, test_turned, test_diagonal, test_bends, test_crossings, test_elevated_ways])
+	run_tests([test_company_track, test_two_tracks, test_turned, test_diagonal, test_bends, test_crossings, test_elevated_ways, test_under_way, test_pause_under_way, test_platform])
 }

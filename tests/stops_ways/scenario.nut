@@ -75,9 +75,19 @@ function test_one_end()
 	assert_equal(block_stations(24, 0), " (27,3)(33,3)(27,9)(33,9)", "one end, stations")
 }
 
+// The pieces on (7,4) and (6,5) both need the tile (7,5) for the other end of their ways, and neither can stand on
+// the ground. Without (7,4), no chain crosses the upper track. Without (6,5), one goes over (7,4) and (7,5).
+function test_rivals()
+{
+	build_covered_track(0, 24, 0, 12, 4, [[0, 6, 4], [8, 12, 4], [6, 7, 3]])
+	build_covered_track(0, 24, 0, 12, 5, [[0, 5, 5], [8, 12, 5], [6, 7, 6]])
+	assert_equal(stop_at(1, 25, "rivals"), null, "rivals, result")
+	assert_equal(block_stations(0, 24), " (3,27)(9,27)(3,33)(9,33)", "rivals, stations")
+}
+
 function start()
 {
 	// in 1/100 credits: enough for every test
 	pl.book_cash(100000000000)
-	run_tests([test_outer_end, test_pause, test_one_end])
+	run_tests([test_outer_end, test_pause, test_one_end, test_rivals])
 }
